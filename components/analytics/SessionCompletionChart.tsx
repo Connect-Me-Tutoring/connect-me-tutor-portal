@@ -197,9 +197,9 @@ const SessionCompletionChart = () => {
           </PopoverTrigger>
           <PopoverContent
             align="end"
-            className="w-80 p-4 text-xs text-gray-600 space-y-2 shadow-md"
+            className="w-80 p-4 text-xs text-connect-me-gray-2 space-y-2 shadow-md"
           >
-            <p className="font-medium text-gray-900">First Session Tracking</p>
+            <p className="font-medium text-connect-me-gray-3">First Session Tracking</p>
             <p>Measures the share of pairings that turn into active tutoring relationships.</p>
             <p>
               A pairing is counted as a successful first session on the date of its first completed

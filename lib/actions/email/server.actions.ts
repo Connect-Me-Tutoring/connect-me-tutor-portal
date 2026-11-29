@@ -106,12 +106,15 @@ export async function sendStudentPairingConfirmationEmail(
   data: PairingConfirmationEmailProps,
   emailTo: string,
 ) {
+  if (!emailTo?.trim()) {
+    throw new Error("sendStudentPairingConfirmationEmail: recipient email is missing");
+  }
   const emailHtml = await render(React.createElement(StudentPairingConfirmationEmail, data));
   const emailResult = await withRetry(
     () =>
       sendMail({
         from: "Connect Me Free Tutoring & Mentoring <pairings@connectmego.app>",
-        to: emailTo || process.env.DEV_EMAIL!,
+        to: emailTo,
         cc: [process.env.OPERATIONS_EMAIL!],
         subject: "You Have Been Matched!",
         html: emailHtml,
@@ -131,13 +134,16 @@ export async function sendPairingRequestEmail(
   data: PairingRequestNotificationEmailProps,
   emailTo: string,
 ) {
+  if (!emailTo?.trim()) {
+    throw new Error("sendPairingRequestEmail: recipient email is missing");
+  }
   const emailHtml = await render(React.createElement(PairingRequestNotificationEmail, data));
 
   const emailResult = await withRetry(
     () =>
       sendMail({
         from: "reminder@connectmego.app",
-        to: emailTo || process.env.DEV_EMAIL!,
+        to: emailTo,
         cc: [process.env.OPERATIONS_EMAIL!],
         subject: "Connect Me Pairing Request",
         html: emailHtml,
@@ -156,12 +162,15 @@ export async function sendTutorPairingConfirmationEmail(
   data: PairingConfirmationEmailProps,
   emailTo: string,
 ) {
+  if (!emailTo?.trim()) {
+    throw new Error("sendTutorPairingConfirmationEmail: recipient email is missing");
+  }
   const emailHtml = await render(React.createElement(TutorPairingConfirmationEmail, data));
   const emailResult = await withRetry(
     () =>
       sendMail({
         from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
-        to: emailTo || process.env.DEV_EMAIL!,
+        to: emailTo,
         cc: [process.env.OPERATIONS_EMAIL!],
         subject: "Confirmed for Tutoring",
         html: emailHtml,
@@ -376,15 +385,12 @@ export async function sendEarlySessionCheckInEmails(now = new Date()) {
 
   let sent = 0;
   let skipped = 0;
-  const sentEmailsInRun = new Set<string>();
 
   for (const recipient of recipients) {
-    const normalizedEmail = recipient.email.trim().toLowerCase();
-    if (existingDescriptions.has(recipient.description) || sentEmailsInRun.has(normalizedEmail)) {
+    if (existingDescriptions.has(recipient.description)) {
       skipped += 1;
       continue;
     }
-    sentEmailsInRun.add(normalizedEmail);
 
     const emailHtml = await render(
       React.createElement(EarlySessionCheckInEmail, recipient.templateProps),

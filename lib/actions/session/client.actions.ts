@@ -505,6 +505,8 @@ export async function sendStudentSEFFeedbackEmail(session: Session): Promise<voi
         studentEmail,
         userId: session.tutor.userId,
         sessionDate: session.date,
+        sessionId: session.id,
+        studentId: session.student?.id,
       }),
       headers: {
         "Content-Type": "application/json",
