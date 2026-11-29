@@ -5,7 +5,6 @@ import { Table } from "../../supabase/tables";
 import { requireAdmin } from "../auth/authz.server";
 import { logError } from "@/lib/posthog";
 import { isTutorOrientationEnabledForAll } from "@/lib/orientation/config.server";
-import { TUTOR_ORIENTATION_REQUIRED_FROM } from "@/lib/orientation/navigation";
 import { ONGOING_TICKET_STATUSES } from "@/constants/tickets";
 
 export interface AdminDashboardSummary {
@@ -75,8 +74,6 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
           .eq("role", "Tutor")
           .eq("status", "Active")
           .is("orientation_completed_at", null)
-          // Existing tutors aren't required to finish orientation, so they aren't "still in" it.
-          .gte("created_at", TUTOR_ORIENTATION_REQUIRED_FROM)
       : Promise.resolve(null),
     supabase
       .from(Table.Tickets)

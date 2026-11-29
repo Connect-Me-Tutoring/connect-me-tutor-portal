@@ -4,7 +4,6 @@ import DashboardProviders from "./dashboardprovider";
 import { getUserProfiles } from "@/lib/actions/profile/server.actions";
 import { cachedGetProfile } from "@/lib/actions/cache";
 import { hasTutorOrientationAccess } from "@/lib/orientation/config.server";
-import { isTutorNavigationRestricted } from "@/lib/orientation/navigation";
 import { redirect } from "next/navigation";
 import { logError } from "@/lib/posthog";
 
@@ -22,8 +21,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const profile = await cachedGetProfile(user.id);
 
   const orientationEnabled = await hasTutorOrientationAccess(profile);
-  // Only new tutors are held to orientation; existing tutors keep the full portal.
-  if (isTutorNavigationRestricted(orientationEnabled, profile)) {
+  if (orientationEnabled && profile?.role === "Tutor" && !profile.orientationCompletedAt) {
     redirect("/orientation");
   }
 

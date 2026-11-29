@@ -26,11 +26,4 @@ describe("OrientationLanding", () => {
     expect(markup).toContain("Preview the orientation experience available to tutors.");
     expect(markup).not.toContain("before your first tutoring session");
   });
-
-  it("tells existing tutors orientation is optional", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding optional />);
-
-    expect(markup).toContain("Your portal access isn");
-    expect(markup).not.toContain("before your first tutoring session");
-  });
 });
