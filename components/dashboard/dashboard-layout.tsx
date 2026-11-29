@@ -166,7 +166,6 @@ export default function DashboardLayout({
           href: "/dashboard",
           icon: <LayoutDashboardIcon className="h-5 w-5" />,
         },
-        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
         {
           title: "Announcements",
           href: "/dashboard/announcements",
@@ -197,6 +196,7 @@ export default function DashboardLayout({
           href: "/dashboard/resources",
           icon: <Layers className="h-5 w-5" />,
         },
+        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
         {
           title: "Worksheets",
           href: "/dashboard/worksheets",
