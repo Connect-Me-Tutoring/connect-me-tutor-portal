@@ -31,6 +31,7 @@ import { getStudentSessions } from "./student/actions";
 import { date } from "zod";
 import toast from "react-hot-toast";
 import { Table } from "../supabase/tables";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 import { handleCalculateDuration } from "@/lib/utils";
 import {
   tableToInterfaceEnrollments,
@@ -83,20 +84,25 @@ export async function getAllProfiles(
       settings_id
     `;
 
-    // Build query
-    let query = supabase.from(Table.Profiles).select(profileFields).eq("role", role);
+    // Build a fresh query per page: the Data API caps each response at its
+    // max-rows setting, so fetchAllRows pages through with .range().
+    const buildQuery = () => {
+      let query = supabase.from(Table.Profiles).select(profileFields).eq("role", role);
 
-    if (status) {
-      query = query.eq("status", status);
-    }
+      if (status) {
+        query = query.eq("status", status);
+      }
 
-    // Add ordering if provided
-    if (orderBy && ascending !== null) {
-      query = query.order(orderBy, { ascending });
-    }
+      // Add ordering if provided
+      if (orderBy && ascending !== null) {
+        query = query.order(orderBy, { ascending });
+      }
 
-    // Execute query
-    const { data, error } = await query;
+      // Unique tiebreaker so pages don't overlap or skip rows.
+      return query.order("id", { ascending: true });
+    };
+
+    const { data, error } = await fetchAllRows(buildQuery);
 
     if (error) {
       console.error("Error fetching profiles:", error.message);
