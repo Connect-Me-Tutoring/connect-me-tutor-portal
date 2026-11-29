@@ -22,6 +22,7 @@ import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
 import { sendPairingAlertToWebhook } from "./server.actions";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 export const getAllPairingRequests = async (profileType: "student" | "tutor") => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -415,13 +416,15 @@ export const getPairingLogs = async (
     throw new Error("Missing Supabase environment variables");
   }
 
-  const { data: logs, error } = await supabase.rpc("get_pairing_logs", {
-    start_time,
-    end_time,
-  });
+  // RPC results are capped by the Data API max-rows setting too, so page through.
+  const { data: logs, error } = await fetchAllRows(() =>
+    supabase
+      .rpc("get_pairing_logs", { start_time, end_time })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true }),
+  );
 
   if (error) throw error;
-  if (!logs) return [];
 
   return logs.map((log) =>
     mapRpcPairingLog(log as unknown as Parameters<typeof mapRpcPairingLog>[0]),

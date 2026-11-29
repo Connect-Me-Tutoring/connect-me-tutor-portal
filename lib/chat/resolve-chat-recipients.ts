@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import { StudentAnnouncementsRoomId, TutorAnnouncementRoomId } from "@/constants/chat";
 import { logError } from "@/lib/posthog";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 export type ChatRoomType = "pairing" | "announcements" | "admin";
 
@@ -28,6 +29,22 @@ export async function isChatRoomEmailMuted(
   return data?.email_muted === true;
 }
 
+type ProfileRecipientRow = ChatRecipientRow & { user_id: string | null };
+
+const RECIPIENT_PROFILE_FIELDS = "id, user_id, email, first_name, last_name";
+
+/**
+ * Max ids per `.in()` filter. The ids travel in the request URL, so a whole role's worth
+ * (2,000+ UUIDs, ~74 KB) would blow past URL length limits; 200 keeps each URL ~7 KB.
+ */
+const IN_FILTER_CHUNK_SIZE = 200;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, i * size + size),
+  );
+}
+
 async function fetchProfilesByIds(
   admin: SupabaseClient<Database>,
   ids: string[],
@@ -35,54 +52,62 @@ async function fetchProfilesByIds(
   const unique = [...new Set(ids)].filter(Boolean);
   if (unique.length === 0) return [];
 
-  const { data, error } = await admin
-    .from("Profiles")
-    .select("id, user_id, email, first_name, last_name")
-    .in("id", unique);
+  const rows: ProfileRecipientRow[] = [];
+  for (const idChunk of chunk(unique, IN_FILTER_CHUNK_SIZE)) {
+    const { data, error } = await admin
+      .from("Profiles")
+      .select(RECIPIENT_PROFILE_FIELDS)
+      .in("id", idChunk);
 
-  if (error) {
-    console.error("fetchProfilesByIds", error);
-    await logError(error, { ids }, "chat_resolve_recipients_error");
-    return [];
+    if (error) {
+      console.error("fetchProfilesByIds", error);
+      await logError(error, { ids }, "chat_resolve_recipients_error");
+      return [];
+    }
+    rows.push(...((data ?? []) as ProfileRecipientRow[]));
   }
 
-  const rows = (data ?? []) as Array<ChatRecipientRow & { user_id: string | null }>;
-  const missingEmailRows = rows.filter((r) => !r.email && r.user_id);
+  return withUserSettingsEmailFallback(admin, rows);
+}
 
+/** Fills in a missing profile email from the owning user's `user_settings.email`. */
+async function withUserSettingsEmailFallback(
+  admin: SupabaseClient<Database>,
+  rows: ProfileRecipientRow[],
+): Promise<ChatRecipientRow[]> {
+  const toRecipient = (r: ProfileRecipientRow, email: string | null): ChatRecipientRow => ({
+    id: r.id,
+    email,
+    first_name: r.first_name,
+    last_name: r.last_name,
+  });
+
+  const missingEmailRows = rows.filter((r) => !r.email && r.user_id);
   if (missingEmailRows.length === 0) {
-    return rows.map((r) => ({
-      id: r.id,
-      email: r.email,
-      first_name: r.first_name,
-      last_name: r.last_name,
-    }));
+    return rows.map((r) => toRecipient(r, r.email));
   }
 
   const userIds = [...new Set(missingEmailRows.map((r) => r.user_id!))];
-  const { data: userSettingsRows, error: settingsError } = await admin
-    .from("user_settings")
-    .select("user_id, email")
-    .in("user_id", userIds);
+  const userIdToEmail = new Map<string, string>();
+  for (const userIdChunk of chunk(userIds, IN_FILTER_CHUNK_SIZE)) {
+    const { data: userSettingsRows, error: settingsError } = await admin
+      .from("user_settings")
+      .select("user_id, email")
+      .in("user_id", userIdChunk);
 
-  if (settingsError) {
-    console.error("fetchProfilesByIds user_settings fallback", settingsError);
-    await logError(settingsError, { userIds }, "chat_resolve_recipients_error");
+    if (settingsError) {
+      console.error("fetchProfilesByIds user_settings fallback", settingsError);
+      await logError(settingsError, { userIds }, "chat_resolve_recipients_error");
+      continue;
+    }
+    for (const r of userSettingsRows ?? []) {
+      if (r.user_id && r.email) userIdToEmail.set(r.user_id, r.email);
+    }
   }
 
-  const userIdToEmail = new Map(
-    (userSettingsRows ?? [])
-      .filter((r) => r.user_id && r.email)
-      .map((r) => [r.user_id as string, r.email as string]),
+  return rows.map((r) =>
+    toRecipient(r, r.email ?? (r.user_id ? (userIdToEmail.get(r.user_id) ?? null) : null)),
   );
-
-  const withFallback = rows.map((r) => ({
-    id: r.id,
-    email: r.email ?? (r.user_id ? (userIdToEmail.get(r.user_id) ?? null) : null),
-    first_name: r.first_name,
-    last_name: r.last_name,
-  }));
-
-  return withFallback;
 }
 
 async function fetchAdminProfileIds(admin: SupabaseClient<Database>): Promise<string[]> {
@@ -147,7 +172,15 @@ export async function resolveChatRecipientProfiles(
 
     if (!roleFilter) return [];
 
-    const { data, error } = await admin.from("Profiles").select("id").eq("role", roleFilter);
+    // Every profile with the role (2,000+ students): page past the Data API row cap
+    // and select the recipient fields directly instead of re-querying by id.
+    const { data, error } = await fetchAllRows(() =>
+      admin
+        .from("Profiles")
+        .select(RECIPIENT_PROFILE_FIELDS)
+        .eq("role", roleFilter)
+        .order("id", { ascending: true }),
+    );
 
     if (error) {
       console.error("resolveChatRecipientProfiles announcements", error);
@@ -155,8 +188,7 @@ export async function resolveChatRecipientProfiles(
       return [];
     }
 
-    const ids = (data ?? []).map((profile) => profile.id);
-    return fetchProfilesByIds(admin, ids);
+    return withUserSettingsEmailFallback(admin, data as ProfileRecipientRow[]);
   }
 
   return [];

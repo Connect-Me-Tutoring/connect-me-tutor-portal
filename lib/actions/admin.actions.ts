@@ -707,10 +707,11 @@ export async function removeEvent(eventId: string): Promise<boolean> {
 /* NOTIFICATIONS */
 export async function getAllNotifications(): Promise<Notification[] | null> {
   try {
-    const { data, error } = await supabase
-      .from("Notifications")
-      .select(
-        `
+    const { data, error } = await fetchAllRows(() =>
+      supabase
+        .from("Notifications")
+        .select(
+          `
         id,
         created_at,
         session_id,
@@ -721,8 +722,10 @@ export async function getAllNotifications(): Promise<Notification[] | null> {
         status,
         summary
       `,
-      )
-      .order("created_at", { ascending: false });
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true }),
+    );
 
     if (error) {
       console.error("Error fetching notification details:", error.message);

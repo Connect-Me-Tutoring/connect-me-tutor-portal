@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/actions/auth/authz.server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all-rows";
 
 export type TimeInterval = "7d" | "30d" | "90d" | "1y" | "all";
 
@@ -26,11 +27,14 @@ export async function getUserGrowthMetrics(interval: TimeInterval = "30d") {
       startDate = new Date("2020-01-01");
     }
 
-    const { data: profiles, error } = await supabase
-      .from("Profiles")
-      .select("id, role, created_at, status")
-      .gte("created_at", startDate.toISOString())
-      .order("created_at", { ascending: true });
+    const { data: profiles, error } = await fetchAllRows(() =>
+      supabase
+        .from("Profiles")
+        .select("id, role, created_at, status")
+        .gte("created_at", startDate.toISOString())
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true }),
+    );
 
     if (error) {
       return { data: null, error: error.message };
