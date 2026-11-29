@@ -39,6 +39,7 @@ export default function EditSessionForm({
   handleStatusChange,
   isDropdownItem = false,
 }: EditSessionFormProps) {
+  // Edit a local copy so closing the dialog never mutates the session rendered behind it.
   const [open, setOpen] = useState(false);
   const [editedSession, setEditedSession] = useState<Session>(session);
   const [isChecking, setIsChecking] = useState(false);
@@ -48,6 +49,7 @@ export default function EditSessionForm({
   const [isUpdating, setIsUpdating] = useState(false);
 
   const areMeetingsAvailable = async (s: Session) => {
+    // Recheck rooms whenever a session is edited; availability cannot be inferred from stale UI state.
     try {
       setIsChecking(true);
       const requestedDate = new Date(s.date);
@@ -87,6 +89,7 @@ export default function EditSessionForm({
   };
 
   const handleOpenChange = (newOpen: boolean) => {
+    // Opening resets the draft and establishes a fresh occupancy snapshot for this session.
     if (newOpen) {
       setEditedSession(session);
       areMeetingsAvailable(session);
@@ -95,6 +98,7 @@ export default function EditSessionForm({
   };
 
   const onUpdate = async () => {
+    // Return the server-confirmed update through the parent handler before closing the dialog.
     setIsUpdating(true);
     try {
       await handleStatusChange(editedSession);

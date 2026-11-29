@@ -96,6 +96,7 @@ export default function DashboardLayout({
   // const [role, setRole] = useState<string | null>(null);
   const userProfiles: Partial<Profile>[] = use(userProfilesPromise) || [];
 
+  // Shell state stays local so navigation remains responsive while route data refreshes.
   const [loading, setLoading] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
@@ -115,12 +116,14 @@ export default function DashboardLayout({
   );
 
   useEffect(() => {
+    // An incomplete account can only use Settings until it has an active profile.
     if (!profile && !isSettingsPage) {
       router.replace("/dashboard/settings?completeProfile=1");
     }
   }, [isSettingsPage, profile, router]);
 
   const settingsSidebarItems = [
+    // Settings uses a compact navigation mode instead of exposing role-specific areas.
     {
       title: "Profile",
       href: "/dashboard/profile",
@@ -129,6 +132,7 @@ export default function DashboardLayout({
   ];
 
   const studentSidebarItems = [
+    // Students see only the spaces needed to manage their learning and account.
     {
       title: "Dashboard",
       href: "/dashboard",
@@ -157,6 +161,7 @@ export default function DashboardLayout({
   ];
 
   const tutorOrientationSidebarItem = {
+    // This item becomes the tutor's only destination until orientation is complete.
     title: "Orientation",
     href: "/orientation",
     icon: <GraduationCap className="h-5 w-5" />,
@@ -226,6 +231,7 @@ export default function DashboardLayout({
   type SidebarItem = { title: string; href: string; icon: React.ReactNode };
 
   const adminTopItems: SidebarItem[] = [
+    // Dashboard stays outside the grouped admin tools as the shared landing page.
     {
       title: "Dashboard",
       href: "/dashboard",
@@ -234,6 +240,7 @@ export default function DashboardLayout({
   ];
 
   const adminSidebarGroups: { title: string; items: SidebarItem[] }[] = [
+    // Group related administrative work to keep a large navigation menu scannable.
     {
       title: "Scheduling",
       items: [
@@ -327,6 +334,7 @@ export default function DashboardLayout({
     setOpenAdminGroups((current) => ({ ...current, [title]: !isAdminGroupOpen(title) }));
 
   const renderMobileNavItem = (item: SidebarItem) => (
+    // Navigating from mobile also closes the drawer so the new page is immediately visible.
     <Link
       key={item.href}
       href={item.href}
@@ -342,6 +350,7 @@ export default function DashboardLayout({
   );
 
   const renderNavItem = (item: SidebarItem) => (
+    // Desktop navigation shows labels when expanded and accessible tooltips when collapsed.
     <Tooltip key={item.href}>
       <TooltipTrigger asChild>
         <Button
@@ -370,12 +379,14 @@ export default function DashboardLayout({
   );
 
   const handleLogout = async () => {
+    // Use the shared action to clear the active session before returning to the public site.
     await logoutUser();
     toast.success("Successfully logging out");
     window.location.href = "/";
   };
 
   const handleSwitchProfile = async (newProfileId: string) => {
+    // Refresh server-rendered data after changing which profile represents this account.
     try {
       if (profile) {
         await Promise.all([switchProfile(profile?.userId, newProfileId)]);

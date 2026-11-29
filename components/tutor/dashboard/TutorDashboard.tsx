@@ -27,6 +27,7 @@ import { format } from "date-fns";
 import { useLoadMore } from "@/hooks/useLoadMore";
 
 // Replace or insert a session, keeping the list in the order it was loaded in
+// Replace an existing row before sorting so mutations cannot introduce duplicate session cards.
 const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
   [session, ...list.filter((s) => s.id !== session.id)].sort((a, b) => {
     const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
@@ -34,9 +35,11 @@ const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
   });
 
 const TutorDashboard = () => {
+  // The dashboard context is the shared source for calendar, table, dialog, and filter state.
   const TC = useDashboardContext();
 
   useEffect(() => {
+    // Keep the active table filtered from the latest session collection.
     if (!TC.profile?.id) return;
 
     getTutorEnrollmentsMissingSEF(TC.profile.id, 3)
@@ -63,6 +66,7 @@ const TutorDashboard = () => {
   }, [TC.profile?.id]);
 
   useEffect(() => {
+    // Past sessions have their own search state because tutors often review history separately.
     const filtered = TC.sessions.filter(
       (session) =>
         session.student?.firstName
@@ -77,6 +81,7 @@ const TutorDashboard = () => {
   }, [TC.filterValueActiveSessions, TC.sessions]);
 
   useEffect(() => {
+    // Return both paginated tables to page one whenever their filters change.
     const filtered = TC.pastSessions.filter(
       (session) =>
         session.student?.firstName
@@ -114,6 +119,7 @@ const TutorDashboard = () => {
   };
 
   const handleReschedule = async (sessionId: string, newDate: string, meetingId: string) => {
+    // Apply the saved result across every session collection the dashboard renders.
     try {
       if (!TC.profile || !TC.profile.id) {
         console.error("No profile found cannot reschedule");
@@ -162,6 +168,7 @@ const TutorDashboard = () => {
   };
 
   const handleStatusChange = async (updatedSession: Session) => {
+    // Cancellation has extra email behavior; other status changes use the normal update path.
     try {
       if (updatedSession.status === "Cancelled") {
         await cancelSession(updatedSession, "tutor");
@@ -194,6 +201,7 @@ const TutorDashboard = () => {
     subject: string,
     category?: string,
   ): Promise<SessionExitFormOutcome> => {
+    // Keep exit-form validation and persistence in one reusable flow shared by dashboard entry points.
     const outcome = await submitSessionExitFormFlow({
       session,
       notes,
@@ -230,6 +238,7 @@ const TutorDashboard = () => {
   };
 
   const handleUndoSessionExitForm = async (sessionId: string) => {
+    // Undo restores the server session before placing it back into the active local collections.
     console.log("Undo clicked:", sessionId);
     try {
       const timePassed = await getSessionTimePassed(sessionId);
@@ -259,6 +268,7 @@ const TutorDashboard = () => {
 
   // why: restore cancelled session to active status and update UI state
   const handleUndoCancel = async (sessionId: string) => {
+    // A cancelled session can be restored only through the dedicated server action.
     // A no-show is recorded as a session exit form, so undo it like one.
     if (TC.currentSessions.find((s) => s.id === sessionId)?.status === "Student Did Not Attend") {
       return handleUndoSessionExitForm(sessionId);
@@ -305,6 +315,7 @@ const TutorDashboard = () => {
   } = useLoadMore(TC.filteredPastSessions);
 
   const handleInputChange = (e: { target: { name: string; value: string } }) => {
+    // Session edit controls support nested fields, so update a copied draft by dotted path.
     const { name, value } = e.target;
 
     // Helper function to handle nested updates

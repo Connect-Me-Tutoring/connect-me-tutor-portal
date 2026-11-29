@@ -39,6 +39,7 @@ const StudentDashboard = () => {
   const SC = useDashboardContext();
 
   const getUserData = useCallback(async () => {
+    // Keep this lightweight refresh separate from schedule retrieval.
     try {
       SC.setLoading(true);
       SC.setError(null);
@@ -52,6 +53,7 @@ const StudentDashboard = () => {
   }, []);
 
   const fetchAllSessionsFromSchedule = async () => {
+    // The shared context supplies the same session data to the calendar and table views.
     try {
       const data = await getAllSessions(undefined, undefined, "date", false);
       if (!data) throw new Error("Unable to retrieve all sessions");
@@ -63,6 +65,7 @@ const StudentDashboard = () => {
   };
 
   const fetchDaySessionsFromSchedule = (session: Session) => {
+    // Query a small time window for a selected day instead of reloading the full schedule.
     if (SC.selectedSessionDate) {
       try {
         const startDateSearch = addHours(parseISO(SC.selectedSessionDate), -12).toISOString();
@@ -83,6 +86,7 @@ const StudentDashboard = () => {
   };
 
   useEffect(() => {
+    // Rebuild the active-session search result and return pagination to the first page.
     const filtered = SC.sessions.filter(
       (session) =>
         session.student?.firstName
@@ -97,6 +101,7 @@ const StudentDashboard = () => {
   }, [SC.filterValueActiveSessions, SC.sessions]);
 
   useEffect(() => {
+    // Past sessions have an independent filter and pagination state from current sessions.
     const filtered = SC.pastSessions.filter(
       (session) =>
         session.student?.firstName
@@ -134,6 +139,7 @@ const StudentDashboard = () => {
   };
 
   const handleReschedule = async (sessionId: string, newDate: string, meetingId: string) => {
+    // Replace the saved session in both local collections so all visible views stay aligned.
     try {
       if (!SC.profile || !SC.profile.id) {
         console.error("No profile found cannot reschedule");
@@ -195,6 +201,7 @@ const StudentDashboard = () => {
     subject: string,
     category?: string,
   ): Promise<SessionExitFormOutcome> => {
+    // The exit-form flow owns validation and persistence; this component only synchronizes its result.
     const outcome = await submitSessionExitFormFlow({
       session,
       notes,
@@ -244,6 +251,7 @@ const StudentDashboard = () => {
   } = useLoadMore(SC.filteredPastSessions);
 
   const handleInputChange = (e: { target: { name: string; value: string } }) => {
+    // Dialog fields may target nested session data, so apply dotted paths to a copied draft.
     const { name, value } = e.target;
 
     // Helper function to handle nested updates

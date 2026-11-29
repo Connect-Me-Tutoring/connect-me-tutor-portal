@@ -11,6 +11,7 @@ import Link from "next/link";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 
 export default async function ChatPage() {
+  // Resolve the active profile first because it controls which conversations are accessible.
   const user = await cachedGetUser();
   const userId = user?.id;
   if (!userId) redirect("/");
@@ -26,6 +27,7 @@ export default async function ChatPage() {
   }
 
   const pairings = getAccountPairings(userId);
+  // Keep server requests as promises so the client conversation list can stream its loading state.
   const profilePromise = cachedGetProfile(userId);
 
   return (

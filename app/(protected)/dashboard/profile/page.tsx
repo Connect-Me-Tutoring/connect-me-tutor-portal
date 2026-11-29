@@ -51,6 +51,7 @@ interface ProfileUpdateFormProps {
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default function ProfileUpdateForm() {
+  // Profile data becomes a local editable draft because availability and matching metadata are multi-step edits.
   const { profile: initialData } = useFetchProfile();
   const [availability, setAvailability] = useState<
     { day: string; startTime: string; endTime: string }[]
@@ -70,6 +71,7 @@ export default function ProfileUpdateForm() {
   } | null>(null);
 
   useEffect(() => {
+    // Hydrate each editable collection when the authenticated profile becomes available.
     if (initialData) {
       setAvailability(initialData.availability || []);
       setSubjectsOfInterest(initialData.subjects_of_interest || []);
@@ -80,6 +82,7 @@ export default function ProfileUpdateForm() {
   const supabase = createClient();
 
   const addAvailabilitySlot = () => {
+    // New slots begin empty and are completed by the availability controls below.
     setAvailability([...availability, { day: "Monday", startTime: "09:00", endTime: "17:00" }]);
   };
 
@@ -88,16 +91,19 @@ export default function ProfileUpdateForm() {
     field: keyof (typeof availability)[0],
     value: string,
   ) => {
+    // Update one slot immutably so React retains the rest of the weekly schedule.
     const updated = [...availability];
     updated[index] = { ...updated[index], [field]: value };
     setAvailability(updated);
   };
 
   const removeAvailabilitySlot = (index: number) => {
+    // Remove by index because multiple slots can share the same visible day or time.
     setAvailability(availability.filter((_, i) => i !== index));
   };
 
   const addSubject = () => {
+    // Prevent duplicate pairing preferences while preserving user-entered labels.
     if (newSubject.trim() && !subjectsOfInterest.includes(newSubject.trim())) {
       setSubjectsOfInterest([...subjectsOfInterest, newSubject.trim()]);
       setNewSubject("");
@@ -109,6 +115,7 @@ export default function ProfileUpdateForm() {
   };
 
   const addLanguage = () => {
+    // Languages are maintained as a separate matching signal from subjects.
     if (newLanguage.trim() && !languagesSpoken.includes(newLanguage.trim())) {
       setLanguagesSpoken([...languagesSpoken, newLanguage.trim()]);
       setNewLanguage("");
@@ -120,6 +127,7 @@ export default function ProfileUpdateForm() {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
+    // Persist the full draft together so related profile metadata cannot become partially updated.
     e.preventDefault();
     setIsLoading(true);
     setMessage(null);

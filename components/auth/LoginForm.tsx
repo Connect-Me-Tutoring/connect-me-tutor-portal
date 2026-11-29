@@ -26,6 +26,7 @@ import { getProfileRole } from "@/lib/actions/user/client.actions";
 import { getErrorMessage } from "@/lib/utils/error";
 
 const formSchema = z.object({
+  // Validate credentials locally so the form can explain basic input errors before a network request.
   email: z.string().email({
     message: "Please enter a valid email address.",
   }),
@@ -35,6 +36,7 @@ const formSchema = z.object({
 });
 
 export default function LoginForm() {
+  // This component handles sign-in only; the authenticated destination is chosen after Supabase responds.
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -49,6 +51,7 @@ export default function LoginForm() {
   });
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    // Disable repeat submissions while the authentication request is in flight.
     setIsLoading(true);
     try {
       const { data, error } = await supabase.auth.signInWithPassword({

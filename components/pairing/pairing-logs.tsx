@@ -49,12 +49,14 @@ type StoredPairingRun = {
 const PREVIEW_RUN_STORAGE_PREFIX = "pairing-preview-run:";
 
 function previewKey(p: PairingMatchPreview): string {
+  // A deterministic key lets selection survive re-renders without depending on array position.
   return `${p.pairing_request_id}:${p.match_profile_id}`;
 }
 
 export type PairingLog = PairingDisplayLog;
 
 const getStatusColor = (status: string) => {
+  // Map domain statuses to a small, consistent visual vocabulary for log scanning.
   switch (status.toLowerCase()) {
     case "pending":
       return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300";
@@ -75,6 +77,7 @@ const getStatusColor = (status: string) => {
 };
 
 const getTypeIcon = (type: PairingLog["type"]) => {
+  // Event types get distinct icons so accepted, rejected, and queued records are recognizable at a glance.
   switch (type) {
     case "pairing-match":
       return <Users className="h-4 w-4" />;
@@ -93,6 +96,7 @@ const today = new Date();
 const tomorrow = new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000);
 const oneWeekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
 export function PairingLogsTable() {
+  // A run id switches this page from historical logs into a stored preview-review workflow.
   const searchParams = useSearchParams();
   const previewRunId = searchParams.get("runId");
   const [logs, setLogs] = useState<PairingLog[]>([]);
@@ -120,6 +124,7 @@ export function PairingLogsTable() {
   const isLegacyPreview = previewRun && !hasOverlapPreviews;
 
   useEffect(() => {
+    // Preview data is intentionally kept in browser storage until an admin explicitly applies it.
     if (!previewRun?.preview.matchPreviews?.length) {
       setSelectedKeys(new Set());
       return;
@@ -128,6 +133,7 @@ export function PairingLogsTable() {
   }, [previewRun?.runId, previewRun?.createdAt]);
 
   const togglePreviewKey = useCallback((key: string, checked: boolean) => {
+    // Selection is represented as keys so individual candidate pairs can be reviewed independently.
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (checked) next.add(key);
@@ -137,6 +143,7 @@ export function PairingLogsTable() {
   }, []);
 
   const selectAllPreviews = useCallback(() => {
+    // Bulk selection acts only on the preview currently loaded for this run.
     if (!previewRun?.preview.matchPreviews?.length) return;
     setSelectedKeys(new Set(previewRun.preview.matchPreviews.map((p) => previewKey(p))));
   }, [previewRun]);
@@ -146,6 +153,7 @@ export function PairingLogsTable() {
   }, []);
 
   const completeGraphPreviews = useMemo((): PairingMatchPreview[] => {
+    // The complete graph excludes already closed candidates so the visualization shows actionable options.
     if (!previewRun) return [];
     if (previewRun.preview.matchPreviews.length > 0) {
       return previewRun.preview.matchPreviews;
@@ -164,6 +172,7 @@ export function PairingLogsTable() {
   }, [previewRun]);
 
   const selectedGraphPreviews = useMemo(() => {
+    // Selected scope is derived from the same keys used by the checkboxes.
     if (!previewRun?.preview.matchPreviews?.length) return [];
     return previewRun.preview.matchPreviews.filter((p) => selectedKeys.has(previewKey(p)));
   }, [previewRun, selectedKeys]);
@@ -241,6 +250,7 @@ export function PairingLogsTable() {
 
   // Filter logs based on current filter settings
   const filteredLogs = logs.filter((log) => {
+    // Filtering stays client-side because the loaded range is also used for the summary statistics.
     if (filterType !== "all" && log.type !== filterType) return false;
     if (!pairingLogMatchesUserType(log, filterUserType)) return false;
     if (filterStatus !== "all" && log.status.toLowerCase() !== filterStatus.toLowerCase())
@@ -251,6 +261,7 @@ export function PairingLogsTable() {
 
   // Calculate statistics from actual data
   const stats = {
+    // These totals intentionally use unfiltered data to describe the entire date range.
     total: logs.length,
     matches: logs.filter((l) => l.type === "pairing-match").length,
     accepted: logs.filter((l) => l.type === "pairing-match-accepted").length,
@@ -262,6 +273,7 @@ export function PairingLogsTable() {
   const uniqueStatuses = Array.from(new Set(logs.map((log) => log.status.toLowerCase())));
 
   const handleRefresh = async () => {
+    // Refresh both log rows and derived preview state after a pairing action completes.
     if (previewRunId) {
       if (typeof window === "undefined") return;
       const raw = window.sessionStorage.getItem(`${PREVIEW_RUN_STORAGE_PREFIX}${previewRunId}`);
@@ -308,6 +320,7 @@ export function PairingLogsTable() {
   };
 
   const handleApplyPreviewRun = async () => {
+    // Applying a preview is irreversible from this screen, so only the reviewed subset is submitted.
     if (!previewRun) {
       toast.error("No preview run loaded");
       return;
