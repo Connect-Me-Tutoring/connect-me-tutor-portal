@@ -108,11 +108,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const isSettingsPage = pathname === "/dashboard/settings";
-  const orientationNavigationRestricted = isTutorNavigationRestricted(
-    orientationEnabled,
-    profile?.role,
-    profile?.orientationCompletedAt,
-  );
+  const orientationNavigationRestricted = isTutorNavigationRestricted(orientationEnabled, profile);
 
   useEffect(() => {
     if (!profile && !isSettingsPage) {
