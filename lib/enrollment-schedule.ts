@@ -1,12 +1,6 @@
-import type { Availability, Enrollment } from "@/types";
-
-type AvailabilityLike = Partial<Availability> & {
-  start_time?: string | null;
-  end_time?: string | null;
-};
+import type { Availability } from "@/types";
 
 type EnrollmentScheduleSource = {
-  availability?: Availability[] | null;
   day?: string | null;
   startTime?: string | null;
   endTime?: string | null;
@@ -17,87 +11,61 @@ const normalizeTime = (time?: string | null) => {
   return time.slice(0, 5);
 };
 
-const normalizeAvailability = (
-  availability?: AvailabilityLike | null,
-): Availability => ({
-  day: availability?.day || "",
-  startTime: normalizeTime(
-    availability?.startTime || availability?.start_time,
-  ),
-  endTime: normalizeTime(availability?.endTime || availability?.end_time),
-});
-
 const hasCompleteSchedule = (schedule: Availability) =>
   Boolean(schedule.day && schedule.startTime && schedule.endTime);
 
-const normalizeAvailabilityList = (
-  availability?: EnrollmentScheduleSource["availability"],
-) =>
-  (availability || [])
-    .map((slot) => normalizeAvailability(slot as AvailabilityLike))
-    .filter(hasCompleteSchedule);
-
-export function getEnrollmentSchedule(
-  enrollment: EnrollmentScheduleSource,
-): Availability {
-  const fallback = normalizeAvailability(
-    enrollment.availability?.[0] as AvailabilityLike | undefined,
-  );
-
+export function getEnrollmentSchedule(enrollment: EnrollmentScheduleSource): Availability {
   return {
-    day: enrollment.day || fallback.day,
-    startTime: normalizeTime(enrollment.startTime || fallback.startTime),
-    endTime: normalizeTime(enrollment.endTime || fallback.endTime),
+    day: enrollment.day || "",
+    startTime: normalizeTime(enrollment.startTime),
+    endTime: normalizeTime(enrollment.endTime),
   };
 }
 
-export function getEnrollmentAvailability(
-  enrollment: EnrollmentScheduleSource,
-): Availability[] {
+export function getEnrollmentAvailability(enrollment: EnrollmentScheduleSource): Availability[] {
   const schedule = getEnrollmentSchedule(enrollment);
-
-  if (
-    enrollment.day &&
-    enrollment.startTime &&
-    enrollment.endTime &&
-    hasCompleteSchedule(schedule)
-  ) {
-    return [schedule];
-  }
-
-  return normalizeAvailabilityList(enrollment.availability);
+  return hasCompleteSchedule(schedule) ? [schedule] : [];
 }
 
-export function getEnrollmentScheduleFields(
-  enrollment: EnrollmentScheduleSource,
-) {
-  const schedule = getEnrollmentSchedule(enrollment);
+export function getEnrollmentScheduleFields(schedule?: Partial<Availability> | null) {
+  const normalizedSchedule = getEnrollmentSchedule({
+    day: schedule?.day,
+    startTime: schedule?.startTime,
+    endTime: schedule?.endTime,
+  });
 
   return {
-    day: schedule.day || null,
-    startTime: schedule.startTime || null,
-    endTime: schedule.endTime || null,
+    day: normalizedSchedule.day || null,
+    startTime: normalizedSchedule.startTime || null,
+    endTime: normalizedSchedule.endTime || null,
   };
 }
 
-export function getEnrollmentScheduleForSave(
-  enrollment: EnrollmentScheduleSource,
-) {
-  const submittedAvailability = normalizeAvailabilityList(
-    enrollment.availability,
-  );
+type EnrollmentFrequencySource = {
+  frequency?: string | null;
+  startDate?: string | null;
+};
 
-  if (submittedAvailability.length > 0) {
-    return {
-      schedule: submittedAvailability[0],
-      availability: submittedAvailability,
-    };
-  }
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-  const schedule = getEnrollmentSchedule(enrollment);
+const toUtcDay = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
 
-  return {
-    schedule,
-    availability: hasCompleteSchedule(schedule) ? [schedule] : [],
-  };
+/**
+ * Whether an enrollment meets on the given calendar date (yyyy-MM-dd, Eastern).
+ * Biweekly enrollments meet every other week, counted in 7-day blocks from the start date,
+ * so the first slot on or after the start date is always a session week.
+ * Every other frequency falls back to weekly.
+ */
+export function isEnrollmentSessionDate(
+  enrollment: EnrollmentFrequencySource,
+  sessionDate: string,
+): boolean {
+  if (enrollment.frequency !== "biweekly" || !enrollment.startDate) return true;
+
+  const start = toUtcDay(enrollment.startDate);
+  const session = toUtcDay(sessionDate);
+  if (Number.isNaN(start) || Number.isNaN(session)) return true;
+
+  const weeksSinceStart = Math.floor(Math.round((session - start) / MS_PER_DAY) / 7);
+  return weeksSinceStart % 2 === 0;
 }

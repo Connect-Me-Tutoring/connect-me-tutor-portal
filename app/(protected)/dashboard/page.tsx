@@ -1,19 +1,28 @@
-import AdminDashboard from "@/components/admin/DashboardContent";
+import AdminHome from "@/components/admin/AdminHome";
 // import Dashboard from "@/components/dashboard/dashboard";
 import StudentDashboard from "@/components/student/StudentDashboard";
 import TutorDashboard from "@/components/tutor/dashboard";
 import SkeletonTable from "@/components/ui/skeleton";
-import { getMeetings } from "@/lib/actions/meeting.server.actions";
+import { getMeetings } from "@/lib/actions/meeting/server.actions";
 import { cachedGetProfile } from "@/lib/actions/cache";
-import { getTutorSessions } from "@/lib/actions/session.server.actions";
-import { getStudentSessions } from "@/lib/actions/session.server.actions";
-import { cachedGetUser } from "@/lib/actions/user.server.actions";
-import { Meeting, Profile } from "@/types";
+import { getTutorSessions } from "@/lib/actions/session/server.actions";
+import { getStudentSessions } from "@/lib/actions/session/server.actions";
+import { cachedGetUser } from "@/lib/actions/user/actions";
+import { Meeting, Profile, Session } from "@/types";
 import { endOfWeek, startOfWeek } from "date-fns";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DashboardContextProvider } from "@/lib/contexts/dashboardContext";
-import { getProfile } from "@/lib/actions/profile.server.actions";
+import { getProfile } from "@/lib/actions/profile/server.actions";
+import { logEvent } from "@/lib/posthog";
+
+/** Statuses that put a session in the past bucket: it has happened and needs no more action. */
+const PAST_SESSION_STATUSES: Session["status"][] = [
+  "Complete",
+  "Cancelled",
+  "Unconfirmed",
+  "Student Did Not Attend",
+];
 
 async function TutorDashboardPage({
   profile,
@@ -28,16 +37,11 @@ async function TutorDashboardPage({
   });
 
   const activeTutorSessions = sessions.then((sessions) =>
-    sessions.filter((session) => session.status == "Active"),
+    sessions.filter((session) => session.status === "Active"),
   );
 
   const pastTutorSessions = sessions.then((sessions) =>
-    sessions
-      .filter(
-        (session) =>
-          session.status == "Complete" || session.status == "Cancelled",
-      )
-      .toReversed(),
+    sessions.filter((session) => PAST_SESSION_STATUSES.includes(session.status)).toReversed(),
   );
 
   const currentTutorSessions = sessions.then((sessions) => {
@@ -95,12 +99,7 @@ async function StudentDashboardPage({
   );
 
   const pastStudentSessions = sessions.then((sessions) =>
-    sessions
-      .filter(
-        (session) =>
-          session.status == "Complete" || session.status == "Cancelled",
-      )
-      .toReversed(),
+    sessions.filter((session) => PAST_SESSION_STATUSES.includes(session.status)).toReversed(),
   );
 
   return (
@@ -124,7 +123,7 @@ async function StudentDashboardPage({
 export default async function DashboardPage() {
   const user = await cachedGetUser();
   if (!user) {
-    console.log("Redirecting back to root");
+    await logEvent("dashboard_redirect_unauthenticated", {});
     redirect("/");
   }
   const profile = await cachedGetProfile(user.id);
@@ -134,20 +133,16 @@ export default async function DashboardPage() {
   return (
     <>
       {profile.role === "Student" && (
-        <StudentDashboardPage
-          key={profile.id}
-          profile={profile}
-          meetings={meetings}
-        />
+        <StudentDashboardPage key={profile.id} profile={profile} meetings={meetings} />
       )}
       {profile.role === "Tutor" && (
-        <TutorDashboardPage
-          key={profile.id}
-          profile={profile}
-          meetings={meetings}
-        />
+        <TutorDashboardPage key={profile.id} profile={profile} meetings={meetings} />
       )}
-      {profile.role === "Admin" && <AdminDashboard />}
+      {profile.role === "Admin" && (
+        <Suspense fallback={<SkeletonTable />}>
+          <AdminHome />
+        </Suspense>
+      )}
     </>
   );
 }

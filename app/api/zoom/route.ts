@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { config } from "@/config";
 import { logZoomMetadata } from "@/lib/actions/zoom.server.actions";
+import { logEvent } from "@/lib/posthog";
+import { logUnauthorizedAccess } from "@/lib/security/log-unauthorized-access";
 // import { logZoomMetadata } from "@/lib/actions/zoom.server.actions";
-// import { getActiveSessionFromMeetingID } from "@/lib/actions/session.server.actions";
+// import { getActiveSessionFromMeetingID } from "@/lib/actions/session/session.server.actions";
 
 // Use a single signing secret for all Zoom webhooks
 const validationSecret = config.zoom.ZOOM_WEBHOOK_SECRET;
@@ -16,7 +18,7 @@ export async function POST(req: NextRequest) {
       {
         err: "Webhook secret not configured",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -35,6 +37,7 @@ export async function POST(req: NextRequest) {
   // Verify authorization header from Zoom
   const authHeader = req.headers.get("authorization");
   if (authHeader !== `Bearer ${validationSecret}`) {
+    await logUnauthorizedAccess(req, "zoom");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -87,7 +90,7 @@ export async function POST(req: NextRequest) {
       break;
 
     default:
-      console.warn("Unhandled Zoom event:", event);
+      await logEvent("zoom_unhandled_event", { event });
   }
 
   return NextResponse.json({ status: "received" });

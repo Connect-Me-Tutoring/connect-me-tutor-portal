@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/utils/error";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,8 +32,8 @@ const emailSchema = z.object({
 
 const tokenSchema = z.object({
   email: z.string().email(),
-  token: z.string().min(6, {message: "Token must be 6 digits"}).max(6)
-})
+  token: z.string().min(6, { message: "Token must be 6 digits" }).max(6),
+});
 
 export default function ForgotPasswordPage() {
   const [resetPassword, setResetPassword] = useState<boolean>(false);
@@ -58,8 +59,8 @@ export default function ForgotPasswordPage() {
 
       toast.success("Password reset email sent successfully");
     } catch (error) {
-      console.error("Unable to reset password");
-      toast.error(`Unable to send reset password link ${error}`);
+      console.error("Unable to reset password", error);
+      toast.error(getErrorMessage(error, "Unable to send reset password link. Please try again."));
     }
   };
   const emailForm = useForm<z.infer<typeof emailSchema>>({
@@ -73,39 +74,44 @@ export default function ForgotPasswordPage() {
     resolver: zodResolver(tokenSchema),
     defaultValues: {
       email: "",
-      token: ""
-    }
-  })
+      token: "",
+    },
+  });
 
   const handleSendToken = async (values: z.infer<typeof emailSchema>) => {
-    setEmailForReset(values.email)
+    setEmailForReset(values.email);
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: values.email,
-        // options: {
+        options: {
+          // Accounts are created by admins only; never sign up a new email from here.
+          shouldCreateUser: false,
           // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        // }
-      }) 
+        },
+      });
 
-      if (error) {
-        toast.error(error.message);
+      // An unknown email is rejected (otp_disabled, or signup_disabled when signups are
+      // off project-wide). Treat it like a success so the page doesn't reveal which
+      // emails have accounts.
+      if (error && error.code !== "otp_disabled" && error.code !== "signup_disabled") {
+        toast.error("We couldn't send a code right now. Please try again in a minute.");
         throw error;
       }
 
-      toast.success("6-digit code sent to your email")
-      setIsEmailSent(true)
+      toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      setIsEmailSent(true);
       emailForm.reset();
 
       tokenForm.reset({
         email: values.email,
         token: "",
-      })
+      });
     } catch (error) {
-      console.error("Error sending token:", error)
+      console.error("Error sending token:", error);
     }
-  }
+  };
 
-    const handleVerifyOtp = async (values: z.infer<typeof tokenSchema>) => {
+  const handleVerifyOtp = async (values: z.infer<typeof tokenSchema>) => {
     setIsLoading(true);
     try {
       const {
@@ -118,8 +124,8 @@ export default function ForgotPasswordPage() {
       });
 
       if (error) {
-        toast.error(error.message);
-        throw error;
+        toast.error(getErrorMessage(error, "Invalid code. Please check and try again."));
+        return;
       }
 
       if (session) {
@@ -151,9 +157,7 @@ export default function ForgotPasswordPage() {
               {!isEmailSent ? (
                 <>
                   <div className="flex flex-col gap-3">
-                    <h1 className="text-2xl text-center font-bold">
-                      Forgot Password
-                    </h1>
+                    <h1 className="text-2xl text-center font-bold">Forgot Password</h1>
                     <p className="text-sm text-gray-600"></p>
                   </div>
                   <Form {...emailForm}>
@@ -167,14 +171,11 @@ export default function ForgotPasswordPage() {
                         render={({ field }) => (
                           <FormItem>
                             <FormDescription>
-                              No worries! Just enter the email associated with
-                              your account to reset your password
+                              No worries! Just enter the email associated with your account to reset
+                              your password
                             </FormDescription>
                             <FormControl>
-                              <Input
-                                placeholder="youremail@example.com"
-                                {...field}
-                              />
+                              <Input placeholder="youremail@example.com" {...field} />
                             </FormControl>
 
                             <FormMessage />
@@ -194,8 +195,7 @@ export default function ForgotPasswordPage() {
                   <div className="flex flex-col gap-3 text-center">
                     <h1 className="text-xl sm:text-2xl font-bold">Enter Verification Code</h1>
                     <p className="text-sm text-gray-600">
-                      A verification code has been sent to {emailForReset}. Please enter it
-                      below.
+                      A verification code has been sent to {emailForReset}. Please enter it below.
                     </p>
                   </div>
                   <Form {...tokenForm} key="otp-form">

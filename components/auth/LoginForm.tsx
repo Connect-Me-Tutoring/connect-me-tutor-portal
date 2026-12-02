@@ -9,7 +9,7 @@ import toast, { Toaster, ValueFunction } from "react-hot-toast";
 import { useState, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
-import { X, ExternalLink } from "lucide-react";
+import { Eye, EyeOff, X, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +22,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { getProfileRole } from "@/lib/actions/user.actions";
+import { getProfileRole } from "@/lib/actions/user/client.actions";
+import { getErrorMessage } from "@/lib/utils/error";
 
 const formSchema = z.object({
   email: z.string().email({
@@ -36,6 +37,7 @@ const formSchema = z.object({
 export default function LoginForm() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const supabase = createClient();
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -62,16 +64,9 @@ export default function LoginForm() {
       const adminEmails = process.env.NEXT_PUBLIC_ADMIN_EMAILS;
       const adminEmailsList = adminEmails ? adminEmails.split(",") : [];
 
-      if (
-        userRole == "Admin" &&
-        data.user.email &&
-        !adminEmailsList.includes(data.user.email)
-      ) {
+      if (userRole == "Admin" && data.user.email && !adminEmailsList.includes(data.user.email)) {
         await supabase.auth.signOut();
-        router.push(
-          "/auth/otp-login?autoSend=true&email=" +
-            encodeURIComponent(values.email)
-        );
+        router.push("/auth/otp-login?autoSend=true&email=" + encodeURIComponent(values.email));
       } else if (data.user) {
         toast.success("Logged in successfully");
         startNavigationProgress();
@@ -81,11 +76,8 @@ export default function LoginForm() {
         toast.error("Something went wrong. Please try again.");
       }
     } catch (error) {
-      if (error instanceof Error) {
-        toast.error(error.message);
-      } else {
-        toast.error("An unknown error occurred");
-      }
+      console.error("Login error:", error);
+      toast.error(getErrorMessage(error, "Unable to log in. Please check your credentials."));
     } finally {
       setIsLoading(false);
     }
@@ -135,7 +127,7 @@ export default function LoginForm() {
           </div>
         </div>
       ),
-      { duration: 1000000, position: "bottom-right" }
+      { duration: 1000000, position: "bottom-right" },
     );
   }
 
@@ -145,10 +137,7 @@ export default function LoginForm() {
       <Suspense>
         {" "}
         <Form {...form} key="login-form">
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="w-full space-y-4 p-0 rounded-md"
-          >
+          <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-4 p-0 rounded-md">
             <FormField
               control={form.control}
               name="email"
@@ -178,22 +167,29 @@ export default function LoginForm() {
                   </div>
 
                   <FormControl>
-                    <Input
-                      type="password"
-                      placeholder="Enter your password"
-                      {...field}
-                    />
+                    <div className="relative">
+                      <Input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Enter your password"
+                        className="pr-10"
+                        {...field}
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex items-center px-3"
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <Button
-              disabled={isLoading}
-              type="submit"
-              className="w-full bg-blue-400"
-            >
+            <Button disabled={isLoading} type="submit" className="w-full bg-blue-400">
               {isLoading ? "Logging in..." : "Login"}
             </Button>
             <div className="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t">

@@ -41,8 +41,20 @@ keys.json
 # vscode
 .vscode
 
-.env.locala
+# Intellj
+.idea
+
+#supabase
+supabase/.temp/*
+types/database.types.ts.new
 
 # unlighthouse
 .unlighthouse
 unlighthouse.config.mjs
+.env*
+
+#mcp
+.mcp.json
+
+#quint
+specs*

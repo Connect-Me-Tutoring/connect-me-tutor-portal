@@ -21,6 +21,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/utils/error";
 
 // Define your Zod schema for OTP login
 const emailSchema = z.object({
@@ -83,17 +84,22 @@ function OTPLogin() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: values.email,
-        // options: {
+        options: {
+          // Accounts are created by admins only; never sign up a new email from here.
+          shouldCreateUser: false,
           // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        // },
+        },
       });
 
-      if (error) {
-        toast.error(error.message);
+      // An unknown email is rejected (otp_disabled, or signup_disabled when signups are
+      // off project-wide). Treat it like a success so the page doesn't reveal which
+      // emails have accounts.
+      if (error && error.code !== "otp_disabled" && error.code !== "signup_disabled") {
+        toast.error("We couldn't send a code right now. Please try again in a minute.");
         throw error;
       }
 
-      toast.success("OTP sent to your email!");
+      toast.success("If an account exists for that email, we've sent a 6-digit code.");
       setOtpSent(true);
       emailForm.reset();
 
@@ -122,8 +128,8 @@ function OTPLogin() {
       });
 
       if (error) {
-        toast.error(error.message);
-        throw error;
+        toast.error(getErrorMessage(error, "Invalid code. Please check and try again."));
+        return;
       }
 
       if (session) {
@@ -157,9 +163,7 @@ function OTPLogin() {
               {!otpSent ? (
                 <>
                   <div className="flex flex-col gap-3 text-center">
-                    <h1 className="text-xl sm:text-2xl font-bold">
-                      Login with OTP
-                    </h1>
+                    <h1 className="text-xl sm:text-2xl font-bold">Login with OTP</h1>
                     <p className="text-sm text-gray-600">
                       Enter your email to receive a One-Time Password.
                     </p>
@@ -176,11 +180,7 @@ function OTPLogin() {
                           <FormItem>
                             <FormLabel>Email</FormLabel>
                             <FormControl>
-                              <Input
-                                type="email"
-                                placeholder="youremail@example.com"
-                                {...field}
-                              />
+                              <Input type="email" placeholder="youremail@example.com" {...field} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -201,8 +201,7 @@ function OTPLogin() {
                   <div className="flex flex-col gap-3 text-center">
                     <h1 className="text-xl sm:text-2xl font-bold">Enter OTP</h1>
                     <p className="text-sm text-gray-600">
-                      An OTP has been sent to {emailForOtp}. Please enter it
-                      below.
+                      An OTP has been sent to {emailForOtp}. Please enter it below.
                     </p>
                   </div>
                   <Form {...otpForm} key="otp-form">

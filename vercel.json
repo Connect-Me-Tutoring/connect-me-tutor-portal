@@ -1,9 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "crons": [
     {
-      "path": "/api/admin/email/before-sessions/schedule-reminders-weekly",
-      "schedule": "30 23 * * 6"
+      "path": "/api/cron/send-session-reminders",
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/pairing",
@@ -24,6 +29,14 @@
     {
       "path": "/api/cron/send-early-session-check-ins",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/pairing-length-snapshot",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/send-waitlist-status-emails",
+      "schedule": "0 15 * * *"
     }
   ],
   "functions": {
