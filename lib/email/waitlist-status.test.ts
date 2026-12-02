@@ -121,6 +121,16 @@ describe("sendWaitlistStatusEmails", () => {
     expect(sendMail.mock.calls[0][0].cc).toBeUndefined();
   });
 
+  it("drops duplicate cc addresses when inboxes share an address", async () => {
+    vi.stubEnv("ADMISSIONS_EMAIL", "archives@connectmego.org");
+    students = [student("a")];
+    await sendWaitlistStatusEmails();
+    expect(sendMail.mock.calls[0][0].cc).toEqual([
+      "archives@connectmego.org",
+      "admissions-archive@connectmego.org",
+    ]);
+  });
+
   it("falls back to the student email when there is no parent email", async () => {
     students = [student("a", { parent_email: null })];
     await sendWaitlistStatusEmails();
