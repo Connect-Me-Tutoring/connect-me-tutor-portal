@@ -74,7 +74,7 @@ const AnalyticsDashboard = () => {
         </AnalyticsCard>
         <AnalyticsCard
           title="Inactive Pairings Removed"
-          subtitle="Weekly pairings deleted after 6 weeks of inactivity"
+          subtitle="Weekly pairings deleted after 5 weeks without a session exit form"
         >
           <InactiveDeletionsChart />
         </AnalyticsCard>

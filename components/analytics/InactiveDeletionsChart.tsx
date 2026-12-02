@@ -30,8 +30,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-const BAR_COLOR = "#0E5B94";
-const TREND_COLOR = "#6AB2D7";
+// Recharts needs literal colors; these mirror tailwind.config.ts.
+const BAR_COLOR = "#0E5B94"; // connect-me-blue-3
+const TREND_COLOR = "#6AB2D7"; // connect-me-blue-2
 
 const linearTrend = (values: number[]): number[] => {
   const n = values.length;
@@ -174,12 +175,13 @@ export default function InactiveDeletionsChart() {
           <PopoverContent align="end" className="w-80 p-4 text-xs text-connect-me-gray-2 space-y-2">
             <p className="font-medium text-foreground">Inactive Pairing Deletions</p>
             <p>
-              Tracks pairings removed by the automated 6-week inactivity cleanup job, grouped by
-              Monday-start week (Eastern Time).
+              Tracks pairings removed by the nightly cleanup job after 5 consecutive weeks without a
+              Session Exit Form, grouped by Monday-start week (Eastern Time).
             </p>
             <p>
-              Counts are derived from pairing deactivation notices sent when enrollments are
-              deleted, excluding early warning emails.
+              Counts come from the deactivation notices emailed to tutors (not the earlier warning
+              emails), so a notice that failed to send isn&rsquo;t counted. History starts when
+              email logging began in September 2026.
             </p>
           </PopoverContent>
         </Popover>
@@ -298,10 +300,10 @@ export default function InactiveDeletionsChart() {
                   value: "Pairings deleted",
                   angle: -90,
                   position: "insideLeft",
-                  style: { fontSize: 11, fill: "#495860" },
+                  style: { fontSize: 11, fill: "hsl(var(--muted-foreground))" },
                 }}
               />
-              <Tooltip content={renderTooltip} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+              <Tooltip content={renderTooltip} cursor={{ fill: "hsl(var(--muted))" }} />
               <Bar dataKey="count" fill={BAR_COLOR} radius={[4, 4, 0, 0]} maxBarSize={28} />
               {showTrendline && (
                 <Line
