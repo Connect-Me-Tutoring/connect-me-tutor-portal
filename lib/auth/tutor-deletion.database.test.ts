@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const migration = readFileSync(
-  resolve("supabase/migrations/20261022194521_tutor_onboarding_deletion_guard.sql"),
+  resolve("supabase/migrations/20261202000000_tutor_onboarding_deletion_guard.sql"),
   "utf8",
 );
 const baseline = readFileSync(
@@ -134,9 +134,9 @@ beforeEach(async () => {
     settingsId,
   ]);
   await db.query(
-    `insert into public."Profiles" (id, first_name, last_name, role, user_id, settings_id, email)
-    values ($1, 'Admin', 'One', 'Admin', $2, '30000000-0000-4000-8000-000000000001', 'admin@example.com'),
-      ($3, 'New', 'Tutor', 'Tutor', $4, $5, $6)`,
+    `insert into public."Profiles" (id, first_name, last_name, role, user_id, settings_id, email, status)
+    values ($1, 'Admin', 'One', 'Admin', $2, '30000000-0000-4000-8000-000000000001', 'admin@example.com', 'Active'),
+      ($3, 'New', 'Tutor', 'Tutor', $4, $5, $6, 'Active')`,
     [adminProfileId, adminId, tutorId, tutorUserId, settingsId, email],
   );
   await db.query(
@@ -347,6 +347,14 @@ describe("onboarding tutor deletion database guard", () => {
       adminProfileId,
     ]);
     await expect(deleteAuthUser()).rejects.toThrow("no longer has admin access");
+  });
+  it("rejects deletion if the requesting admin was deactivated after preparation", async () => {
+    await prepare();
+    await db.query("update public.\"Profiles\" set status = 'Inactive' where id = $1", [
+      adminProfileId,
+    ]);
+    await expect(deleteAuthUser()).rejects.toThrow("no longer has admin access");
+    expect(await count("auth.users")).toBe(2);
   });
   it("rolls back queue cleanup, profile cascades and success audit if deletion fails", async () => {
     await db.query(

@@ -26,7 +26,7 @@ After confirmed success, the tutor disappears from All Tutors and the original e
 
 ## Rollout and verification
 
-Apply `20261022194521_tutor_onboarding_deletion_guard.sql` before deploying the UI/server changes. Without the migration, the server fails before starting deletion. No production account deletion or migration application is part of automated tests.
+Apply `20261202000000_tutor_onboarding_deletion_guard.sql` before deploying the UI/server changes. Without the migration, the server fails before starting deletion. No production account deletion or migration application is part of automated tests.
 
 The PostgreSQL tests use PGlite with the repository's actual table/enum/foreign-key definitions and existing profile-delete audit trigger, plus representative auth/storage tables. They execute auth deletion under `supabase_auth_admin` without a caller JWT and verify rollback, rejected calls, shared accounts, legacy history, stale requests and original-email reuse. Server-action tests cover API errors and response reconciliation; provisioning tests cover reinvitation. The GoTrue HTTP service itself is mocked; the database transaction boundary is tested directly.
 

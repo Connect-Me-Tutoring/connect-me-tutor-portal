@@ -203,7 +203,8 @@ begin
   loop
     execute format('lock table %I.%I in share row exclusive mode', t.nspname, t.relname);
   end loop;
-  if not exists (select 1 from public."Profiles" where user_id = request.actor_id and role = 'Admin') then
+  if not exists (select 1 from public."Profiles" where user_id = request.actor_id and role = 'Admin'
+    and status = 'Active') then
     raise exception 'The requesting administrator no longer has admin access.';
   end if;
   if not exists (select 1 from public."Profiles" where id = request.profile_id

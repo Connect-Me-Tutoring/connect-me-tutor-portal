@@ -64,6 +64,9 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
   const [mounted, setMounted] = useState(false);
   const [questionsText, setQuestionsText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Bumped on every advance so the slide-in replays even when the same question
+  // comes back (e.g. the only remaining question was answered wrong).
+  const [cardKey, setCardKey] = useState(0);
 
   const total = policyQuizQuestions.length;
   const current = queue[0] ?? null;
@@ -80,7 +83,7 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
     setSlideDir("in");
     const t = setTimeout(() => setSlideDir("idle"), 350);
     return () => clearTimeout(t);
-  }, [current?.id]);
+  }, [current?.id, cardKey]);
 
   /* ---- helpers ---- */
   const hasSelection = current?.multiSelect ? selectedMulti.size > 0 : selectedAnswer !== null;
@@ -141,16 +144,9 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
       if (wasCorrect) {
         // Pop from front, add to completed
         setCompleted((prev) => new Set(prev).add(current.id));
-        setQueue((prev) => {
-          const next = prev.slice(1);
-          // If this was the last question, transition to questions phase
-          if (next.length === 0) {
-            setPhase("questions");
-          } else {
-            setPhase("answering");
-          }
-          return next;
-        });
+        setQueue((prev) => prev.slice(1));
+        // If this was the last question, transition to questions phase
+        setPhase(queue.length <= 1 ? "questions" : "answering");
       } else {
         // Move to a random position in the back half of the queue
         setQueue((prev) => {
@@ -167,8 +163,9 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
 
       setSelectedAnswer(null);
       setSelectedMulti(new Set());
+      setCardKey((k) => k + 1);
     }, 250);
-  }, [current, wasCorrect]);
+  }, [current, wasCorrect, queue.length]);
 
   const handleSubmitQuiz = useCallback(
     async (skipQuestions = false) => {

@@ -5,6 +5,7 @@ import type { Profile } from "@/types";
 import { deleteUser } from "@/lib/actions/auth/server.actions";
 import { tutorDeletionConfirmationSchema } from "@/lib/auth/tutor-deletion";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox } from "@/components/ui/combobox";
 import {
   Dialog,
@@ -83,7 +84,7 @@ export default function DeleteTutorForm({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="text-red-700 dark:text-red-400">
+        <Button variant="outline" className="text-destructive">
           Delete Tutor
         </Button>
       </DialogTrigger>
@@ -99,7 +100,7 @@ export default function DeleteTutorForm({
           className="rounded-md border border-destructive bg-destructive/5 p-4 space-y-3 text-sm"
           role="note"
         >
-          <p className="font-bold text-red-700 dark:text-red-400">
+          <p className="font-bold text-destructive">
             WE HIGHLY RECOMMEND DEACTIVATING TUTORS INSTEAD OF DELETING THEM.
           </p>
           <p>
@@ -163,25 +164,29 @@ export default function DeleteTutorForm({
               At least 20 characters. This reason is saved in the deletion audit.
             </p>
           </div>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="delete-tutor-first-access"
               checked={firstAccessFailure}
-              onChange={(event) => setFirstAccessFailure(event.target.checked)}
-              className="mt-1"
+              onCheckedChange={(checked) => setFirstAccessFailure(checked === true)}
+              className="mt-0.5"
             />
-            This newly registered tutor has never successfully accessed the portal and needs a
-            first-access onboarding reset.
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
+            <Label htmlFor="delete-tutor-first-access" className="text-sm font-normal leading-snug">
+              This newly registered tutor has never successfully accessed the portal and needs a
+              first-access onboarding reset.
+            </Label>
+          </div>
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="delete-tutor-recovery"
               checked={recoveryAttempted}
-              onChange={(event) => setRecoveryAttempted(event.target.checked)}
-              className="mt-1"
+              onCheckedChange={(checked) => setRecoveryAttempted(checked === true)}
+              className="mt-0.5"
             />
-            I have attempted all standard account recovery methods and they have failed.
-          </label>
+            <Label htmlFor="delete-tutor-recovery" className="text-sm font-normal leading-snug">
+              I have attempted all standard account recovery methods and they have failed.
+            </Label>
+          </div>
           <div className="space-y-2">
             <Label htmlFor="delete-tutor-email">
               Type the tutor’s email address to confirm permanent deletion
@@ -196,7 +201,7 @@ export default function DeleteTutorForm({
           </div>
         </fieldset>
         {error && (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}

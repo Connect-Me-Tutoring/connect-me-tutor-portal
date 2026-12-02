@@ -186,6 +186,7 @@ export type Database = {
           end_time: string | null;
           frequency: Database["public"]["Enums"]["session_frequency"];
           id: string;
+          inactivity_warning_level: number | null;
           inactivity_warning_sent_at: string | null;
           meetingId: string | null;
           pairing_id: string | null;
@@ -205,6 +206,7 @@ export type Database = {
           end_time?: string | null;
           frequency?: Database["public"]["Enums"]["session_frequency"];
           id?: string;
+          inactivity_warning_level?: number | null;
           inactivity_warning_sent_at?: string | null;
           meetingId?: string | null;
           pairing_id?: string | null;
@@ -224,6 +226,7 @@ export type Database = {
           end_time?: string | null;
           frequency?: Database["public"]["Enums"]["session_frequency"];
           id?: string;
+          inactivity_warning_level?: number | null;
           inactivity_warning_sent_at?: string | null;
           meetingId?: string | null;
           pairing_id?: string | null;
@@ -864,6 +867,7 @@ export type Database = {
           session_exit_form: string | null;
           status: Database["public"]["Enums"]["session_status"] | null;
           student_id: string | null;
+          subject: string | null;
           summary: string | null;
           tutor_id: string | null;
         };
@@ -880,6 +884,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };
@@ -896,6 +901,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };
@@ -974,6 +980,35 @@ export type Database = {
           {
             foreignKeyName: "tickets_profile_id_fkey";
             columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      tutor_manual_versions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: number;
+          sections: Json;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: never;
+          sections: Json;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: never;
+          sections?: Json;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tutor_manual_versions_created_by_fkey";
+            columns: ["created_by"];
             isOneToOne: false;
             referencedRelation: "Profiles";
             referencedColumns: ["id"];
