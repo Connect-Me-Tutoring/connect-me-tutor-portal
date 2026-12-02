@@ -108,11 +108,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const isSettingsPage = pathname === "/dashboard/settings";
-  const orientationNavigationRestricted = isTutorNavigationRestricted(
-    orientationEnabled,
-    profile?.role,
-    profile?.orientationCompletedAt,
-  );
+  const orientationNavigationRestricted = isTutorNavigationRestricted(orientationEnabled, profile);
 
   useEffect(() => {
     if (!profile && !isSettingsPage) {
@@ -170,7 +166,6 @@ export default function DashboardLayout({
           href: "/dashboard",
           icon: <LayoutDashboardIcon className="h-5 w-5" />,
         },
-        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
         {
           title: "Announcements",
           href: "/dashboard/announcements",
@@ -201,6 +196,7 @@ export default function DashboardLayout({
           href: "/dashboard/resources",
           icon: <Layers className="h-5 w-5" />,
         },
+        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
         {
           title: "Worksheets",
           href: "/dashboard/worksheets",
