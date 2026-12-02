@@ -43,25 +43,12 @@ jobs:
         run: npm run typecheck
 
       # Every run checks against dev: migrations land on dev as soon as a PR
-      # opens, so the committed types must always match it.
+      # opens, so the committed types must always match it. Prod is checked in
+      # supabase-migrations.yml, once main's migrations have been applied to it.
       - name: Check Supabase types are up to date (dev)
-        id: types-dev
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
         run: |
           npm run gen:types:dev
-          git diff --exit-code types/database.types.ts
-
-      # Prod only gets a PR's migrations after it merges to main, so check prod
-      # on main itself (push or manual run), never on a pull request. Runs even
-      # if the dev check failed, so a mismatch with either project shows up.
-      - name: Check Supabase types are up to date (prod)
-        if: ${{ !cancelled() && steps.types-dev.outcome != 'skipped' && github.event_name != 'pull_request' && github.ref_name == 'main' }}
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
-        run: |
-          git checkout -- types/database.types.ts
-          npm run gen:types
           git diff --exit-code types/database.types.ts
