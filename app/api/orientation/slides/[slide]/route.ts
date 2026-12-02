@@ -8,7 +8,7 @@ import {
 
 export const runtime = "nodejs";
 
-const SLIDE_FILE_PATTERN = /^slide-(0[1-9]|1\d|2[01])\.webp$/;
+const SLIDE_FILE_PATTERN = /^slide-(0[1-9]|1\d|20)\.webp$/;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slide: string }> }) {
   const { slide } = await params;
