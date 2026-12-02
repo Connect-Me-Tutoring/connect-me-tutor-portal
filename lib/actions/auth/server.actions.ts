@@ -10,31 +10,36 @@ import { profile } from "console";
 import { tableToInterfaceProfiles } from "../../utils/type-utils";
 import { createPassword } from "../../utils";
 import { cachedGetUser } from "../user/actions";
-import { getProfileRole } from "../user/server.actions";
+import { requireAdmin } from "./authz.server";
 import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { logError } from "@/lib/posthog";
 import type { Database } from "@/types/database.types";
 import { provisionUser } from "@/lib/auth/provision-user.server";
-import { createConsentRequest } from "@/lib/consent/parental-consent.server";
-import { requiresParentalConsent } from "@/lib/consent/requires-parental-consent";
-import type { PendingParentalConsent } from "@/lib/consent/types";
+import { removeFutureSessions } from "../enrollment/server.actions";
+import {
+  countLegacyPendingConsentRequests,
+  provisionLegacyPendingConsentRequests,
+} from "@/lib/consent/parental-consent.server";
 
 /**
- * Creates a new user through an email invite. Students under 13 are not created
- * here: the parent is emailed for consent first and the account is created when
- * they approve (see lib/consent/parental-consent.server.ts).
+ * Creates a new user through an email invite. Parental consent for students under
+ * 13 is collected at intake, outside the portal, before an admin adds them.
  */
-export const createUser = async (
-  newProfileData: CreatedProfileData,
-): Promise<Profile | PendingParentalConsent> => {
+export const createUser = async (newProfileData: CreatedProfileData): Promise<Profile> => {
   await verifyAdmin();
-
-  if (requiresParentalConsent(newProfileData.role, newProfileData.age)) {
-    const admin = await getUser();
-    return createConsentRequest(newProfileData, admin?.id ?? null);
-  }
-
   return provisionUser(newProfileData);
+};
+
+/** Students still waiting on the retired parent-approval email link. */
+export const countLegacyPendingParentalConsents = async (): Promise<number> => {
+  await verifyAdmin();
+  return countLegacyPendingConsentRequests();
+};
+
+/** Creates the accounts for those students; their consent is on file from intake. */
+export const provisionLegacyPendingParentalConsents = async () => {
+  await verifyAdmin();
+  return provisionLegacyPendingConsentRequests();
 };
 
 export const isAuthorized = async (request: NextRequest) => {
@@ -52,10 +57,8 @@ export const isAuthorized = async (request: NextRequest) => {
 };
 
 export const verifyAdmin = async () => {
-  const user = await cachedGetUser();
-  if (!user) throw new Error("Unauthenticated access");
-  const role = await getProfileRole(user.id);
-  if (role !== "Admin") throw new Error("Unauthorized Access");
+  // One definition of "admin" for the whole app: an Active Admin profile.
+  await requireAdmin();
 };
 
 /**
@@ -140,6 +143,18 @@ export const deleteUser = async (profileId: string) => {
 
     const relatedProfiles = res1.data;
     const userSettings = res2.data;
+
+    // Deleting the profile cascades to its Enrollments, which leaves their future
+    // sessions behind unless they are removed first.
+    const { data: enrollments } = await adminSupabase
+      .from(Table.Enrollments)
+      .select("id")
+      .or(`tutor_id.eq.${profileId},student_id.eq.${profileId}`)
+      .throwOnError();
+    await removeFutureSessions(
+      enrollments.map((enrollment) => enrollment.id),
+      adminSupabase,
+    );
 
     if (relatedProfiles.length == 1) {
       const relatedUserId = relatedProfiles[0].user_id;

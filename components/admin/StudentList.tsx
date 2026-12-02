@@ -62,9 +62,10 @@ import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
 import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive-list";
 import toast, { Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import { set } from "date-fns";
 import { AlertDialogCancel } from "@radix-ui/react-alert-dialog";
-import { isPendingParentalConsent } from "@/lib/consent/types";
+import LegacyConsentBanner from "./components/LegacyConsentBanner";
 import AddStudentForm from "./components/AddStudentForm";
 import ProfileStatusForm from "./components/ProfileStatusForm";
 import { inactiveLast } from "@/lib/utils/inactive-last";
@@ -96,8 +97,8 @@ const StudentList = ({ initialStudents }: any) =>
   // }
   {
     const supabase = createClient();
-    const [students, setStudents] = useState<Profile[]>(initialStudents);
-    const [filteredStudents, setFilteredStudents] = useState<Profile[]>(initialStudents);
+    const [students, setStudents] = useState<Profile[]>(initialStudents ?? []);
+    const [filteredStudents, setFilteredStudents] = useState<Profile[]>(initialStudents ?? []);
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -150,8 +151,8 @@ const StudentList = ({ initialStudents }: any) =>
 
         setProfile(profileData);
 
-        const studentsData = await getAllProfiles("Student", "created_at", false);
-        if (!studentsData) throw new Error("No students found");
+        // getAllProfiles returns null for "no rows" as well as errors.
+        const studentsData = (await getAllProfiles("Student", "created_at", false)) ?? [];
 
         setStudents(studentsData);
         setFilteredStudents(studentsData);
@@ -284,23 +285,14 @@ const StudentList = ({ initialStudents }: any) =>
     const handleAddStudentWithParam = async (student: Partial<Profile>) => {
       try {
         setAddingStudent(true);
-        const result = await addUser(student, "Student", true);
-        const pendingConsent = isPendingParentalConsent(result);
-        const addedStudent = pendingConsent ? null : (result as Profile);
+        const addedStudent = await addUser(student, "Student", true);
 
-        if (addedStudent || pendingConsent) {
+        if (addedStudent) {
           // Close modal and show success toast
           setIsModalOpen(false);
-          if (addedStudent) {
-            setStudents((prevStudents) => [...prevStudents, addedStudent]);
-            setFilteredStudents((prev) => [...prev, addedStudent]);
-            toast.success("Successfully added student.");
-          } else {
-            toast.success(
-              "Student is under 13. We emailed their parent/guardian for permission; the account is created once they approve.",
-              { duration: 8000 },
-            );
-          }
+          setStudents((prevStudents) => [...prevStudents, addedStudent]);
+          setFilteredStudents((prev) => [...prev, addedStudent]);
+          toast.success("Successfully added student.");
 
           // Reset form
           setNewStudent({
@@ -332,9 +324,9 @@ const StudentList = ({ initialStudents }: any) =>
             "Failed to add student. Please check the email address and ensure it is valid and unique.",
           );
         } else if (err.message.includes("required")) {
-          toast.error(`Failed to add student. Required field error: ${err.message}`);
+          toast.error("Failed to add student. Please fill in all required fields.");
         } else {
-          toast.error(`Failed to add student: ${err.message || "Please try again"}`);
+          toast.error(getErrorMessage(err, "Failed to add student. Please try again."));
         }
       } finally {
         setAddingStudent(false);
@@ -344,9 +336,7 @@ const StudentList = ({ initialStudents }: any) =>
     const handleAddStudent = async () => {
       try {
         setAddingStudent(true);
-        const result = await addUser(newStudent, "Student", true);
-        const pendingConsent = isPendingParentalConsent(result);
-        const addedStudent = pendingConsent ? null : (result as Profile);
+        const addedStudent = await addUser(newStudent, "Student", true);
 
         // Update local state
         setStudents((prevStudents) => {
@@ -365,18 +355,11 @@ const StudentList = ({ initialStudents }: any) =>
           return prevFiltered; // Return previous state if addedStudent is not valid
         });
 
-        if (addedStudent || pendingConsent) {
+        if (addedStudent) {
           // Close modal and show success toast
           setIsModalOpen(false);
-          if (addedStudent) {
-            setStudents((prevStudents) => [...prevStudents, addedStudent]);
-            toast.success("Successfully added student.");
-          } else {
-            toast.success(
-              "Student is under 13. We emailed their parent/guardian for permission; the account is created once they approve.",
-              { duration: 8000 },
-            );
-          }
+          setStudents((prevStudents) => [...prevStudents, addedStudent]);
+          toast.success("Successfully added student.");
 
           // Reset form
           setNewStudent({
@@ -409,9 +392,9 @@ const StudentList = ({ initialStudents }: any) =>
             "Failed to add student. Please check the email address and ensure it is valid and unique.",
           );
         } else if (err.message.includes("required")) {
-          toast.error(`Failed to add student. Required field error: ${err.message}`);
+          toast.error("Failed to add student. Please fill in all required fields.");
         } else {
-          toast.error(`Failed to add student: ${err.message || "Please try again"}`);
+          toast.error(getErrorMessage(err, "Failed to add student. Please try again."));
         }
       } finally {
         setAddingStudent(false);
@@ -617,6 +600,7 @@ const StudentList = ({ initialStudents }: any) =>
 
     return (
       <>
+        <LegacyConsentBanner />
         <div className="flex justify-between items-center mb-4">
           <div className="flex space-x-2">
             <Input

@@ -3,8 +3,19 @@
 import Logo from "@/components/ui/logo";
 import { createClient } from "@/lib/supabase/client";
 import { withAuthTimeout, passwordResetError } from "@/lib/auth/password-reset";
-import { useState, useRef, type ChangeEvent, type FormEvent } from "react";
+import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
 import * as z from "zod";
 import Link from "next/link";
 import toast, { Toaster } from "react-hot-toast";
@@ -27,32 +38,23 @@ export default function ResetPassword() {
   const supabase = createClient();
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const pending = useRef(false);
 
-  const [data, setData] = useState<{
-    password: string;
-    confirmPassword: string;
-  }>({
-    password: "",
-    confirmPassword: "",
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: { password: "", confirmPassword: "" },
   });
 
-  const [showPassword, setShowPassword] = useState<boolean>(false);
-  const confirmPasswords = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const confirmPasswords = async (values: z.infer<typeof formSchema>) => {
     if (pending.current) return;
-    setErrorMessage("");
-    const parsed = formSchema.safeParse(data);
-    if (!parsed.success) {
-      setErrorMessage(parsed.error.issues[0].message);
-      return;
-    }
     pending.current = true;
+    setErrorMessage("");
     setIsLoading(true);
     try {
       const { data: resetData, error } = await withAuthTimeout(
         supabase.auth.updateUser({
-          password: parsed.data.password,
+          password: values.password,
         }),
       );
       if (error) {
@@ -72,6 +74,7 @@ export default function ResetPassword() {
       toast.success("Login information updated");
       window.location.assign("/");
     } catch (error) {
+      console.error("Password update error:", error);
       setErrorMessage(
         passwordResetError(error, "We couldn't update your password. Please try again."),
       );
@@ -79,11 +82,6 @@ export default function ResetPassword() {
       pending.current = false;
       setIsLoading(false);
     }
-  };
-
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = event.target;
-    setData((prev) => ({ ...prev, [name]: value }));
   };
 
   return (
@@ -97,73 +95,85 @@ export default function ResetPassword() {
       <section className="flex flex-row justify-center items-center min-h-screen">
         <section className="w-full flex flex-col items-center ">
           <div className="container h-full mx-auto max-w-lg p-10 flex flex-col items-center justify-center align-center">
-            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-gray-300 rounded-xl">
+            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-border rounded-xl">
               <div className="flex flex-col gap-3">
                 <h1 className="text-2xl text-center font-bold">Set your Password</h1>
-                <p className="text-sm text-gray-600"></p>
               </div>
-              <form
-                method="post"
-                onSubmit={confirmPasswords}
-                className="container mx-auto w-full max-w-[400px] grid gap-4"
-              >
-                <div className="grid gap-4">
-                  <label htmlFor="password" className="text-sm font-medium">
-                    Enter your new password
-                  </label>
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    id="password"
-                    name="password"
-                    autoComplete="new-password"
-                    disabled={isLoading}
-                    value={data?.password}
-                    onChange={handleChange}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </div>
-                <div className="grid gap-4">
-                  <label htmlFor="confirmPassword" className="text-sm font-medium">
-                    Confirm your new password
-                  </label>
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    autoComplete="new-password"
-                    disabled={isLoading}
-                    value={data?.confirmPassword}
-                    onChange={handleChange}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </div>
-                <button
-                  type="button"
-                  className="cursor-pointer hover:underline"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-pressed={showPassword}
+              <Form {...form}>
+                <form
+                  method="post"
+                  onSubmit={(event) => form.handleSubmit(confirmPasswords)(event)}
+                  className="container mx-auto w-full max-w-[400px] grid gap-4"
                 >
-                  {showPassword ? "Hide passwords" : "Show passwords"}
-                </button>
-                {errorMessage && (
-                  <p role="alert" className="text-sm text-red-600">
-                    {errorMessage}
-                  </p>
-                )}
-                <Button type="submit" className="w-full bg-blue-400" disabled={isLoading}>
-                  {isLoading ? "Updating..." : "Set Password"}
-                </Button>
-                <Link href="/forgot-password" className="text-sm text-center underline">
-                  Request a new reset code
-                </Link>
-                <p className="text-xs text-center text-gray-600">
-                  By setting your password you agree to our{" "}
-                  <Link href="/privacy" className="underline">
-                    Privacy Policy
+                  <FormField
+                    control={form.control}
+                    name="password"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Enter your new password</FormLabel>
+                        <FormControl>
+                          <Input
+                            type={showPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            disabled={isLoading}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="confirmPassword"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Confirm your new password</FormLabel>
+                        <FormControl>
+                          <Input
+                            type={showPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            disabled={isLoading}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="text-connect-me-gray-2"
+                    onClick={() => setShowPassword((shown) => !shown)}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? "Hide passwords" : "Show passwords"}
+                  </Button>
+                  {errorMessage && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {errorMessage}
+                    </p>
+                  )}
+                  <Button
+                    type="submit"
+                    className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
+                    disabled={isLoading}
+                  >
+                    {isLoading ? "Updating..." : "Set Password"}
+                  </Button>
+                  <Link href="/forgot-password" className="text-sm text-center underline">
+                    Request a new reset code
                   </Link>
-                  .
-                </p>
-              </form>
+                  <p className="text-xs text-center text-muted-foreground">
+                    By setting your password you agree to our{" "}
+                    <Link href="/privacy" className="underline">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </p>
+                </form>
+              </Form>
             </div>
           </div>
         </section>

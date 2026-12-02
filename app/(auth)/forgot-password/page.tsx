@@ -33,14 +33,19 @@ export default function ForgotPasswordPage() {
   const [status, setStatus] = useState<"idle" | "sending" | "verifying">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [resendAfter, setResendAfter] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   const pending = useRef(false);
   const isLoading = status !== "idle";
+  const secondsLeft = resendAfter > 0 ? Math.max(1, Math.ceil((resendAfter - now) / 1000)) : 0;
   const supabase = createClient();
 
   useEffect(() => {
     if (resendAfter <= Date.now()) return;
+    setNow(Date.now());
     const timer = setInterval(() => {
-      if (Date.now() >= resendAfter) setResendAfter(0);
+      const current = Date.now();
+      setNow(current);
+      if (current >= resendAfter) setResendAfter(0);
     }, 1000);
     return () => clearInterval(timer);
   }, [resendAfter]);
@@ -109,12 +114,11 @@ export default function ForgotPasswordPage() {
       <section className="flex flex-row justify-center items-center min-h-screen">
         <section className="w-full flex flex-col items-center ">
           <div className="container h-full mx-auto max-w-lg p-10 flex flex-col items-center justify-center align-center">
-            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-gray-300 rounded-xl">
+            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-border rounded-xl">
               {!isEmailSent ? (
                 <>
                   <div className="flex flex-col gap-3">
                     <h1 className="text-2xl text-center font-bold">Forgot Password</h1>
-                    <p className="text-sm text-gray-600"></p>
                   </div>
                   <Form {...emailForm}>
                     <form
@@ -149,13 +153,13 @@ export default function ForgotPasswordPage() {
 
                       <Button
                         type="submit"
-                        className="w-full bg-blue-400"
+                        className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                         disabled={isLoading || resendAfter > 0}
                       >
                         {status === "sending"
                           ? "Sending..."
                           : resendAfter > 0
-                            ? "Please wait before trying again"
+                            ? `Try again in ${secondsLeft}s`
                             : "Reset Password"}
                       </Button>
                     </form>
@@ -165,7 +169,7 @@ export default function ForgotPasswordPage() {
                 <>
                   <div className="flex flex-col gap-3 text-center">
                     <h1 className="text-xl sm:text-2xl font-bold">Enter Verification Code</h1>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-muted-foreground">
                       If an account exists for {emailForReset}, a code is on its way. Enter the code
                       from the latest email.
                     </p>
@@ -198,7 +202,7 @@ export default function ForgotPasswordPage() {
                       />
                       <Button
                         type="submit"
-                        className="w-full bg-green-500 hover:bg-green-600 text-white"
+                        className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                         disabled={isLoading}
                       >
                         {status === "verifying" ? "Verifying..." : "Verify code"}
@@ -213,7 +217,7 @@ export default function ForgotPasswordPage() {
                     {status === "sending"
                       ? "Sending..."
                       : resendAfter > 0
-                        ? "Resend available in a minute"
+                        ? `Resend code in ${secondsLeft}s`
                         : "Resend code"}
                   </Button>
                   <Button
@@ -221,6 +225,8 @@ export default function ForgotPasswordPage() {
                     onClick={() => {
                       setIsEmailSent(false);
                       setErrorMessage("");
+                      // The cooldown protects one inbox; a corrected address can be sent right away.
+                      setResendAfter(0);
                       emailForm.reset();
                       tokenForm.reset();
                     }}
@@ -231,7 +237,7 @@ export default function ForgotPasswordPage() {
                 </>
               )}
               {errorMessage && (
-                <p role="alert" className="text-sm text-red-600">
+                <p role="alert" className="text-sm text-destructive">
                   {errorMessage}
                 </p>
               )}
