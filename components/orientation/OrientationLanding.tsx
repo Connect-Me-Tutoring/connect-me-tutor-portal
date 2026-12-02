@@ -46,7 +46,14 @@ const MODULES = [
   },
 ] as const;
 
-export function OrientationLanding({ previewMode = false }: { previewMode?: boolean }) {
+export function OrientationLanding({
+  previewMode = false,
+  optional = false,
+}: {
+  previewMode?: boolean;
+  /** Existing tutors aren't required to finish orientation; they can take it at their own pace. */
+  optional?: boolean;
+}) {
   return (
     <div className="p-8">
       <header className="mb-8">
@@ -57,7 +64,9 @@ export function OrientationLanding({ previewMode = false }: { previewMode?: bool
         <p className="max-w-3xl text-muted-foreground">
           {previewMode
             ? "Preview the orientation experience available to tutors."
-            : "Complete each module before your first tutoring session."}
+            : optional
+              ? "Refresh your knowledge with these modules anytime. Your portal access isn't affected."
+              : "Complete each module before your first tutoring session."}
         </p>
       </header>
 

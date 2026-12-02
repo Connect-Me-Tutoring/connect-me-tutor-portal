@@ -4,7 +4,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18";
+    PostgrestVersion: "12.2.3";
   };
   public: {
     Tables: {
@@ -833,6 +833,7 @@ export type Database = {
           session_exit_form: string | null;
           status: Database["public"]["Enums"]["session_status"] | null;
           student_id: string | null;
+          subject: string | null;
           summary: string | null;
           tutor_id: string | null;
         };
@@ -849,6 +850,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };
@@ -865,6 +867,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };

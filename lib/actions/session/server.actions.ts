@@ -4,7 +4,6 @@ import { Enrollment, Meeting, Session } from "@/types";
 import type { Database } from "@/types/database.types";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
-import { toast } from "react-hot-toast";
 import { Client } from "@upstash/qstash";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
@@ -229,7 +228,13 @@ export async function addSessionsForCron(
     }
 
     if (sessionsToCreate.length > 0) {
-      const { data, error } = await supabase.from(Table.Sessions).insert(sessionsToCreate).select(`
+      // A single slot that already has a row (unique_sessions: tutor_id, student_id, date)
+      // used to fail the whole batch with a 409, so the week got no sessions at all (seen on
+      // the 2026-11-01 run). Skip existing slots instead; only new rows are returned.
+      const { data, error } = await supabase.from(Table.Sessions).upsert(sessionsToCreate, {
+        onConflict: "tutor_id,student_id,date",
+        ignoreDuplicates: true,
+      }).select(`
           *,
           student:Profiles!student_id(*),
           tutor:Profiles!tutor_id(*),
@@ -1371,7 +1376,7 @@ export async function addStandaloneSession(
       .single();
 
     if (error) throw error;
-    if (!data) toast.error("No Data");
+    if (!data) throw new Error("Unable to create session");
 
     // Reminders are sent by the send-session-reminders cron once the session is 20 minutes out.
   } catch (error) {
