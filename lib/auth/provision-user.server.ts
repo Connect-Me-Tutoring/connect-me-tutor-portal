@@ -1,4 +1,8 @@
 import "server-only";
+import React from "react";
+import { render } from "@react-email/components";
+import SignupInviteEmail from "@/components/emails/auth/signup-invite-email";
+import { sendMail } from "@/lib/email/mailer";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Availability, CreatedProfileData, Profile } from "@/types";
 import { tableToInterfaceProfiles } from "@/lib/utils/type-utils";
@@ -163,35 +167,67 @@ const getAuthUserIdByEmail = async (
   return (data as { id?: string } | null)?.id ?? null;
 };
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.app").replace(
+  /\/+$/,
+  "",
+);
+
+/**
+ * Creates the auth user and emails our own signup invite. generateLink makes the invite
+ * token without Supabase sending its template; /auth/confirm verifies it and lands on
+ * /set-password.
+ */
 const inviteUser = async (newProfileData: CreatedProfileData) => {
   const supabase = await createAdminClient();
 
-  const { data: authData, error: authError } = await supabase.auth.admin.inviteUserByEmail(
-    newProfileData.email,
-    {
+  const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
+    type: "invite",
+    email: newProfileData.email,
+    options: {
       data: {
         first_name: newProfileData.firstName,
         last_name: newProfileData.lastName,
       },
+      redirectTo: SITE_URL,
     },
-  );
+  });
 
-  // await supabase.auth.admin.createUser({
-  //   email: newProfileData.email,
-  //   password: newProfileData.password,
-  // });
+  const newUserId = linkData?.user?.id;
+  const tokenHash = linkData?.properties?.hashed_token;
+  if (linkError || !newUserId || !tokenHash) {
+    return { newUserId, authError: linkError ?? new Error("Unable to generate invite link") };
+  }
 
-  // if (authError) {
-  //   console.log("Unable to invite user " + authError.message);
-  //   throw new Error("Unable to invite user " + authError.message);
-  // }
+  const confirmUrl = new URL("/auth/confirm", SITE_URL);
+  confirmUrl.searchParams.set("token_hash", tokenHash);
+  confirmUrl.searchParams.set("type", linkData.properties.verification_type ?? "invite");
+  confirmUrl.searchParams.set("next", "/set-password");
 
-  const newUserId = authData?.user?.id;
-  return { newUserId, authError };
+  try {
+    const html = await render(
+      React.createElement(SignupInviteEmail, {
+        confirmUrl: confirmUrl.toString(),
+        resetPasswordUrl: `${SITE_URL}/forgot-password`,
+        firstName: newProfileData.firstName,
+      }),
+    );
+    const { error: sendError } = await sendMail({
+      from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
+      to: newProfileData.email,
+      subject: "Welcome to Connect Me: confirm your signup",
+      html,
+    });
+    if (sendError) throw sendError;
+  } catch (error) {
+    const message = (error as { message?: string } | null)?.message ?? String(error);
+    return { newUserId, authError: new Error(`Unable to send invite email: ${message}`) };
+  }
+
+  return { newUserId, authError: null };
 };
 
 /**
- * Creates the auth user (via email invite), the Profiles row, and the pairing queue entry.
+ * Creates the auth user (and sends our signup invite email), the Profiles row, and the pairing queue entry.
  * When the email already has a login, the profile joins that login and no invite is sent.
  * Re-adding the same person (same role and name on that login) is refused, so a repeated
  * call after a success can't leave a duplicate.

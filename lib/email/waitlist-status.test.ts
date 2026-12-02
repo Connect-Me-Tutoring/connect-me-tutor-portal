@@ -55,6 +55,7 @@ describe("sendWaitlistStatusEmails", () => {
   let alreadySent: string[];
 
   beforeEach(() => {
+    vi.stubEnv("ADMISSIONS_EMAIL", "admissions@connectmego.org");
     vi.stubEnv("ARCHIVES_EMAIL", "archives@connectmego.org");
     vi.stubEnv("ADMISSIONS_ARCHIVES_EMAIL", "admissions-archive@connectmego.org");
     calls.length = 0;
@@ -102,17 +103,32 @@ describe("sendWaitlistStatusEmails", () => {
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(sendMail.mock.calls[0][0]).toMatchObject({
       to: "a@parent.test",
-      cc: ["archives@connectmego.org", "admissions-archive@connectmego.org"],
+      cc: [
+        "admissions@connectmego.org",
+        "archives@connectmego.org",
+        "admissions-archive@connectmego.org",
+      ],
       subject: "Connect Me Tutoring Status",
     });
   });
 
-  it("leaves cc off when the archive addresses are not configured", async () => {
+  it("leaves cc off when the admissions and archive addresses are not configured", async () => {
+    vi.stubEnv("ADMISSIONS_EMAIL", "");
     vi.stubEnv("ARCHIVES_EMAIL", "");
     vi.stubEnv("ADMISSIONS_ARCHIVES_EMAIL", " ");
     students = [student("a")];
     await sendWaitlistStatusEmails();
     expect(sendMail.mock.calls[0][0].cc).toBeUndefined();
+  });
+
+  it("drops duplicate cc addresses when inboxes share an address", async () => {
+    vi.stubEnv("ADMISSIONS_EMAIL", "archives@connectmego.org");
+    students = [student("a")];
+    await sendWaitlistStatusEmails();
+    expect(sendMail.mock.calls[0][0].cc).toEqual([
+      "archives@connectmego.org",
+      "admissions-archive@connectmego.org",
+    ]);
   });
 
   it("falls back to the student email when there is no parent email", async () => {
