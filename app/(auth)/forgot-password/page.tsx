@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,7 @@ import {
   resetEmailSchema as emailSchema,
   resetCodeSchema as tokenSchema,
   sendPasswordResetCode,
+  sendCodeErrorMessage,
   verifyPasswordResetCode,
   passwordResetError,
 } from "@/lib/auth/password-reset";
@@ -72,15 +74,19 @@ export default function ForgotPasswordPage() {
     // Also throttle retries after a timeout: the original email may still arrive.
     setResendAfter(Date.now() + 60_000);
     try {
-      await sendPasswordResetCode(supabase, values.email);
+      const outcome = await sendPasswordResetCode(supabase, values.email);
       setEmailForReset(values.email);
       setIsEmailSent(true);
       tokenForm.reset({ token: "" });
-      toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      if (outcome.kind === "recently_sent") {
+        // A code went out moments ago and still works; Supabase won't send another yet.
+        if (outcome.waitSeconds) setResendAfter(Date.now() + outcome.waitSeconds * 1000);
+        toast(otpSendErrorMessage(outcome)!);
+      } else {
+        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      }
     } catch (error) {
-      setErrorMessage(
-        passwordResetError(error, "We couldn't send a code. Please try again in a minute."),
-      );
+      setErrorMessage(sendCodeErrorMessage(error));
     } finally {
       pending.current = false;
       setStatus("idle");

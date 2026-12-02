@@ -1,6 +1,7 @@
 import { isAuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/types/database.types";
+import { classifyOtpSendError, otpSendErrorMessage, type OtpSendOutcome } from "./otp-send-error";
 
 export const resetEmailSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address."),
@@ -31,7 +32,10 @@ export async function withAuthTimeout<T>(request: Promise<T>): Promise<T> {
   }
 }
 
-export async function sendPasswordResetCode(client: SupabaseClient<Database>, email: string) {
+export async function sendPasswordResetCode(
+  client: SupabaseClient<Database>,
+  email: string,
+): Promise<OtpSendOutcome> {
   const { error } = await withAuthTimeout(
     client.auth.signInWithOtp({
       email,
@@ -39,10 +43,17 @@ export async function sendPasswordResetCode(client: SupabaseClient<Database>, em
       options: { shouldCreateUser: false },
     }),
   );
-  // Avoid revealing whether the email belongs to an account.
-  if (error && error.code !== "otp_disabled" && error.code !== "signup_disabled") {
-    throw error;
+  // Unknown emails count as sent so the page doesn't reveal which emails have accounts.
+  const outcome = classifyOtpSendError(error);
+  if (outcome.kind === "rate_limited" || outcome.kind === "failed") throw error;
+  return outcome;
+}
+
+export function sendCodeErrorMessage(error: unknown): string {
+  if (isAuthError(error) && classifyOtpSendError(error).kind === "rate_limited") {
+    return otpSendErrorMessage({ kind: "rate_limited" })!;
   }
+  return passwordResetError(error, otpSendErrorMessage({ kind: "failed" })!);
 }
 
 export async function verifyPasswordResetCode(

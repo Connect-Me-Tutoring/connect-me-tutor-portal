@@ -6,6 +6,7 @@ import {
   resetCodeSchema,
   resetEmailSchema,
   sendPasswordResetCode,
+  sendCodeErrorMessage,
   verifyPasswordResetCode,
   withAuthTimeout,
 } from "./password-reset";
@@ -50,7 +51,23 @@ describe("password reset codes", () => {
 
   it.each(["otp_disabled", "signup_disabled"])("keeps %s responses private", async (code) => {
     const { client } = authClient({ code, msg: "Account not found" }, 400);
-    await expect(sendPasswordResetCode(client, "unknown@example.com")).resolves.toBeUndefined();
+    await expect(sendPasswordResetCode(client, "unknown@example.com")).resolves.toEqual({
+      kind: "sent",
+    });
+  });
+
+  it("treats a code sent moments ago as sent so the user can enter it", async () => {
+    const { client } = authClient(
+      {
+        code: "over_email_send_rate_limit",
+        msg: "For security purposes, you can only request this after 42 seconds.",
+      },
+      429,
+    );
+    await expect(sendPasswordResetCode(client, "tutor@example.com")).resolves.toEqual({
+      kind: "recently_sent",
+      waitSeconds: 42,
+    });
   });
 
   it("reports send failures instead of showing the verification form", async () => {
@@ -58,6 +75,17 @@ describe("password reset codes", () => {
     await expect(sendPasswordResetCode(client, "tutor@example.com")).rejects.toMatchObject({
       status: 429,
     });
+  });
+
+  it("explains rate limits and connection failures when a code can't be sent", async () => {
+    const limited = authClient({ code: "over_email_send_rate_limit", msg: "Rate limited" }, 429);
+    const error = await sendPasswordResetCode(limited.client, "a@example.com").catch((e) => e);
+    expect(sendCodeErrorMessage(error)).toMatch(/Too many code requests/);
+    const failed = authClient({ code: "unexpected_failure", msg: "secret details" }, 400);
+    const other = await sendPasswordResetCode(failed.client, "a@example.com").catch((e) => e);
+    expect(sendCodeErrorMessage(other)).toBe(
+      "We couldn't send a code right now. Please try again in a minute.",
+    );
   });
 
   it("verifies the same email OTP type and persists a successful session", async () => {
