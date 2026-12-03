@@ -1313,6 +1313,30 @@ const Schedule = () => {
                     }}
                   />
                 </div>
+
+                <div>
+                  <Label>Created At</Label>
+                  <Input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={
+                      selectedSession?.createdAt
+                        ? new Date(selectedSession.createdAt).toLocaleString("en-US", {
+                            timeZone: "America/New_York",
+                            year: "numeric",
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                            timeZoneName: "short",
+                          })
+                        : "N/A"
+                    }
+                    className="cursor-not-allowed bg-muted text-muted-foreground"
+                  />
+                </div>
                 <div>
                   <Label>Meeting</Label>
                   <Select

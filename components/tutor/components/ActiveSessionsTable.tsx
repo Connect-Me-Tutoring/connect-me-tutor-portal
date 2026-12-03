@@ -24,16 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import {
   Circle,
   Loader2,
@@ -194,22 +185,11 @@ const ActiveSessionsTable = ({
                               Cancel
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Are you sure you want to cancel this session with{" "}
-                                {session.student?.firstName} {session.student?.lastName} on{" "}
-                                {formatSessionDate(session.date)}? This action cannot be undone.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleStatusChange(session)}>
-                                Confirm Cancellation
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
+                          <CancellationForm
+                            session={session}
+                            handleStatusChange={handleStatusChange}
+                            onClose={() => {}}
+                          />
                         </AlertDialog>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
@@ -340,22 +320,11 @@ const ActiveSessionsTable = ({
                           Cancel
                         </DropdownMenuItem>
                       </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to cancel this session with{" "}
-                            {session.student?.firstName} {session.student?.lastName} on{" "}
-                            {formatSessionDate(session.date)}? This action cannot be undone.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleStatusChange(session)}>
-                            Confirm Cancellation
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
+                      <CancellationForm
+                        session={session}
+                        handleStatusChange={handleStatusChange}
+                        onClose={() => {}}
+                      />
                     </AlertDialog>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
