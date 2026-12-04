@@ -54,6 +54,7 @@ import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive
 // import Availability from "@/components/student/AvailabilityFormat";
 
 const durationSchema = z.object({
+  // The form stores duration as decimal hours, so validate the user-facing parts before combining them.
   duration: z.coerce
     .number()
     .int()
@@ -64,6 +65,7 @@ const durationSchema = z.object({
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const timeToMinutes = (time?: string | null) => {
+  // Normalize time inputs into a number that can be safely compared across schedule rows.
   if (!time) return null;
 
   const match = /^(\d{1,2}):(\d{2})$/.exec(time);
@@ -85,6 +87,7 @@ const enrollmentMatchesTimeFilter = (
   startFilter: string,
   endFilter: string,
 ) => {
+  // A schedule appears when any part of it overlaps the admin's requested time range.
   const hasDayFilter = dayFilter !== "all";
   const filterStart = timeToMinutes(startFilter);
   const filterEnd = timeToMinutes(endFilter);
@@ -115,6 +118,7 @@ const EnrollmentList = ({
   tutorsPromise,
   weeklySchedulesPromise,
 }: any) => {
+  // This page consumes a single coordinated server snapshot for records and room schedules.
   const combinedPromise = useMemo(
     () =>
       Promise.all([
@@ -191,6 +195,7 @@ const EnrollmentList = ({
   const router = useRouter();
 
   useEffect(() => {
+    // Recalculate the visible list whenever a text, schedule, or Zoom-link filter changes.
     const filtered = enrollments.filter((enrollment) => {
       const searchTerm = filterValue.toLowerCase().trim();
 
@@ -234,6 +239,7 @@ const EnrollmentList = ({
   const checkMeetingAvailabilities = async (
     enroll: Omit<Enrollment, "id" | "createdAt"> & { id?: string },
   ) => {
+    // Evaluate rooms against the full occupancy data, not just enrollments currently visible in the table.
     setIsCheckingMeetingAvailability(true);
 
     // Read every booking through the same query the server-side room guard uses, rather
@@ -256,6 +262,7 @@ const EnrollmentList = ({
   };
 
   const fetchMeetings = async () => {
+    // Meeting metadata is refreshed independently because it is also used by the room filter.
     try {
       const fetchedMeetings = await getMeetings();
       if (fetchedMeetings) {
@@ -268,6 +275,7 @@ const EnrollmentList = ({
   };
 
   const fetchEnrollments = async () => {
+    // Lock room selection after a fetch failure so a stale availability result cannot be submitted.
     try {
       setLoading(true);
       setError(null);
@@ -313,10 +321,12 @@ const EnrollmentList = ({
   } = useLoadMore(filteredEnrollments);
 
   const calculateDuration = (hours: number, minutes: number) => {
+    // Persist a single decimal-hour value even though the form exposes hours and minutes separately.
     return parseFloat((hours + minutes / 60.0).toFixed(2));
   };
 
   const validateDuration = (value: string, isEdit: boolean = false, unit: "hours" | "minutes") => {
+    // Keep add and edit validation messages separate because both dialogs can retain independent state.
     try {
       durationSchema.parse({ duration: value });
       if (isEdit) {
@@ -338,6 +348,7 @@ const EnrollmentList = ({
   };
 
   const handleInputChange = (e: { target: { name: string; value: string } }) => {
+    // Duration inputs are a special case; all other fields use the shared nested-object updater below.
     const { name, value } = e.target;
 
     if (name === "hours") {
@@ -407,6 +418,7 @@ const EnrollmentList = ({
   };
 
   const handleInputSelectionChange = (value: string, type: "add" | "edit") => {
+    // Frequency can be changed in either dialog without duplicating the select's event logic.
     const frequency = value as Enrollment["frequency"];
     {
       type === "add"
@@ -416,6 +428,7 @@ const EnrollmentList = ({
   };
 
   const handleAvailabilityChange = (availability: Availability[], type: "add" | "edit") => {
+    // Convert the availability editor's array contract into the enrollment's single weekly schedule fields.
     const scheduleFields = getEnrollmentScheduleFields(availability[0]);
 
     if (type === "add") {
@@ -448,6 +461,7 @@ const EnrollmentList = ({
   };
 
   const handleAddEnrollment = async () => {
+    // Add the saved enrollment to local state before closing so the table updates immediately.
     try {
       const addedEnrollment = await addEnrollment(newEnrollment);
       if (addedEnrollment) {
@@ -466,6 +480,7 @@ const EnrollmentList = ({
   };
 
   const handleUpdateEnrollment = async () => {
+    // Replace the edited row locally, then reload to pick up server-side schedule changes.
     if (selectedEnrollment) {
       try {
         const updatedEnrollment = await updateEnrollment(selectedEnrollment);
@@ -488,6 +503,7 @@ const EnrollmentList = ({
   };
 
   const handleDeleteEnrollment = async () => {
+    // Close the destructive dialog only after the selected enrollment has been removed remotely.
     if (selectedEnrollment) {
       try {
         await removeEnrollment(selectedEnrollment.id);

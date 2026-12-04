@@ -28,6 +28,7 @@ export function clampUnwatchedSeek(
   furthestWatchedTime: number,
   hasWatchedClip: boolean,
 ) {
+  // Permit tiny browser timing drift without letting a learner skip unseen material.
   if (hasWatchedClip || requestedTime <= furthestWatchedTime + SEEK_TOLERANCE_SECONDS) {
     return requestedTime;
   }
@@ -36,6 +37,7 @@ export function clampUnwatchedSeek(
 }
 
 export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
+  // Keep viewing progress, reflection text, and completion separate so each can be restored safely.
   const [clipIndex, setClipIndex] = useState(0);
   const [watchedClipIds, setWatchedClipIds] = useState<Set<string>>(new Set());
   const [completedClipIds, setCompletedClipIds] = useState<Set<string>>(new Set());
@@ -55,6 +57,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   const isProgressHydrated = hydratedProfileId === profileId;
 
   useEffect(() => {
+    // Restore the saved state only after the current profile is known.
     const savedProgress = readOrientationTrainingProgress(window.localStorage, profileId);
     const savedClipIndex = ORIENTATION_TRAINING_CLIPS.findIndex(
       (item) => item.id === savedProgress.activeClipId,
@@ -79,6 +82,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   }, [profileId]);
 
   useEffect(() => {
+    // Avoid overwriting saved progress with the empty initial state before hydration finishes.
     if (!isProgressHydrated) return;
 
     writeOrientationTrainingProgress(window.localStorage, profileId, {
@@ -99,6 +103,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   ]);
 
   const recordVideoProgress = (video: HTMLVideoElement, force = false) => {
+    // Save the highest watched timestamp, not the current playhead, so rewinding never loses progress.
     if (video.seeking) return;
 
     const nextProgress = Math.max(furthestWatchedTimeRef.current, video.currentTime);
@@ -114,6 +119,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const selectClip = (nextIndex: number) => {
+    // Persist the outgoing clip before switching and seed the new clip's seek guard.
     if (nextIndex < 0 || nextIndex >= ORIENTATION_TRAINING_CLIPS.length || nextIndex === clipIndex)
       return;
 
@@ -130,6 +136,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const handleSeeking = (event: SyntheticEvent<HTMLVideoElement>) => {
+    // Rewinding is allowed; forward seeking is capped until the full clip has been watched.
     const video = event.currentTarget;
     const allowedTime = clampUnwatchedSeek(
       video.currentTime,
@@ -143,6 +150,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const markClipWatched = (event: SyntheticEvent<HTMLVideoElement>) => {
+    // The ended event is the single source of truth for a completed viewing.
     const { duration } = event.currentTarget;
     furthestWatchedTimeRef.current = duration;
     setFurthestWatchedSeconds((current) => ({
@@ -153,6 +161,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const resumeSavedProgress = (event: SyntheticEvent<HTMLVideoElement>) => {
+    // Resume partway through a clip without seeking past an already-completed video.
     const savedProgress = furthestWatchedSeconds[clip.id] ?? 0;
     furthestWatchedTimeRef.current = savedProgress;
 
@@ -162,6 +171,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const updateReflection = (value: string) => {
+    // Editing a reflection revokes its prior submission until the learner confirms it again.
     setReflections((current) => ({ ...current, [clip.id]: value }));
     setCompletedClipIds((current) => {
       if (!current.has(clip.id)) return current;
@@ -173,6 +183,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   };
 
   const submitReflection = () => {
+    // Watching and reflecting are separate requirements for finishing a clip.
     if (!reflection.trim()) return;
     setCompletedClipIds((current) => new Set(current).add(clip.id));
   };

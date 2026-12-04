@@ -44,6 +44,7 @@ interface SessionExitFormProps {
 }
 
 const calculateDeadline = (sessionDate: Date) => {
+  // Tutors have two calendar days after a session to complete its exit form.
   const deadlineDate = addDays(sessionDate, 2);
   const month: string = String(deadlineDate.getMonth() + 1).padStart(2, "0");
   const day: string = String(deadlineDate.getDate()).padStart(2, "0");
@@ -53,6 +54,7 @@ const calculateDeadline = (sessionDate: Date) => {
 };
 
 const sessionExitFormDeadline = (currSession: Session) => {
+  // Select the urgency label from both the session state and time remaining.
   const date = new Date(currSession.date);
   const deadlineDate = addDays(date, 2);
   const daysUntilDeadline = differenceInDays(deadlineDate, new Date());
@@ -83,11 +85,13 @@ const sessionExitFormDeadline = (currSession: Session) => {
   return { urgencyClass, deadlineText };
 };
 
+// Only past sessions that are not already complete can receive an exit-form submission.
 const canSubmitSessionExitForm = (session: Session) =>
   !isAfter(parseISO(session.date), Date.now()) &&
   ["Active", "Unconfirmed"].includes(session.status);
 
 export const SessionExitFormTrigger = ({ currSession }: { currSession: Session }) => {
+  // Opening the form records the selected session in shared dashboard state.
   const TC = useDashboardContext();
   return (
     <HoverCard>
@@ -122,6 +126,7 @@ const SessionExitForm = ({
   handleStatusChange,
   actor = "tutor",
 }: SessionExitFormProps) => {
+  // Local fields remain isolated until the shared submission flow confirms success.
   const TC = useDashboardContext();
 
   const form = useForm<{ subject: string }>({ defaultValues: { subject: "" } });
@@ -136,6 +141,7 @@ const SessionExitForm = ({
   const submittingRef = useRef(false);
 
   const resetLocalFormState = () => {
+    // Never carry optional notes or flags from one session into the next dialog.
     form.reset();
     setIsQuestionOrConcern(false);
     setCategory("");
@@ -144,6 +150,7 @@ const SessionExitForm = ({
   };
 
   const handleSubmit = async () => {
+    // The synchronous ref closes the gap before React renders the disabled submit state.
     if (
       submittingRef.current ||
       !TC.selectedSession ||

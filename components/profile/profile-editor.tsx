@@ -70,6 +70,7 @@ export function ProfileEditor() {
   const [newLanguage, setNewLanguage] = useState("");
 
   useEffect(() => {
+    // The form owns a local draft so profile changes are only visible after an explicit save.
     async function loadProfile() {
       try {
         setLoading(true);
@@ -91,6 +92,7 @@ export function ProfileEditor() {
   }, [toast]);
 
   const handleSave = async () => {
+    // Send the complete metadata set to preserve additions and removals in one update.
     try {
       setSaving(true);
       await updateProfileData(profile);
@@ -116,6 +118,7 @@ export function ProfileEditor() {
   };
 
   const addAvailability = () => {
+    // A partial availability slot cannot be used by the pairing workflow.
     if (!newAvailability.day || !newAvailability.startTime || !newAvailability.endTime) {
       toast({
         title: "Missing information",
@@ -134,6 +137,7 @@ export function ProfileEditor() {
   };
 
   const removeAvailability = (index: number) => {
+    // Index-based removal supports identical time slots on different entries.
     setProfile((prev) => ({
       ...prev,
       availability: prev.availability?.filter((_, i) => i !== index),
@@ -141,6 +145,7 @@ export function ProfileEditor() {
   };
 
   const addSubject = () => {
+    // Keep the chosen display label while preventing the exact subject from being added twice.
     if (!newSubject) return;
 
     if (!profile.subjectsOfInterest?.includes(newSubject)) {
@@ -154,6 +159,7 @@ export function ProfileEditor() {
   };
 
   const removeSubject = (subject: string) => {
+    // Remove only the selected subject so the remaining pairing preferences stay intact.
     setProfile((prev) => ({
       ...prev,
       subjectsOfInterest: prev.subjectsOfInterest?.filter((s) => s !== subject),
@@ -161,6 +167,7 @@ export function ProfileEditor() {
   };
 
   const addLanguage = () => {
+    // Languages are stored alongside subjects because both inform matching metadata.
     if (!newLanguage) return;
 
     if (!profile.languagesSpoken?.includes(newLanguage)) {
@@ -174,6 +181,7 @@ export function ProfileEditor() {
   };
 
   const removeLanguage = (language: string) => {
+    // Update the draft rather than persisting each tag removal immediately.
     setProfile((prev) => ({
       ...prev,
       languagesSpoken: prev.languagesSpoken?.filter((l) => l !== language),

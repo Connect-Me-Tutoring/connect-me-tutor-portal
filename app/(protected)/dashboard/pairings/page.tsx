@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PairingInterface } from "@/components/pairing/pairing-interface";
 
 export default async function PairingPage() {
+  // The pairing component applies its own role-aware view after protected layout authentication.
   return (
     <div className="container py-6 space-y-6">
       <div>

@@ -48,6 +48,7 @@ import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const timeToMinutes = (time?: string | null) => {
+  // Convert form time strings once so range comparisons do not depend on lexicographic formatting.
   if (!time) return null;
 
   const match = /^(\d{1,2}):(\d{2})$/.exec(time);
@@ -69,6 +70,7 @@ const enrollmentMatchesTimeFilter = (
   startFilter: string,
   endFilter: string,
 ) => {
+  // Treat the selected time window as an overlap query, not an exact start-time match.
   const hasDayFilter = dayFilter !== "all";
   const filterStart = timeToMinutes(startFilter);
   const filterEnd = timeToMinutes(endFilter);
@@ -103,6 +105,7 @@ const EnrollmentList = ({
   meetingsPromise: Promise<Meeting[] | null>;
   studentsPromise: Promise<Profile[] | null>;
 }) => {
+  // Resolve the server-provided data together so the initial render has a consistent snapshot.
   const combinedPromise = useMemo(
     () => Promise.all([enrollmentsPromise, meetingsPromise, studentsPromise]),
     [enrollmentsPromise, meetingsPromise, studentsPromise],
@@ -153,6 +156,7 @@ const EnrollmentList = ({
   const router = useRouter();
 
   useEffect(() => {
+    // All search and schedule filters feed one derived list before pagination is applied.
     const filtered = enrollments.filter((enrollment) => {
       const searchTerm = filterValue.toLowerCase().trim();
 
@@ -189,6 +193,7 @@ const EnrollmentList = ({
   const checkAvailableMeetings = async (
     enrollment: Omit<Enrollment, "id" | "createdAt"> & { id?: string },
   ) => {
+    // Room availability must use every enrollment, including ones hidden by this tutor's list filters.
     setIsCheckingMeetingAvailability(true);
     try {
       // RLS hides other tutors' enrollments, so read occupancy via a server action
@@ -211,6 +216,7 @@ const EnrollmentList = ({
   };
 
   const fetchMeetings = async () => {
+    // Refresh Zoom meeting metadata after a mutation that may affect room choices.
     try {
       const fetchedMeetings = await getMeetings();
       if (fetchedMeetings) {
@@ -223,6 +229,7 @@ const EnrollmentList = ({
   };
 
   const fetchEnrollments = async () => {
+    // A failed refresh blocks room selection so a new enrollment cannot bypass availability checks.
     try {
       setLoading(true);
       setError(null);
@@ -254,6 +261,7 @@ const EnrollmentList = ({
   };
 
   const handleRowsPerPageChange = (value: string) => {
+    // Resetting the page prevents landing beyond the end of a smaller page size.
     setRowsPerPage(parseInt(value));
     setCurrentPage(1);
   };
@@ -270,6 +278,7 @@ const EnrollmentList = ({
   } = useLoadMore(filteredEnrollments);
 
   const handleInputChange = (e: { target: { name: string; value: string } }) => {
+    // The same handler edits either the draft enrollment or the enrollment selected for editing.
     const { name, value } = e.target;
 
     // Helper function to handle nested updates
@@ -299,6 +308,7 @@ const EnrollmentList = ({
   };
 
   const handleStudentSelect = (student: Profile) => {
+    // Keep the combobox selection and nested enrollment draft in sync.
     setSelectedStudentId(student.id);
     handleInputChange({
       target: {
@@ -314,6 +324,7 @@ const EnrollmentList = ({
   };
 
   const handleAddEnrollment = async () => {
+    // Only reset the dialog after the server confirms the enrollment was created.
     try {
       const addedEnrollment = await addEnrollment(newEnrollment);
       if (addedEnrollment) {
@@ -332,6 +343,7 @@ const EnrollmentList = ({
   };
 
   const handleUpdateEnrollment = async () => {
+    // Refresh after an edit because changing a schedule can affect server-derived availability.
     if (selectedEnrollment) {
       try {
         const updatedEnrollment = await updateEnrollment(selectedEnrollment);
@@ -354,6 +366,7 @@ const EnrollmentList = ({
   };
 
   const handleDeleteEnrollment = async () => {
+    // Remove the row locally after deletion to give immediate feedback without a full page reload.
     if (selectedEnrollment) {
       try {
         await removeEnrollment(selectedEnrollment.id);
@@ -369,6 +382,7 @@ const EnrollmentList = ({
   };
 
   const resetNewEnrollment = () => {
+    // Restore the tutor as the default owner whenever the add dialog is reused.
     setNewEnrollment({
       student: {} as Profile,
       tutor: profile,
@@ -386,6 +400,7 @@ const EnrollmentList = ({
   };
 
   const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
+    // Optimistically show the new pause state while the seasonal setting is persisted.
     try {
       setEnrollments((prev) =>
         prev.map((enrollment) =>
@@ -401,6 +416,7 @@ const EnrollmentList = ({
   };
 
   const handleCopyMeetingLink = (meetingId: string) => {
+    // Resolve the internal meeting id before copying its actual Zoom URL.
     const meeting = meetings.find((m) => String(m.id) === String(meetingId));
 
     if (!meeting) {

@@ -180,6 +180,7 @@ const Schedule = () => {
   });
 
   const formatDurationLabel = (hours: number): string => {
+    // Convert stored decimal hours into the clearer label used by the session form.
     const totalMinutes = Math.round(hours * 60);
     const h = Math.floor(totalMinutes / 60);
     const m = totalMinutes % 60;
@@ -195,6 +196,7 @@ const Schedule = () => {
   const [newSessionEndTime, setNewSessionEndTime] = useState("");
 
   const updateSessionDateAndDuration = async (day: string, startTime: string, endTime: string) => {
+    // Day and time controls are the editing source of truth; date and duration are derived from them.
     if (!day || !startTime || !endTime) return;
     const start = new Date(`${day}T${startTime}`);
     const end = new Date(`${day}T${endTime}`);
@@ -234,6 +236,7 @@ const Schedule = () => {
   // const currWeekEnd = endOfWeek(currentWeek).toISOString();
 
   const query = useQueries({
+    // Load independent calendar data in parallel so a slow query does not block the rest of the schedule.
     queries: [
       {
         queryKey: ["sessions", queryStart, queryEnd],
@@ -342,6 +345,7 @@ const Schedule = () => {
   // }, [currentWeek]);
 
   const fetchSessions = async (weekStart: string, weekEnd: string) => {
+    // Week boundaries drive the calendar view and are reused by manual refresh actions.
     try {
       // const fetchedSessions = await queryClient.fetchQuery({
       //   queryKey: [weekStart, weekEnd],
@@ -358,6 +362,7 @@ const Schedule = () => {
   };
 
   const fetchStudents = async () => {
+    // Student choices are loaded separately for the add-session combobox.
     try {
       return await queryClient.fetchQuery({
         queryKey: ["Student"],
@@ -374,6 +379,7 @@ const Schedule = () => {
   };
 
   const fetchEnrollments = async (endOfWeek: string) => {
+    // Enrollment data is needed to reconcile schedule rows before generating sessions.
     try {
       // const fetchedEnrollments = await getAllEnrollments();
       return await queryClient.fetchQuery({
@@ -389,6 +395,7 @@ const Schedule = () => {
   };
 
   const fetchMeetings = async () => {
+    // Meeting records supply room labels and Zoom links for session cards.
     try {
       return await queryClient.fetchQuery({
         queryKey: [],
@@ -405,6 +412,7 @@ const Schedule = () => {
   };
 
   const fetchTutors = async () => {
+    // Tutor choices are kept separate from students to preserve role-specific selection.
     try {
       return await queryClient.fetchQuery({
         queryKey: ["Tutor"],
@@ -420,6 +428,7 @@ const Schedule = () => {
   };
 
   const fetchAllSessionsFromSchedule = async () => {
+    // This broader fetch supports views that need the complete schedule rather than the visible week.
     try {
       const data = await getAllSessions();
       if (!data) throw new Error("Unable to retrieve all sessions");
@@ -431,6 +440,7 @@ const Schedule = () => {
   };
 
   const checkMeetingAvailabilites = async (session: Session) => {
+    // Room checks run against server occupancy before an add or edit can be committed.
     try {
       setIsCheckingMeetingAvailability(true);
       const updatedMeetingAvailability = await checkAvailableMeeting(session, meetings);
@@ -444,6 +454,7 @@ const Schedule = () => {
   };
 
   const updateWeekMutation = useMutation({
+    // Week generation is a mutation because it creates sessions, not merely a calendar fetch.
     mutationFn: ({ enrollments }: { enrollments: Enrollment[] }) =>
       addSessions(weekStart, weekEnd, enrollments, sessions),
     onMutate: async () => {},
@@ -460,6 +471,7 @@ const Schedule = () => {
   });
   // refetch enrollments first so deleted ones dont spawn sessions
   const handleUpdateWeek = async () => {
+    // Reload enrollments first so recently deleted records cannot generate new sessions.
     const freshEnrollments =
       (await queryClient.fetchQuery({
         queryKey: ["enrollments", weekEnd],
@@ -471,6 +483,7 @@ const Schedule = () => {
 
   // groups sessions by day key so cells just do a map lookup
   const sessionsByDay = useMemo(() => {
+    // Index by date once so calendar cells avoid repeatedly filtering the complete session list.
     const map = new Map<string, Session[]>();
     for (const session of sessions) {
       if (!session?.date) continue;
@@ -489,6 +502,7 @@ const Schedule = () => {
   const getValidSessionsForDay = (day: Date) => sessionsByDay.get(format(day, "yyyy-MM-dd")) || [];
 
   const removeSessionMutation = useMutation({
+    // Centralize removal behavior so optimistic UI state and query invalidation follow the same path.
     mutationFn: (sessionId: string) => removeSessionServer(sessionId),
     onMutate: async (sessionId: string) => {
       await queryClient.cancelQueries({ queryKey: ["sessions"] });
@@ -523,6 +537,7 @@ const Schedule = () => {
   };
 
   const handleUpdateSession = async (updatedSession: Session) => {
+    // A server update is followed by a query refresh to capture derived scheduling changes.
     try {
       await updateSession(updatedSession);
       toast.success("Session updated successfully");
@@ -537,6 +552,7 @@ const Schedule = () => {
   };
 
   const handleAddSession = async () => {
+    // Convert the dialog's selected people, room, and time into a complete session before saving.
     const missingFields: string[] = [];
     if (!newSession.student?.id) missingFields.push("Student");
     if (!newSession.tutor?.id) missingFields.push("Tutor");
@@ -606,6 +622,7 @@ const Schedule = () => {
   };
   // jumps to a specific date, view aware
   const goToDate = (date: Date) => {
+    // Date picker navigation is view-aware so each calendar mode opens the relevant period.
     setCurrentWeek(date);
     setSelectedDay(date);
   };
@@ -631,6 +648,7 @@ const Schedule = () => {
   });
 
   const sessionStats = useMemo(
+    // Stats are derived from the loaded week rather than maintained as a second mutable data source.
     () => ({
       totalSessions: sessions.length,
       completedSessions,

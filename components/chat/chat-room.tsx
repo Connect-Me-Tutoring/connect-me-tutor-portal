@@ -75,6 +75,7 @@ export function ChatRoom({
   onFileUpload,
   type,
 }: ChatRoomProps) {
+  // Content, participant metadata, and notification settings load independently to keep chat usable.
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [users, setUsers] = useState<Record<string, User>>({});
   const [messageInput, setMessageInput] = useState("");
@@ -88,6 +89,7 @@ export function ChatRoom({
   const [sendError, setSendError] = useState<string | null>(null);
 
   const roomIdValid = isUuidString(roomId);
+  // Pairing information is absent for announcement and admin conversations.
   const { pairing } = usePairing(roomId);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -102,11 +104,13 @@ export function ChatRoom({
 
   // Scroll to bottom when messages change
   useEffect(() => {
+    // Keep the latest conversation entry visible after initial loading and realtime changes.
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   // Fetch users effect
   useEffect(() => {
+    // Participant names are loaded separately because messages only store their sender ids.
     let isMounted = true;
 
     const fetchUsers = async () => {
@@ -196,6 +200,7 @@ export function ChatRoom({
   }, [pairing, type, profile]);
 
   useEffect(() => {
+    // Per-room email preferences prevent muting one conversation from affecting every chat.
     if (!roomIdValid) {
       setEmailMuted(false);
       setEmailMuteLoading(false);
@@ -221,11 +226,13 @@ export function ChatRoom({
   // The component instance survives switches between rooms (call sites pass no
   // key), so an error from the previous room must not linger under this one.
   useEffect(() => {
+    // The component persists across room changes, so clear errors that belong to the previous room.
     setSendError(null);
   }, [roomId, type]);
 
   // Load messages and set up subscriptions
   useEffect(() => {
+    // Fetch the historical thread once, then append database changes through the realtime subscription.
     let isMounted = true;
     let messagesSubscription: any = null;
 
@@ -297,6 +304,7 @@ export function ChatRoom({
   }, [roomId, roomIdValid, supabase]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
+    // The server action authorizes the sender and handles recipient notifications before local state updates.
     e.preventDefault();
 
     if ((type === "announcements" && profile?.role !== "Admin") || !messageInput.trim() || !profile)
@@ -329,6 +337,7 @@ export function ChatRoom({
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Store the attachment before publishing its message so receivers never get a broken file link.
     if (type === "announcements" || !profile) return;
 
     const files = e.target.files;
@@ -415,6 +424,7 @@ export function ChatRoom({
   };
 
   const formatFileSize = (bytes: number) => {
+    // Compact units keep file metadata readable in the message bubble.
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -423,6 +433,7 @@ export function ChatRoom({
   const getUserById = (userId: string) => users[userId];
 
   const getInitials = (name: string) => {
+    // Names provide a stable avatar fallback when a participant has no uploaded image.
     return name
       .split(" ")
       .map((part) => part[0])

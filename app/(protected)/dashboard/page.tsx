@@ -18,6 +18,7 @@ import { logEvent } from "@/lib/posthog";
 
 /** Statuses that put a session in the past bucket: it has happened and needs no more action. */
 const PAST_SESSION_STATUSES: Session["status"][] = [
+  // These statuses belong in history rather than a member's current work queue.
   "Complete",
   "Cancelled",
   "Unconfirmed",
@@ -31,20 +32,24 @@ async function TutorDashboardPage({
   profile: Profile;
   meetings: Promise<Meeting[] | null>;
 }) {
+  // Start with one session query, then derive the tutor's dashboard sections from that shared result.
   const sessions = getTutorSessions(profile.id, {
     orderBy: "date",
     ascending: true,
   });
 
   const activeTutorSessions = sessions.then((sessions) =>
+    // Active sessions are the subset that may still need a status update or exit form.
     sessions.filter((session) => session.status === "Active"),
   );
 
   const pastTutorSessions = sessions.then((sessions) =>
+    // Historical sessions are split out to keep the current dashboard focused on upcoming work.
     sessions.filter((session) => PAST_SESSION_STATUSES.includes(session.status)).toReversed(),
   );
 
   const currentTutorSessions = sessions.then((sessions) => {
+    // Current sessions are today's schedule and power the most prominent tutor dashboard section.
     const now = new Date();
     const start = startOfWeek(now);
     const end = endOfWeek(now);
@@ -79,12 +84,14 @@ async function StudentDashboardPage({
   profile: Profile;
   meetings: Promise<Meeting[] | null>;
 }) {
+  // Students use the same session source but receive views tailored to their own upcoming work.
   const sessions = getStudentSessions(profile.id, {
     orderBy: "date",
     ascending: true,
   });
 
   const currentStudentSessions = sessions.then((sessions) => {
+    // Keep today's sessions distinct so students can quickly find the class that is happening now.
     const now = new Date();
     const start = startOfWeek(now);
     const end = endOfWeek(now);
@@ -121,6 +128,7 @@ async function StudentDashboardPage({
 }
 
 export default async function DashboardPage() {
+  // The active profile determines which dashboard and server data shape this route renders.
   const user = await cachedGetUser();
   if (!user) {
     await logEvent("dashboard_redirect_unauthenticated", {});
