@@ -154,6 +154,8 @@ export async function undoCancelSession(
       status: originalStatus,
     })
     .eq("id", sessionId)
+    .eq("status", "Cancelled")
+    .select("id")
     .single();
 
   if (error) throw error;
