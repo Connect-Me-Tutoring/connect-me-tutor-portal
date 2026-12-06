@@ -1303,8 +1303,12 @@ export type Database = {
         Returns: number;
       };
       claim_email_change_slot: {
-        Args: { p_min_interval_seconds?: number; p_user_id: string };
-        Returns: boolean;
+        Args: {
+          p_max_per_day?: number;
+          p_min_interval_seconds?: number;
+          p_user_id: string;
+        };
+        Returns: string;
       };
       ensure_weekly_pairing_length_snapshot: {
         Args: Record<PropertyKey, never>;

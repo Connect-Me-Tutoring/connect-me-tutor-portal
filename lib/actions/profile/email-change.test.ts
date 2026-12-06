@@ -82,7 +82,7 @@ beforeEach(() => {
     from: vi.fn(() => adminBuilder),
     // get_user_by_email: address is free; claim_email_change_slot: slot claimed.
     rpc: vi.fn(async (fn: string) =>
-      fn === "claim_email_change_slot" ? { data: true, error: null } : { data: null, error: null },
+      fn === "claim_email_change_slot" ? { data: "ok", error: null } : { data: null, error: null },
     ),
     auth: {
       admin: {
@@ -224,6 +224,7 @@ describe("requestEmailChange", () => {
     );
     expect(await requestEmailChange("new@example.com")).toEqual({ error: null, sentTo: ["new"] });
     expect(sentTo()).toEqual(["new@example.com"]);
+    expect(sendMail.mock.calls[0][0].react.props.bothConfirm).toBe(false);
     expect(linkIn(0).searchParams.get("token_hash")).toBe("hash-email_change_new");
   });
 
@@ -233,7 +234,9 @@ describe("requestEmailChange", () => {
         ? { data: null, error: { status: 500, code: "unexpected_failure", message: "boom" } }
         : linkFor(type),
     );
-    expect(await requestEmailChange("new@example.com")).toEqual({ error: "boom" });
+    expect(await requestEmailChange("new@example.com")).toEqual({
+      error: "Unable to start the email change. Please try again.",
+    });
     expect(sendMail).not.toHaveBeenCalled();
   });
 
@@ -253,7 +256,7 @@ describe("requestEmailChange", () => {
     adminClient.rpc.mockImplementation(async (fn: string) =>
       fn === "get_user_by_email"
         ? { data: { id: "someone-else" }, error: null }
-        : { data: true, error: null },
+        : { data: "ok", error: null },
     );
     expect(await requestEmailChange("taken@example.com")).toEqual({
       error: "A user with this email address has already been registered",
@@ -265,7 +268,11 @@ describe("requestEmailChange", () => {
   it("returns auth's error and sends nothing when generateLink refuses", async () => {
     adminClient.auth.admin.generateLink.mockResolvedValue({
       data: null,
-      error: { message: "A user with this email address has already been registered" },
+      error: {
+        status: 422,
+        code: "email_exists",
+        message: "A user with this email address has already been registered",
+      },
     });
     expect(await requestEmailChange("taken@example.com")).toEqual({
       error: "A user with this email address has already been registered",
@@ -276,6 +283,15 @@ describe("requestEmailChange", () => {
     expect(adminClient.rpc).toHaveBeenCalledWith("release_email_change_slot", {
       p_user_id: TUTOR_USER_ID,
     });
+  });
+
+  it("hides other GoTrue messages behind a generic error", async () => {
+    adminClient.auth.admin.generateLink.mockResolvedValue({
+      data: null,
+      error: { status: 500, code: "unexpected_failure", message: "pq: deadlock detected" },
+    });
+    const result = await requestEmailChange("new@example.com");
+    expect(result.error).toBe("Unable to start the email change. Please try again.");
   });
 
   it("reports a failed send and frees the slot when nothing went out", async () => {
@@ -309,16 +325,35 @@ describe("requestEmailChange", () => {
     expect(adminClient.rpc).toHaveBeenCalledWith("claim_email_change_slot", {
       p_user_id: TUTOR_USER_ID,
       p_min_interval_seconds: 60,
+      p_max_per_day: 5,
     });
 
     vi.clearAllMocks();
     sendMail.mockResolvedValue({ data: { id: "mail" }, error: null });
     adminClient.rpc.mockImplementation(async (fn: string) =>
-      fn === "claim_email_change_slot" ? { data: false, error: null } : { data: null, error: null },
+      fn === "claim_email_change_slot"
+        ? { data: "too_soon", error: null }
+        : { data: null, error: null },
     );
     expect((await requestEmailChange("new@example.com")).error).toMatch(/wait a minute/i);
     expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("refuses once the daily cap is reached", async () => {
+    adminClient.rpc.mockImplementation(async (fn: string) =>
+      fn === "claim_email_change_slot"
+        ? { data: "daily_limit", error: null }
+        : { data: null, error: null },
+    );
+    expect((await requestEmailChange("new@example.com")).error).toMatch(/try again tomorrow/i);
+    expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("tells each email whether both addresses must confirm", async () => {
+    await requestEmailChange("new@example.com");
+    expect(sendMail.mock.calls.map(([p]) => p.react.props.bothConfirm)).toEqual([true, true]);
   });
 
   it("rejects invalid and unchanged addresses without calling auth", async () => {

@@ -468,6 +468,9 @@ async function updateAccountEmail(
 
 /** Matches GoTrue's own resend window for email-change requests. */
 const EMAIL_CHANGE_RESEND_SECONDS = 60;
+/** Our emails skip Auth's project-wide email limit, so cap each account per day. */
+const EMAIL_CHANGE_MAX_PER_DAY = 5;
+const EMAIL_TAKEN_MESSAGE = "A user with this email address has already been registered";
 
 /*
  * How GoTrue refuses email_change_current when "Secure email change" is off:
@@ -518,21 +521,28 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
     return { error: "Unable to start the email change. Please try again." };
   }
   if ((owner as { id?: string } | null)?.id) {
-    return { error: "A user with this email address has already been registered" };
+    return { error: EMAIL_TAKEN_MESSAGE };
   }
 
   // generateLink skips auth's own rate limit. Claim the slot atomically: each
   // generateLink overwrites the previous tokens, so two overlapping requests
   // (double submit, two tabs) would leave the first pair of emails dead.
-  const { data: claimed, error: claimError } = await admin.rpc("claim_email_change_slot", {
+  const { data: claim, error: claimError } = await admin.rpc("claim_email_change_slot", {
     p_user_id: user.id,
     p_min_interval_seconds: EMAIL_CHANGE_RESEND_SECONDS,
+    p_max_per_day: EMAIL_CHANGE_MAX_PER_DAY,
   });
   if (claimError) {
     await logError(claimError, { action: "requestEmailChange", step: "claim" }, "profile_error");
     return { error: "Unable to start the email change. Please try again." };
   }
-  if (!claimed) {
+  if (claim === "daily_limit") {
+    return {
+      error:
+        "You've requested several email changes today. Please try again tomorrow, or use Get Help if you're stuck.",
+    };
+  }
+  if (claim !== "ok") {
     return { error: "We just sent confirmation emails. Please wait a minute before trying again." };
   }
 
@@ -562,7 +572,13 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
         "profile_error",
       );
       await releaseSlot();
-      return { error: error?.message ?? "Unable to start the email change. Please try again." };
+      // Only the known case is shown as is; other GoTrue messages are internal.
+      return {
+        error:
+          error?.code === "email_exists"
+            ? EMAIL_TAKEN_MESSAGE
+            : "Unable to start the email change. Please try again.",
+      };
     }
     links.push({
       recipient,
@@ -583,6 +599,7 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
           currentEmail,
           newEmail: email,
           recipient: link.recipient,
+          bothConfirm: links.length === 2,
           firstName: profile.firstName,
         }),
       });

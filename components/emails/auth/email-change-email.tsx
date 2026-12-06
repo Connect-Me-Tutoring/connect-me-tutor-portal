@@ -12,8 +12,13 @@ export interface EmailChangeEmailProps {
   confirmUrl: string;
   currentEmail: string;
   newEmail: string;
-  /** Which of the two addresses this copy goes to. Both must confirm. */
+  /** Which address this copy goes to. */
   recipient: "current" | "new";
+  /**
+   * Whether both addresses got a link and must confirm (Auth's secure email
+   * change). When false, only the new address was emailed and one click finishes.
+   */
+  bothConfirm: boolean;
   firstName?: string | null;
 }
 
@@ -26,6 +31,7 @@ export default function EmailChangeEmail({
   currentEmail,
   newEmail,
   recipient,
+  bothConfirm,
   firstName,
 }: EmailChangeEmailProps) {
   return (
@@ -41,9 +47,10 @@ export default function EmailChangeEmail({
       <EmailText>
         {recipient === "current"
           ? "Click below to approve the change from this address."
-          : "Click below to confirm that this new address is yours."}{" "}
-        We sent a similar email to your {recipient === "current" ? "new" : "current"} address. Your
-        email only changes once both links are confirmed.
+          : "Click below to confirm that this new address is yours."}
+        {bothConfirm
+          ? ` We sent a similar email to your ${recipient === "current" ? "new" : "current"} address. Your email only changes once both links are confirmed.`
+          : " Your login email changes as soon as you confirm."}
       </EmailText>
 
       <EmailButton href={confirmUrl}>Confirm email change</EmailButton>
