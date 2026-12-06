@@ -75,10 +75,17 @@ jobs:
         working-directory: trusted
         run: npm ci --ignore-scripts
 
+      # Same CLI version as `npm run gen:types*` locally and in CI, so this job
+      # doesn't commit output that CI's check then flags as drift.
+      - name: Read Supabase CLI version from the lockfile
+        id: cli
+        working-directory: trusted
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/supabase'].version")" >> "$GITHUB_OUTPUT"
+
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: 2.117.0
+          version: ${{ steps.cli.outputs.version }}
 
       # Run the script directly, not through `npm run`: npm would put
       # node_modules/.bin first on PATH, where the supabase package's binary
