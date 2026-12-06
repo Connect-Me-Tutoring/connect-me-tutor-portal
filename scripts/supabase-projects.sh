@@ -6,4 +6,4 @@
 # Override with SUPABASE_PROJECT_ID / SUPABASE_DEV_PROJECT_ID.
 
 PROD_PROJECT_REF="wlmuulogxfhclsqxrlnq"
-DEV_PROJECT_REF=""
+DEV_PROJECT_REF="kcobwdlcthrozetwfyhl"
