@@ -3,6 +3,8 @@ import React, { useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Session } from "@/types";
+import { cancelSession } from "@/lib/actions/session/server.actions";
+import { undoCancelSession } from "@/lib/actions/tutor/actions";
 import { DashboardContextProvider, useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { SessionExitFormTrigger } from "../components/SessionExitForm";
 import TutorDashboard from "./TutorDashboard";
@@ -39,8 +41,8 @@ vi.mock("@/lib/actions/email/server.actions", () => ({
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: toastSuccess, error: toastError } }));
 vi.mock("../components/CancellationForm", () => ({ default: () => null }));
-// Keep the actual form, trigger, Radix dialog, and context. Represent the four table
-// placements without rendering unrelated rescheduling/cancellation controls.
+vi.mock("../components/EditSessionForm", () => ({ default: () => null }));
+// Represent the two This Week placements while keeping the actual Active Sessions table.
 vi.mock("../components/CurrentSessionsTable", () => ({
   default: function CurrentSessionsTable() {
     const tc = useDashboardContext();
@@ -52,26 +54,19 @@ vi.mock("../components/CurrentSessionsTable", () => ({
     ));
   },
 }));
-vi.mock("../components/ActiveSessionsTable", () => ({
-  default: function ActiveSessionsTable() {
-    const tc = useDashboardContext();
-    return tc.sessions.map((s) => (
-      <React.Fragment key={s.id}>
-        <SessionExitFormTrigger currSession={s} />
-        <SessionExitFormTrigger currSession={s} />
-      </React.Fragment>
-    ));
-  },
-}));
 vi.mock("../components/CompletedSessionsTable", () => ({
-  default: function CompletedSessionsTable({ handleUndoSessionExitForm }: any) {
+  default: function CompletedSessionsTable({ handleUndoSessionExitForm, handleUndoCancel }: any) {
     const tc = useDashboardContext();
     return (
       <div data-testid="past-sessions">
         {tc.pastSessions.map((s) => (
           <div key={s.id}>
             {s.status}: {s.session_exit_form}
-            <button onClick={() => handleUndoSessionExitForm(s.id)}>Undo SEF</button>
+            {s.status === "Cancelled" ? (
+              <button onClick={() => handleUndoCancel(s.id)}>Undo cancellation</button>
+            ) : (
+              <button onClick={() => handleUndoSessionExitForm(s.id)}>Undo SEF</button>
+            )}
           </div>
         ))}
       </div>
@@ -120,13 +115,13 @@ function ObserveContext() {
   return null;
 }
 // Mirrors the dashboard page: only Active sessions are active; everything else is past
-function setup(session = { ...originalSession }) {
+function setup(session = { ...originalSession }, thisWeek = true) {
   const isActive = session.status === "Active";
   render(
     <DashboardContextProvider
       initialProfile={{ id: "tutor-1" } as Profile}
       params={{
-        initialCurrentSessions: [session],
+        initialCurrentSessions: thisWeek ? [session] : [],
         initialActiveSessions: isActive ? [session] : [],
         initialPastSessions: isActive ? [] : [session],
         initialMeetings: [],
@@ -171,6 +166,67 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("Advance cancellation", () => {
+  it.each([
+    { layout: "desktop", menuIndex: 0, thisWeek: true },
+    { layout: "mobile", menuIndex: 1, thisWeek: false },
+  ])("saves and displays a cancellation from the $layout menu", async ({ menuIndex, thisWeek }) => {
+    const session = setup(
+      {
+        ...originalSession,
+        date: "2100-01-01T12:00:00Z",
+        status: "Active",
+        student: { firstName: "Test", lastName: "Student" } as Profile,
+      },
+      thisWeek,
+    );
+    const cancelled = {
+      ...session,
+      status: "Cancelled" as const,
+      session_exit_form: "Family trip",
+    };
+    vi.mocked(cancelSession).mockResolvedValueOnce(cancelled);
+
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Session actions" })[menuIndex], {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm Cancellation" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Reason for cancelling"), {
+      target: { value: "  Family trip " },
+    });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(context.pastSessions).toEqual([cancelled]));
+    expect(cancelSession).toHaveBeenCalledExactlyOnceWith(cancelled, "tutor");
+    expect(context.currentSessions).toEqual(thisWeek ? [cancelled] : []);
+    expect(context.sessions).toEqual([]);
+    expect(context.filteredSessions).toEqual([]);
+    expect(context.filteredPastSessions).toEqual([cancelled]);
+    expect(screen.getByTestId("past-sessions").textContent).toContain("Cancelled");
+
+    vi.mocked(undoCancelSession).mockResolvedValueOnce({ id: session.id });
+    fireEvent.click(screen.getByRole("button", { name: "Undo cancellation" }));
+
+    await waitFor(() => expect(context.sessions).toEqual([session]));
+    expect(undoCancelSession).toHaveBeenCalledExactlyOnceWith(session.id, "Active");
+    expect(context.pastSessions).toEqual([]);
+    expect(context.currentSessions).toEqual(thisWeek ? [session] : []);
+  });
+
+  it("opens the exit form instead of restoring a cancellation whose time has passed", async () => {
+    setup({ ...originalSession, status: "Cancelled", session_exit_form: "Sick" });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Undo cancellation" })[0]);
+
+    await waitFor(() => expect(context.isSessionExitFormOpen).toBe(true));
+    expect(undoCancelSession).not.toHaveBeenCalled();
+    expect(context.sessions).toEqual([]);
+    expect(context.pastSessions).toHaveLength(1);
+  });
 });
 
 describe("SEF submission", () => {
