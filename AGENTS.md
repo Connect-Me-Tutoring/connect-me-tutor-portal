@@ -18,6 +18,5 @@ Whenever you work on design or UI, build with shadcn/ui components rather than h
 Name every branch after the change it holds, using only the topic.
 
 - **Format:** short kebab-case topic with no prefix, e.g. `tutor-enrollment-error-messages`, `tutor-dashboard-advance-cancellation`, `waitlist-email-cc`.
-- **No tool or author names.** Don't add `claude/`, `codex/`, `copilot/`, your name, or random suffixes.
 - **Rename generated names** to a descriptive one before pushing or opening a PR.
 - Keep it to a few words that describe the change, so the branch list reads as a list of features.
