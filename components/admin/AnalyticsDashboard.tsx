@@ -7,6 +7,7 @@ import UserGrowthChart from "@/components/analytics/UserGrowthChart";
 import SessionCompletionChart from "@/components/analytics/SessionCompletionChart";
 import PairingLengthCard from "@/components/analytics/PairingLengthCard";
 import DropoffChart from "@/components/analytics/DropoffChart";
+import InactiveDeletionsChart from "@/components/analytics/InactiveDeletionsChart";
 
 const AnalyticsDashboard = () => {
   const [mapUrl, setMapUrl] = useState<string>("");
@@ -68,8 +69,14 @@ const AnalyticsDashboard = () => {
         >
           <DropoffChart />
         </AnalyticsCard>
-        <AnalyticsCard title="Pairing Length" subtitle="Active tenure and completed spans">
+        <AnalyticsCard title="Pairing Length" subtitle="Active = completed session in last 6 weeks">
           <PairingLengthCard />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Inactive Pairings Removed"
+          subtitle="Weekly pairings deleted after 5 weeks without a session exit form"
+        >
+          <InactiveDeletionsChart />
         </AnalyticsCard>
       </div>
 

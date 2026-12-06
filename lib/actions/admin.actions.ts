@@ -78,7 +78,8 @@ export async function getAllProfiles(
       languages_spoken,
       status,
       student_number,
-      settings_id
+      settings_id,
+      orientation_completed_at
     `;
 
     // Build query

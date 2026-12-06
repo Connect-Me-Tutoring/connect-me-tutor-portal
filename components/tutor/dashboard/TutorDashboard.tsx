@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import ActiveSessionsTable from "../components/ActiveSessionsTable";
 import CurrentSessionsTable from "../components/CurrentSessionsTable";
 import CompletedSessionsTable from "../components/CompletedSessionsTable";
+import SessionExitForm from "../components/SessionExitForm";
 import { updateSession } from "@/lib/actions/session/server.actions";
 import { undoCancelSession } from "@/lib/actions/tutor/actions";
 import { rescheduleSession, cancelSession } from "@/lib/actions/session/server.actions";
@@ -22,8 +23,22 @@ import {
   updateScheduledEmailBeforeSessions,
 } from "@/lib/actions/email/server.actions";
 import { StudentAnnouncementsRoomId } from "@/constants/chat";
-import { format } from "date-fns";
+import { endOfWeek, format, startOfWeek } from "date-fns";
 import { useLoadMore } from "@/hooks/useLoadMore";
+
+// Replace or insert a session, keeping the list in the order it was loaded in
+const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
+  [session, ...list.filter((s) => s.id !== session.id)].sort((a, b) => {
+    const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
+    return dir === "asc" ? diff : -diff;
+  });
+
+// Same window the dashboard page uses to load the This Week table
+const isThisWeek = (date: string) => {
+  const d = new Date(date);
+  const now = new Date();
+  return d >= startOfWeek(now) && d <= endOfWeek(now);
+};
 
 const TutorDashboard = () => {
   const TC = useDashboardContext();
@@ -55,30 +70,28 @@ const TutorDashboard = () => {
   }, [TC.profile?.id]);
 
   useEffect(() => {
+    const search = TC.filterValueActiveSessions.toLowerCase();
     const filtered = TC.sessions.filter(
       (session) =>
-        session.student?.firstName
-          .toLowerCase()
-          .includes(TC.filterValueActiveSessions.toLowerCase()) ||
-        session.student?.lastName
-          .toLowerCase()
-          .includes(TC.filterValueActiveSessions.toLowerCase()),
+        !search ||
+        session.student?.firstName?.toLowerCase().includes(search) ||
+        session.student?.lastName?.toLowerCase().includes(search),
     );
     TC.setFilteredSessions(filtered);
     TC.setCurrentPageActiveSessions(1);
   }, [TC.filterValueActiveSessions, TC.sessions]);
 
   useEffect(() => {
+    const search = TC.filterValuePastSessions.toLowerCase();
     const filtered = TC.pastSessions.filter(
       (session) =>
-        session.student?.firstName
-          .toLowerCase()
-          .includes(TC.filterValuePastSessions.toLowerCase()) ||
-        session.student?.lastName.toLowerCase().includes(TC.filterValuePastSessions.toLowerCase()),
+        !search ||
+        session.student?.firstName?.toLowerCase().includes(search) ||
+        session.student?.lastName?.toLowerCase().includes(search),
     );
     TC.setFilteredPastSessions(filtered);
     TC.setCurrentPagePastSessions(1);
-  }, [TC.filterValuePastSessions, TC.sessions, TC.pastSessions]);
+  }, [TC.filterValuePastSessions, TC.pastSessions]);
 
   const totalActiveSessionsPages = Math.ceil(
     TC.filteredSessions.length / TC.rowsPerPageActiveSessions,
@@ -127,16 +140,21 @@ const TutorDashboard = () => {
         const formattedTime = format(new Date(newDate), "h:mm a");
 
         if (updatedSession.student?.email) {
-          await sendSessionRescheduleEmail(
-            {
-              studentName: `${updatedSession.student.firstName} ${updatedSession.student.lastName}`,
-              tutorName: `${TC.profile.firstName} ${TC.profile.lastName}`,
-              newDate: formattedDate,
-              newTime: formattedTime,
-              meetingLink: updatedSession.meeting?.link,
-            },
-            updatedSession.student.email,
-          );
+          // The reschedule already persisted; an email failure must not report it as failed.
+          try {
+            await sendSessionRescheduleEmail(
+              {
+                studentName: `${updatedSession.student.firstName} ${updatedSession.student.lastName}`,
+                tutorName: `${TC.profile.firstName} ${TC.profile.lastName}`,
+                newDate: formattedDate,
+                newTime: formattedTime,
+                meetingLink: updatedSession.meeting?.link,
+              },
+              updatedSession.student.email,
+            );
+          } catch (error) {
+            console.error("Failed to send reschedule email:", error);
+          }
         }
       }
       TC.setSelectedSession(null);
@@ -150,17 +168,27 @@ const TutorDashboard = () => {
 
   const handleStatusChange = async (updatedSession: Session) => {
     try {
-      if (updatedSession.status === "Cancelled") {
-        await cancelSession(updatedSession, "tutor");
+      const saved =
+        updatedSession.status === "Cancelled"
+          ? await cancelSession(updatedSession, "tutor")
+          : await updateSession(updatedSession);
+
+      if (saved.status === "Cancelled" || saved.status === "Student Did Not Attend") {
+        TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+        TC.setSessions((prev) => prev.filter((s) => s.id !== saved.id));
+        TC.setPastSessions((prev) => upsertSorted(prev, saved, "desc"));
       } else {
-        await updateSession(updatedSession);
+        // An edit can move the session to another day, so re-sort it and keep This Week
+        // limited to sessions that still fall in the current week.
+        TC.setCurrentSessions((prev) =>
+          isThisWeek(saved.date)
+            ? upsertSorted(prev, saved, "asc")
+            : prev.filter((s) => s.id !== saved.id),
+        );
+        TC.setSessions((prev) =>
+          prev.some((s) => s.id === saved.id) ? upsertSorted(prev, saved, "asc") : prev,
+        );
       }
-      TC.setCurrentSessions(
-        TC.currentSessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
-      TC.setSessions(
-        TC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
 
       toast.success("Session updated successfully");
     } catch (error) {
@@ -178,6 +206,7 @@ const TutorDashboard = () => {
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
+    subject: string,
     category?: string,
   ): Promise<SessionExitFormOutcome> => {
     const outcome = await submitSessionExitFormFlow({
@@ -185,13 +214,20 @@ const TutorDashboard = () => {
       notes,
       isQuestionOrConcern,
       isFirstSession,
+      subject,
       category,
     });
     if (!outcome.ok) return outcome;
-
+    // Move the saved session out of the active list (it may have been Unconfirmed) and into
+    // past sessions, keeping that list newest first.
     const saved = outcome.session;
-    TC.setCurrentSessions(TC.currentSessions.map((e: Session) => (e.id === saved.id ? saved : e)));
-    TC.setSessions(TC.sessions.map((e: Session) => (e.id === saved.id ? saved : e)));
+    TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+    TC.setSessions((prev) => prev.filter((s) => s.id !== saved.id));
+    TC.setPastSessions((prev) =>
+      [saved, ...prev.filter((s) => s.id !== saved.id)].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+      ),
+    );
     TC.setIsSessionExitFormOpen(false);
     TC.setNotes("");
     TC.setNextClassConfirmed(false);
@@ -219,10 +255,10 @@ const TutorDashboard = () => {
       const session = await undoSessionExitForm(sessionId);
       if (!session) return;
 
-      TC.setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
-
+      TC.setSessions((prev) => upsertSorted(prev, session, "asc"));
       TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      TC.setCurrentSessions((prev) => [session, ...prev.filter((s) => s.id !== sessionId)]);
+      // Submit updates currentSessions in place, so the session is only here if it's this week
+      TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
 
       toast.success("Session exit form undone");
     } catch (error) {
@@ -242,13 +278,25 @@ const TutorDashboard = () => {
     if (TC.currentSessions.find((s) => s.id === sessionId)?.status === "Student Did Not Attend") {
       return handleUndoSessionExitForm(sessionId);
     }
+    const cancelledSession =
+      TC.pastSessions.find((s) => s.id === sessionId) ??
+      TC.currentSessions.find((s) => s.id === sessionId);
+    if (!cancelledSession) return;
+    // A session whose time has passed can't go back to Active: it would just be re-flagged
+    // Unconfirmed overnight. Open the exit form so the tutor records what happened instead.
+    if (new Date(cancelledSession.date) <= new Date()) {
+      TC.setSelectedSession(cancelledSession);
+      TC.setIsSessionExitFormOpen(true);
+      return;
+    }
+
     try {
       await undoCancelSession(sessionId, "Active");
-      TC.setCurrentSessions(
-        TC.currentSessions.map((s) => (s.id === sessionId ? { ...s, status: "Active" } : s)),
-      );
-      TC.setPastSessions(TC.pastSessions.filter((s) => s.id !== sessionId));
-      TC.setFilteredPastSessions(TC.filteredPastSessions.filter((s) => s.id !== sessionId));
+      // The cancellation reason was stored as the exit form; the server clears it on undo.
+      const restored: Session = { ...cancelledSession, status: "Active", session_exit_form: "" };
+      TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? restored : s)));
+      TC.setSessions((prev) => upsertSorted(prev, restored, "asc"));
+      TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));
       toast.success("Session cancellation undone");
     } catch (error) {
       console.error("Failed to undo session cancellation", error);
@@ -305,6 +353,13 @@ const TutorDashboard = () => {
 
   return (
     <>
+      {TC.selectedSession && (
+        <SessionExitForm
+          currSession={TC.selectedSession}
+          handleSessionComplete={handleSessionComplete}
+          handleStatusChange={handleStatusChange}
+        />
+      )}
       <div className="p-8">
         <h1 className="text-3xl font-bold mb-6">This Week</h1>
         <div className="flex space-x-6">
@@ -314,7 +369,6 @@ const TutorDashboard = () => {
               totalPages={totalActiveSessionsPages}
               handleStatusChange={handleStatusChange}
               handleReschedule={handleReschedule}
-              handleSessionComplete={handleSessionComplete}
               handleUndoCancel={handleUndoCancel}
               handlePageChange={handleActiveSessionsPageChange}
               handleRowsPerPageChange={handleActiveSessionsRowsPerPageChange}
@@ -349,7 +403,6 @@ const TutorDashboard = () => {
               totalPages={totalActiveSessionsPages}
               handleStatusChange={handleStatusChange}
               handleReschedule={handleReschedule}
-              handleSessionComplete={handleSessionComplete}
               handlePageChange={handleActiveSessionsPageChange}
               handleRowsPerPageChange={handleActiveSessionsRowsPerPageChange}
               handleInputChange={handleInputChange}
@@ -383,6 +436,7 @@ const TutorDashboard = () => {
               handlePageChange={handlePastSessionsPageChange}
               handleRowsPerPageChange={handlePastSessionsRowsPerPageChange}
               handleUndoSessionExitForm={handleUndoSessionExitForm}
+              handleUndoCancel={handleUndoCancel}
             />
           </div>
         </div>

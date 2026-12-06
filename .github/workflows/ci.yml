@@ -42,10 +42,13 @@ jobs:
       - name: Run TypeScript check
         run: npm run typecheck
 
-      - name: Check Supabase types are up to date
+      # Every run checks against dev: migrations land on dev as soon as a PR
+      # opens, so the committed types must always match it. Prod is checked in
+      # supabase-migrations.yml, once main's migrations have been applied to it.
+      - name: Check Supabase types are up to date (dev)
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
         run: |
-          npm run gen:types
+          npm run gen:types:dev
           git diff --exit-code types/database.types.ts

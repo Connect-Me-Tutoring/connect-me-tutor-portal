@@ -17,6 +17,7 @@ export type Database = {
           room_id: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           email_muted?: boolean;
@@ -48,6 +49,7 @@ export type Database = {
           conversation_id: string;
           profile_id: string;
         };
+        ComputedFields: never;
         Insert: {
           conversation_id: string;
           profile_id: string;
@@ -79,6 +81,7 @@ export type Database = {
           created_at: string | null;
           id: string;
         };
+        ComputedFields: never;
         Insert: {
           admin_conversation?: boolean;
           created_at?: string | null;
@@ -100,6 +103,7 @@ export type Database = {
           prompt: string | null;
           response: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           discord_channel_id?: string | null;
@@ -126,6 +130,7 @@ export type Database = {
           recipient_email: string;
           subject: string | null;
         };
+        ComputedFields: never;
         Insert: {
           content?: string | null;
           created_at?: string;
@@ -152,6 +157,7 @@ export type Database = {
           end_time: string | null;
           frequency: Database["public"]["Enums"]["session_frequency"];
           id: string;
+          inactivity_warning_level: number | null;
           inactivity_warning_sent_at: string | null;
           meetingId: string | null;
           pairing_id: string | null;
@@ -162,6 +168,7 @@ export type Database = {
           summary: string | null;
           tutor_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           availability?: Json | null;
           created_at?: string;
@@ -171,6 +178,7 @@ export type Database = {
           end_time?: string | null;
           frequency?: Database["public"]["Enums"]["session_frequency"];
           id?: string;
+          inactivity_warning_level?: number | null;
           inactivity_warning_sent_at?: string | null;
           meetingId?: string | null;
           pairing_id?: string | null;
@@ -190,6 +198,7 @@ export type Database = {
           end_time?: string | null;
           frequency?: Database["public"]["Enums"]["session_frequency"];
           id?: string;
+          inactivity_warning_level?: number | null;
           inactivity_warning_sent_at?: string | null;
           meetingId?: string | null;
           pairing_id?: string | null;
@@ -241,6 +250,7 @@ export type Database = {
           tutor_id: string | null;
           type: Database["public"]["Enums"]["event_type"];
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           date?: string | null;
@@ -275,6 +285,7 @@ export type Database = {
           id: number;
           submitter: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: number;
@@ -296,6 +307,7 @@ export type Database = {
           name: string;
           password: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -323,6 +335,7 @@ export type Database = {
           room_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           content?: string | null;
           created_at?: string;
@@ -362,6 +375,7 @@ export type Database = {
           tutor_id: string | null;
           type: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -407,6 +421,7 @@ export type Database = {
           population: string;
           single_session_pairs: number;
         };
+        ComputedFields: never;
         Insert: {
           avg_days?: number | null;
           captured_on?: string;
@@ -439,6 +454,7 @@ export type Database = {
           role: string | null;
           type: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string | null;
           error?: boolean | null;
@@ -469,6 +485,7 @@ export type Database = {
           tutor_id: string;
           tutor_status: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -501,6 +518,7 @@ export type Database = {
           type: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           exclude_rejected_tutors?: boolean;
@@ -540,6 +558,7 @@ export type Database = {
           student_id: string;
           tutor_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -587,6 +606,7 @@ export type Database = {
           student_first_name: string;
           token_hash: string;
         };
+        ComputedFields: never;
         Insert: {
           consent_text_version?: string | null;
           created_at?: string;
@@ -641,6 +661,7 @@ export type Database = {
           role: string | null;
           to_status: string;
         };
+        ComputedFields: never;
         Insert: {
           changed_at?: string;
           changed_by?: string | null;
@@ -694,6 +715,7 @@ export type Database = {
           tutoring_hours: number | null;
           user_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           age?: string | null;
           ai_tutor_chatlogs?: string | null;
@@ -775,6 +797,7 @@ export type Database = {
           request_information: Json | null;
           request_type: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -798,6 +821,7 @@ export type Database = {
           recipient_id: string | null;
           session_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           description?: string | null;
@@ -830,9 +854,11 @@ export type Database = {
           session_exit_form: string | null;
           status: Database["public"]["Enums"]["session_status"] | null;
           student_id: string | null;
+          subject: string | null;
           summary: string | null;
           tutor_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           date?: string | null;
@@ -846,6 +872,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };
@@ -862,6 +889,7 @@ export type Database = {
           session_exit_form?: string | null;
           status?: Database["public"]["Enums"]["session_status"] | null;
           student_id?: string | null;
+          subject?: string | null;
           summary?: string | null;
           tutor_id?: string | null;
         };
@@ -910,6 +938,7 @@ export type Database = {
           urgency: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           category: string;
           contact_email?: string | null;
@@ -946,6 +975,85 @@ export type Database = {
           },
         ];
       };
+      tutor_deletion_audit: {
+        Row: {
+          actor_id: string;
+          auth_user_id: string | null;
+          completed_at: string | null;
+          created_at: string;
+          email: string | null;
+          failure: string | null;
+          first_access_failure: boolean;
+          id: string;
+          profile_id: string;
+          reason: string;
+          recovery_attempted: boolean;
+          settings_id: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          auth_user_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          email?: string | null;
+          failure?: string | null;
+          first_access_failure: boolean;
+          id?: string;
+          profile_id: string;
+          reason: string;
+          recovery_attempted: boolean;
+          settings_id?: string | null;
+          status: string;
+        };
+        Update: {
+          actor_id?: string;
+          auth_user_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          email?: string | null;
+          failure?: string | null;
+          first_access_failure?: boolean;
+          id?: string;
+          profile_id?: string;
+          reason?: string;
+          recovery_attempted?: boolean;
+          settings_id?: string | null;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      tutor_manual_versions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: number;
+          sections: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: never;
+          sections: NonNullable<Json>;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: never;
+          sections?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tutor_manual_versions_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       User_Availabilities: {
         Row: {
           created_at: string;
@@ -956,6 +1064,7 @@ export type Database = {
           start_time: string | null;
           timezone: Database["public"]["Enums"]["timezone"] | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           day_of_the_week?: number | null;
@@ -993,6 +1102,7 @@ export type Database = {
           text_tutoring_session_notifications_enabled: boolean;
           text_webinar_notifications_enabled: boolean;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           email_tutoring_session_notifications_enabled?: boolean;
@@ -1018,6 +1128,7 @@ export type Database = {
           last_active_profile_id: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           email?: string | null;
@@ -1051,6 +1162,7 @@ export type Database = {
           start_time: string;
           title: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           day_of_week: Database["public"]["Enums"]["day_of_week"];
@@ -1092,6 +1204,7 @@ export type Database = {
           timestamp: string;
           zoom_meeting_uuid: string | null;
         };
+        ComputedFields: never;
         Insert: {
           action: string;
           email?: string | null;
@@ -1133,6 +1246,7 @@ export type Database = {
           recipient_id: string | null;
           session_id: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string | null;
           description?: string | null;
@@ -1169,9 +1283,12 @@ export type Database = {
         Args: { p_captured_on?: string };
         Returns: number;
       };
-      ensure_weekly_pairing_length_snapshot: { Args: never; Returns: number };
+      ensure_weekly_pairing_length_snapshot: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
       get_admin_conversations: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           conversation_id: string;
           created_at: string;
@@ -1183,12 +1300,15 @@ export type Database = {
         Returns: Json;
       };
       get_all_event_hours: { Args: { input_user_id: string }; Returns: number };
-      get_all_event_hours_batch: { Args: never; Returns: Json };
+      get_all_event_hours_batch: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       get_all_event_hours_batch_with_type: {
         Args: { event_type: string };
         Returns: Json;
       };
-      get_all_hours_batch: { Args: never; Returns: Json };
+      get_all_hours_batch: { Args: Record<PropertyKey, never>; Returns: Json };
       get_all_pairing_requests: {
         Args: { p_type: string };
         Returns: {
@@ -1205,7 +1325,10 @@ export type Database = {
         Args: { input_user_id: string };
         Returns: number;
       };
-      get_all_session_hours_batch: { Args: never; Returns: Json };
+      get_all_session_hours_batch: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       get_all_session_hours_with_student: {
         Args: { input_student_id: string; input_tutor_id: string };
         Returns: number;
@@ -1274,7 +1397,7 @@ export type Database = {
         }[];
       };
       get_enrollments_with_student_profile: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           availability: Json;
           created_at: string;
@@ -1319,7 +1442,7 @@ export type Database = {
         Returns: Json;
       };
       get_monthly_session_completion_stats: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           month: string;
           pct_completed: number;
@@ -1342,7 +1465,7 @@ export type Database = {
         }[];
       };
       get_pairing_length_stats: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           avg_days: number;
           max_days: number;
@@ -1436,7 +1559,7 @@ export type Database = {
         }[];
       };
       get_session_completion_stats: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           pct_completed: number;
           total_completed: number;
@@ -1480,7 +1603,7 @@ export type Database = {
         Args: { end_date: string; start_date: string };
         Returns: Json;
       };
-      get_total_hours: { Args: never; Returns: number };
+      get_total_hours: { Args: Record<PropertyKey, never>; Returns: number };
       get_total_hours_range: {
         Args: { end_date: string; start_date: string };
         Returns: number;
@@ -1583,6 +1706,36 @@ export type Database = {
       pairing_subject_priority_alignment: {
         Args: { candidate_subjects: string[]; requestor_subjects: string[] };
         Returns: number;
+      };
+      prepare_tutor_onboarding_deletion: {
+        Args: {
+          p_email: string;
+          p_first_access_failure: boolean;
+          p_profile_id: string;
+          p_reason: string;
+          p_recovery_attempted: boolean;
+        };
+        Returns: {
+          actor_id: string;
+          auth_user_id: string | null;
+          completed_at: string | null;
+          created_at: string;
+          email: string | null;
+          failure: string | null;
+          first_access_failure: boolean;
+          id: string;
+          profile_id: string;
+          reason: string;
+          recovery_attempted: boolean;
+          settings_id: string | null;
+          status: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "tutor_deletion_audit";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
     };
     Enums: {

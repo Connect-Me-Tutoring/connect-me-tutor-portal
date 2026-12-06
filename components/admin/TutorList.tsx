@@ -48,7 +48,7 @@ import {
   reactivateProfile,
 } from "@/lib/actions/profile/server.actions";
 import { getEvents } from "@/lib/actions/event/server.actions";
-import { addUser } from "@/lib/actions/auth/client.actions";
+import { addUser, addedUserMessage } from "@/lib/actions/auth/client.actions";
 import { getTutorSessions } from "@/lib/actions/tutor/actions";
 import { createClient } from "@/lib/supabase/client";
 import { Profile, Session, Event } from "@/types";
@@ -65,10 +65,12 @@ import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
 import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive-list";
 import toast, { Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import { Combobox } from "@/components/ui/combobox";
 
 import AddTutorForm from "./components/AddTutorForm";
 import ProfileStatusForm from "./components/ProfileStatusForm";
+import DeleteTutorForm from "./components/DeleteTutorForm";
 import { inactiveLast } from "@/lib/utils/inactive-last";
 import EditTutorForm from "./components/EditTutorForm";
 import ManageTutorSessions from "./components/ManageTutorSessionForm";
@@ -78,13 +80,14 @@ import { UserAvailabilities } from "../ui/UserAvailabilities";
 
 const TutorList = ({ initialTutors }: any) => {
   const supabase = createClient();
-  const [tutors, setTutors] = useState<Profile[]>(initialTutors);
-  const [filteredTutors, setFilteredTutors] = useState<Profile[]>(initialTutors);
+  const [tutors, setTutors] = useState<Profile[]>(initialTutors ?? []);
+  const [filteredTutors, setFilteredTutors] = useState<Profile[]>(initialTutors ?? []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [filterValue, setFilterValue] = useState("");
+  const [orientationFilter, setOrientationFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTutor, setNewTutor] = useState<Partial<Profile>>({
     role: "Tutor",
@@ -123,8 +126,8 @@ const TutorList = ({ initialTutors }: any) => {
       setLoading(true);
       setError(null);
 
-      const tutorsData = await getAllProfiles("Tutor", "created_at", false);
-      if (!tutorsData) throw new Error("No tutors found");
+      // getAllProfiles returns null for "no rows" as well as errors.
+      const tutorsData = (await getAllProfiles("Tutor", "created_at", false)) ?? [];
 
       setTutors(tutorsData);
       setFilteredTutors(tutorsData);
@@ -140,25 +143,32 @@ const TutorList = ({ initialTutors }: any) => {
     const filtered = tutors.filter((tutor) => {
       const searchTerm = filterValue.toLowerCase().trim();
 
-      if (!searchTerm) return true;
-
       const tutorFirstName = tutor.firstName?.toLowerCase() || "";
       const tutorLastName = tutor.lastName?.toLowerCase() || "";
       const tutorEmail = tutor.email?.toLowerCase() || "";
 
       const fullName = `${tutorFirstName} ${tutorLastName}`.trim();
 
-      return (
+      const matchesSearch =
+        !searchTerm ||
         tutorFirstName.includes(searchTerm) ||
         tutorLastName.includes(searchTerm) ||
         tutorEmail.includes(searchTerm) ||
-        fullName.includes(searchTerm)
-      );
+        fullName.includes(searchTerm);
+
+      const isOrientationComplete = Boolean(tutor.orientationCompletedAt);
+
+      const matchesOrientation =
+        orientationFilter === "all" ||
+        (orientationFilter === "completed" && isOrientationComplete) ||
+        (orientationFilter === "not_completed" && !isOrientationComplete);
+
+      return matchesSearch && matchesOrientation;
     });
     // Inactive tutors go to the bottom (#807), before pagination so it holds across pages.
     setFilteredTutors(inactiveLast(filtered));
     setCurrentPage(1);
-  }, [filterValue, tutors]);
+  }, [filterValue, orientationFilter, tutors]);
 
   const totalPages = Math.ceil(filteredTutors.length / rowsPerPage);
 
@@ -225,13 +235,21 @@ const TutorList = ({ initialTutors }: any) => {
   const handleAddTutorWithParam = async (tutor: Partial<Profile>) => {
     try {
       setAddingTutor(true);
-      const addedTutor = await addUser(tutor, "Tutor", true);
+      const result = await addUser(tutor, "Tutor", true);
+      if (!result.ok) {
+        toast.error(getErrorMessage(result.error, "Failed to add tutor. Please try again."), {
+          duration: 10000,
+        });
+        return;
+      }
+      const addedTutor = result.profile;
 
       if (addedTutor) {
         setIsModalOpen(false);
         setTutors((prevTutors) => [...prevTutors, addedTutor]);
         setFilteredTutors((prev) => [...prev, addedTutor]);
-        toast.success("Successfully added tutor.");
+        toast.success(addedUserMessage(result, "Tutor"), { duration: 8000 });
+        if (result.warning) toast.error(result.warning, { duration: 10000 });
 
         setNewTutor({
           role: "Tutor",
@@ -261,9 +279,9 @@ const TutorList = ({ initialTutors }: any) => {
           "Failed to add tutor. Please check the email address and ensure it is valid and unique.",
         );
       } else if (err.message.includes("required")) {
-        toast.error(`Failed to add tutor. Required field error: ${err.message}`);
+        toast.error("Failed to add tutor. Please fill in all required fields.");
       } else {
-        toast.error(`Failed to add tutor: ${err.message || "Please try again"}`);
+        toast.error(getErrorMessage(err, "Failed to add tutor. Please try again."));
       }
     } finally {
       setAddingTutor(false);
@@ -282,8 +300,9 @@ const TutorList = ({ initialTutors }: any) => {
     }
   };
 
-  // #807: tutors are deactivated, never deleted. Deleting cascades away their
-  // enrollments, pairings, and hour credits, and nulls tutor_id on sessions.
+  // #807: deactivation is the standard way to remove a tutor. Deleting would cascade
+  // away enrollments, pairings and hour credits, so Delete Tutor is reserved for
+  // untouched onboarding accounts and guarded in the database (see DeleteTutorForm).
   const handleDeactivateTutor = async (profileId: string) => {
     try {
       await deactivateProfile(profileId);
@@ -396,6 +415,19 @@ const TutorList = ({ initialTutors }: any) => {
       mobileCell: null,
     },
     {
+      key: "orientation",
+      header: "Orientation",
+      cell: (tutor) => {
+        const completed = Boolean(tutor.orientationCompletedAt);
+
+        return completed ? (
+          <span className="text-green-700 font-medium">Completed</span>
+        ) : (
+          <span className="text-red-700 font-medium">Not Completed</span>
+        );
+      },
+    },
+    {
       key: "startDate",
       header: "Start Date",
       cell: (tutor) => tutor.startDate,
@@ -470,8 +502,8 @@ const TutorList = ({ initialTutors }: any) => {
   return (
     <>
       {" "}
-      <div className="flex justify-between items-center mb-4">
-        <div className="flex space-x-2">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             type="text"
             placeholder="Filter tutors..."
@@ -479,6 +511,22 @@ const TutorList = ({ initialTutors }: any) => {
             value={filterValue}
             onChange={(e) => setFilterValue(e.target.value)}
           />
+          <Select
+            value={orientationFilter}
+            onValueChange={(value) => {
+              console.log("Orientation Filter changed to:", value);
+              setOrientationFilter(value);
+            }}
+          >
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Orientation Filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="completed">Orientation Completed</SelectItem>
+              <SelectItem value="not_completed">Orientation Not Completed</SelectItem>
+            </SelectContent>
+          </Select>
           <Button variant="outline" onClick={handleExportCSV}>
             <Download className="mr-2 h-4 w-4" /> Export CSV
           </Button>
@@ -502,6 +550,19 @@ const TutorList = ({ initialTutors }: any) => {
             roleLabel="Tutor"
             mode="reactivate"
             onConfirm={handleReactivateTutor}
+          />
+
+          <DeleteTutorForm
+            tutors={tutors}
+            onDeleted={(profileId, email) => {
+              setTutors((previous) => previous.filter((tutor) => tutor.id !== profileId));
+              setSelectedTutor(null);
+              setSelectedTutorId(null);
+              setNewTutor((previous) => ({ ...previous, email }));
+              toast.success(`Tutor removed. Use Add Tutor to recreate and reinvite ${email}.`, {
+                duration: 8000,
+              });
+            }}
           />
 
           {/*Reactivate Student*/}

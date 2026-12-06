@@ -16,6 +16,7 @@ import type {
 } from "@/types/sessionExitForm";
 import { removeSessionReminders } from "@/lib/email/session-reminders";
 import { logError } from "@/lib/posthog";
+import { SESSION_SUBJECTS } from "@/constants/sessionExitForm";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
 
@@ -151,8 +152,12 @@ export async function undoCancelSession(
     .from(Table.Sessions)
     .update({
       status: originalStatus,
+      // cancelSession stores the cancellation reason here; it doesn't apply once restored
+      session_exit_form: null,
     })
     .eq("id", sessionId)
+    .eq("status", "Cancelled")
+    .select("id")
     .single();
 
   if (error) throw error;
@@ -177,17 +182,18 @@ const SESSION_WITH_RELATIONS = `*,
         meeting:Meetings!meeting_id(*)`;
 
 /**
- * Completes a session's exit form in one conditional write. The `status = Active` filter is
- * the duplicate guard: a second submit (double click, second tab, retry after a slow response)
- * matches no row instead of completing the session again. Never resolves to a silent null;
+ * Completes a session's exit form in one conditional write. Only Active sessions and overdue
+ * (Unconfirmed) ones can be completed; that status filter is also the duplicate guard: a second
+ * submit (double click, second tab, retry after a slow response) finds the session Complete and
+ * matches no row instead of completing it again. Never resolves to a silent null;
  * callers get a typed result and must check `ok` before telling the user it worked.
  */
 export async function submitSessionExitForm(
   input: SubmitSessionExitFormInput,
 ): Promise<SubmitSessionExitFormResult> {
-  const { sessionId, isQuestionOrConcern, isFirstSession } = input;
+  const { sessionId, subject, isQuestionOrConcern, isFirstSession } = input;
   const notes = typeof input.notes === "string" ? input.notes.trim() : "";
-  if (!sessionId || !notes) {
+  if (!sessionId || !notes || !SESSION_SUBJECTS.some((option) => option === subject)) {
     return { ok: false, reason: "invalid" };
   }
 
@@ -198,11 +204,12 @@ export async function submitSessionExitForm(
       .update({
         status: "Complete",
         session_exit_form: notes,
+        subject,
         is_question_or_concern: isQuestionOrConcern,
         is_first_session: isFirstSession,
       })
       .eq("id", sessionId)
-      .eq("status", "Active")
+      .in("status", ["Active", "Unconfirmed"])
       .select(SESSION_WITH_RELATIONS)
       .maybeSingle();
 
@@ -250,6 +257,7 @@ export async function undoSessionExitForm(sessionId: string) {
       .update({
         status: "Active",
         session_exit_form: null,
+        subject: null,
         is_question_or_concern: false,
         is_first_session: false,
       })

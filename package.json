@@ -24,7 +24,8 @@
     "lookup-static:json": "node scripts/lookup-proposed-matches-perf/run-static-from-json.mjs",
     "dump:rpc": "node scripts/dump-rpc-definitions.mjs --clean --out rpc",
     "dump:best-match-resolution": "node scripts/dump-get-best-match-resolution.mjs",
-    "gen:types": "bash scripts/gen-types.sh"
+    "gen:types": "bash scripts/gen-types.sh",
+    "gen:types:dev": "bash scripts/gen-types-dev.sh"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.83",
@@ -100,6 +101,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "@eslint/js": "9.39.4",
     "@swc/cli": "^0.8.0",
     "@swc/core": "^1.7.22",
@@ -120,6 +122,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react": "^7.37.5",
     "globals": "^15.0.0",
+    "jsdom": "29.1.1",
     "pg": "^8.20.0",
     "postcss": "^8.5.14",
     "prettier": "^3.9.5",
