@@ -77,16 +77,16 @@ const TutorDashboard = () => {
   }, [TC.filterValueActiveSessions, TC.sessions]);
 
   useEffect(() => {
+    const search = TC.filterValuePastSessions.toLowerCase();
     const filtered = TC.pastSessions.filter(
       (session) =>
-        session.student?.firstName
-          .toLowerCase()
-          .includes(TC.filterValuePastSessions.toLowerCase()) ||
-        session.student?.lastName.toLowerCase().includes(TC.filterValuePastSessions.toLowerCase()),
+        !search ||
+        session.student?.firstName.toLowerCase().includes(search) ||
+        session.student?.lastName.toLowerCase().includes(search),
     );
     TC.setFilteredPastSessions(filtered);
     TC.setCurrentPagePastSessions(1);
-  }, [TC.filterValuePastSessions, TC.sessions, TC.pastSessions]);
+  }, [TC.filterValuePastSessions, TC.pastSessions]);
 
   const totalActiveSessionsPages = Math.ceil(
     TC.filteredSessions.length / TC.rowsPerPageActiveSessions,
@@ -163,17 +163,18 @@ const TutorDashboard = () => {
 
   const handleStatusChange = async (updatedSession: Session) => {
     try {
-      if (updatedSession.status === "Cancelled") {
-        await cancelSession(updatedSession, "tutor");
+      const saved =
+        updatedSession.status === "Cancelled"
+          ? await cancelSession(updatedSession, "tutor")
+          : await updateSession(updatedSession);
+
+      TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+      if (saved.status === "Cancelled" || saved.status === "Student Did Not Attend") {
+        TC.setSessions((prev) => prev.filter((s) => s.id !== saved.id));
+        TC.setPastSessions((prev) => upsertSorted(prev, saved, "desc"));
       } else {
-        await updateSession(updatedSession);
+        TC.setSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
       }
-      TC.setCurrentSessions(
-        TC.currentSessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
-      TC.setSessions(
-        TC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
 
       toast.success("Session updated successfully");
     } catch (error) {
@@ -263,18 +264,17 @@ const TutorDashboard = () => {
     if (TC.currentSessions.find((s) => s.id === sessionId)?.status === "Student Did Not Attend") {
       return handleUndoSessionExitForm(sessionId);
     }
+    const cancelledSession =
+      TC.pastSessions.find((s) => s.id === sessionId) ??
+      TC.currentSessions.find((s) => s.id === sessionId);
+    if (!cancelledSession) return;
+
     try {
       await undoCancelSession(sessionId, "Active");
-      // Undo from the Completed table: the session only exists in the past list, so move it
-      // into the current list instead of mapping over a list that doesn't contain it.
-      const pastSession = TC.pastSessions.find((s) => s.id === sessionId);
-      TC.setCurrentSessions(
-        pastSession && !TC.currentSessions.some((s) => s.id === sessionId)
-          ? [{ ...pastSession, status: "Active" }, ...TC.currentSessions]
-          : TC.currentSessions.map((s) => (s.id === sessionId ? { ...s, status: "Active" } : s)),
-      );
-      TC.setPastSessions(TC.pastSessions.filter((s) => s.id !== sessionId));
-      TC.setFilteredPastSessions(TC.filteredPastSessions.filter((s) => s.id !== sessionId));
+      const restored: Session = { ...cancelledSession, status: "Active" };
+      TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? restored : s)));
+      TC.setSessions((prev) => upsertSorted(prev, restored, "asc"));
+      TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));
       toast.success("Session cancellation undone");
     } catch (error) {
       console.error("Failed to undo session cancellation", error);
