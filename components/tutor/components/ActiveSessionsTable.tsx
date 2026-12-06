@@ -100,6 +100,55 @@ interface SessionsTableProps {
   handleInputChange: (e: { target: { name: string; value: string } }) => void;
 }
 
+// Cancelling ahead of time still records why: the reason is saved with the session and sent in
+// the student's cancellation email.
+const QuickCancelContent = ({
+  session,
+  handleStatusChange,
+}: {
+  session: Session;
+  handleStatusChange: (session: Session) => void;
+}) => {
+  const [reason, setReason] = useState("");
+  const reasonId = `cancel-reason-${session.id}`;
+
+  return (
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Are you sure you want to cancel this session with {session.student?.firstName}{" "}
+          {session.student?.lastName} on {formatSessionDate(session.date)}?
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <div className="space-y-2">
+        <Label htmlFor={reasonId}>Reason for cancelling</Label>
+        <Textarea
+          id={reasonId}
+          placeholder="Write your cancellation reason here..."
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogAction
+          disabled={!reason.trim()}
+          onClick={() =>
+            handleStatusChange({
+              ...session,
+              status: "Cancelled",
+              session_exit_form: reason.trim(),
+            })
+          }
+        >
+          Confirm Cancellation
+        </AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  );
+};
+
 const ActiveSessionsTable = ({
   paginatedSessions,
   visibleSessions,
@@ -194,26 +243,10 @@ const ActiveSessionsTable = ({
                               Cancel
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Are you sure you want to cancel this session with{" "}
-                                {session.student?.firstName} {session.student?.lastName} on{" "}
-                                {formatSessionDate(session.date)}?
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction
-                                onClick={() =>
-                                  handleStatusChange({ ...session, status: "Cancelled" })
-                                }
-                              >
-                                Confirm Cancellation
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
+                          <QuickCancelContent
+                            session={session}
+                            handleStatusChange={handleStatusChange}
+                          />
                         </AlertDialog>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
@@ -344,24 +377,10 @@ const ActiveSessionsTable = ({
                           Cancel
                         </DropdownMenuItem>
                       </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Are you sure you want to cancel this session with{" "}
-                            {session.student?.firstName} {session.student?.lastName} on{" "}
-                            {formatSessionDate(session.date)}?
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => handleStatusChange({ ...session, status: "Cancelled" })}
-                          >
-                            Confirm Cancellation
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
+                      <QuickCancelContent
+                        session={session}
+                        handleStatusChange={handleStatusChange}
+                      />
                     </AlertDialog>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>

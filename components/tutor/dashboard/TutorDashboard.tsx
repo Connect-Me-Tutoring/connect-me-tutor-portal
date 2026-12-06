@@ -23,7 +23,7 @@ import {
   updateScheduledEmailBeforeSessions,
 } from "@/lib/actions/email/server.actions";
 import { StudentAnnouncementsRoomId } from "@/constants/chat";
-import { format } from "date-fns";
+import { endOfWeek, format, startOfWeek } from "date-fns";
 import { useLoadMore } from "@/hooks/useLoadMore";
 
 // Replace or insert a session, keeping the list in the order it was loaded in
@@ -32,6 +32,13 @@ const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
     const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
     return dir === "asc" ? diff : -diff;
   });
+
+// Same window the dashboard page uses to load the This Week table
+const isThisWeek = (date: string) => {
+  const d = new Date(date);
+  const now = new Date();
+  return d >= startOfWeek(now) && d <= endOfWeek(now);
+};
 
 const TutorDashboard = () => {
   const TC = useDashboardContext();
@@ -63,14 +70,12 @@ const TutorDashboard = () => {
   }, [TC.profile?.id]);
 
   useEffect(() => {
+    const search = TC.filterValueActiveSessions.toLowerCase();
     const filtered = TC.sessions.filter(
       (session) =>
-        session.student?.firstName
-          .toLowerCase()
-          .includes(TC.filterValueActiveSessions.toLowerCase()) ||
-        session.student?.lastName
-          .toLowerCase()
-          .includes(TC.filterValueActiveSessions.toLowerCase()),
+        !search ||
+        session.student?.firstName?.toLowerCase().includes(search) ||
+        session.student?.lastName?.toLowerCase().includes(search),
     );
     TC.setFilteredSessions(filtered);
     TC.setCurrentPageActiveSessions(1);
@@ -81,8 +86,8 @@ const TutorDashboard = () => {
     const filtered = TC.pastSessions.filter(
       (session) =>
         !search ||
-        session.student?.firstName.toLowerCase().includes(search) ||
-        session.student?.lastName.toLowerCase().includes(search),
+        session.student?.firstName?.toLowerCase().includes(search) ||
+        session.student?.lastName?.toLowerCase().includes(search),
     );
     TC.setFilteredPastSessions(filtered);
     TC.setCurrentPagePastSessions(1);
@@ -168,12 +173,21 @@ const TutorDashboard = () => {
           ? await cancelSession(updatedSession, "tutor")
           : await updateSession(updatedSession);
 
-      TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
       if (saved.status === "Cancelled" || saved.status === "Student Did Not Attend") {
+        TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
         TC.setSessions((prev) => prev.filter((s) => s.id !== saved.id));
         TC.setPastSessions((prev) => upsertSorted(prev, saved, "desc"));
       } else {
-        TC.setSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
+        // An edit can move the session to another day, so re-sort it and keep This Week
+        // limited to sessions that still fall in the current week.
+        TC.setCurrentSessions((prev) =>
+          isThisWeek(saved.date)
+            ? upsertSorted(prev, saved, "asc")
+            : prev.filter((s) => s.id !== saved.id),
+        );
+        TC.setSessions((prev) =>
+          prev.some((s) => s.id === saved.id) ? upsertSorted(prev, saved, "asc") : prev,
+        );
       }
 
       toast.success("Session updated successfully");
@@ -268,10 +282,18 @@ const TutorDashboard = () => {
       TC.pastSessions.find((s) => s.id === sessionId) ??
       TC.currentSessions.find((s) => s.id === sessionId);
     if (!cancelledSession) return;
+    // A session whose time has passed can't go back to Active: it would just be re-flagged
+    // Unconfirmed overnight. Open the exit form so the tutor records what happened instead.
+    if (new Date(cancelledSession.date) <= new Date()) {
+      TC.setSelectedSession(cancelledSession);
+      TC.setIsSessionExitFormOpen(true);
+      return;
+    }
 
     try {
       await undoCancelSession(sessionId, "Active");
-      const restored: Session = { ...cancelledSession, status: "Active" };
+      // The cancellation reason was stored as the exit form; the server clears it on undo.
+      const restored: Session = { ...cancelledSession, status: "Active", session_exit_form: "" };
       TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? restored : s)));
       TC.setSessions((prev) => upsertSorted(prev, restored, "asc"));
       TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));

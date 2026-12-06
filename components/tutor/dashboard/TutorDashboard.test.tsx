@@ -182,14 +182,23 @@ describe("Advance cancellation", () => {
       },
       thisWeek,
     );
-    const cancelled = { ...session, status: "Cancelled" as const };
+    const cancelled = {
+      ...session,
+      status: "Cancelled" as const,
+      session_exit_form: "Family trip",
+    };
     vi.mocked(cancelSession).mockResolvedValueOnce(cancelled);
 
     fireEvent.keyDown(screen.getAllByRole("button", { name: "Session actions" })[menuIndex], {
       key: "Enter",
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm Cancellation" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm Cancellation" });
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Reason for cancelling"), {
+      target: { value: "  Family trip " },
+    });
+    fireEvent.click(confirm);
 
     await waitFor(() => expect(context.pastSessions).toEqual([cancelled]));
     expect(cancelSession).toHaveBeenCalledExactlyOnceWith(cancelled, "tutor");
@@ -206,6 +215,17 @@ describe("Advance cancellation", () => {
     expect(undoCancelSession).toHaveBeenCalledExactlyOnceWith(session.id, "Active");
     expect(context.pastSessions).toEqual([]);
     expect(context.currentSessions).toEqual(thisWeek ? [session] : []);
+  });
+
+  it("opens the exit form instead of restoring a cancellation whose time has passed", async () => {
+    setup({ ...originalSession, status: "Cancelled", session_exit_form: "Sick" });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Undo cancellation" })[0]);
+
+    await waitFor(() => expect(context.isSessionExitFormOpen).toBe(true));
+    expect(undoCancelSession).not.toHaveBeenCalled();
+    expect(context.sessions).toEqual([]);
+    expect(context.pastSessions).toHaveLength(1);
   });
 });
 
