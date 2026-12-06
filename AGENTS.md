@@ -29,7 +29,7 @@ Run `npm run format` (Prettier) before every commit so the committed code matche
 
 `types/database.types.ts` is generated from the database; never edit it by hand. CI fails if it doesn't match the dev project. Ways to regenerate it, easiest first:
 
-- **Do nothing (PRs with migrations).** Once a non-draft PR's migrations reach dev, the `Supabase types` workflow commits the regenerated file to the PR branch and reruns CI. Pull before pushing again.
+- **Do nothing (PRs with migrations).** Once a non-draft PR's migrations reach dev, the `Supabase types` workflow commits the regenerated file to the PR branch and reruns CI. Pull before pushing again. It generates with `dev`'s scripts and tool versions, so if your PR changes those (the `scripts/gen-types*` files, Prettier config, or the `prettier`/`supabase` versions), it stops and asks you to regenerate locally instead.
 - **Run it in GitHub.** Actions → `Supabase types` → Run workflow, on your branch. It needs no local setup.
 - **Supabase MCP connector (agents).** Call `generate_typescript_types` with `schemas: ["public"]` on the right project, save the `types` string to a file in a scratch directory (not in the repo), then `npm run gen:types:write -- <file>`. That applies the same formatting and PostgREST pin as the CLI. Check which project the connector points at: the project refs are in `scripts/supabase-projects.sh`.
 - **Local CLI.** `npm run gen:types:dev` (dev) or `npm run gen:types` (prod). The CLI comes with `npm install` and the project refs are committed, so the only setup is a Supabase access token: `SUPABASE_ACCESS_TOKEN` or a one-time `npx supabase login`. In Claude cloud sessions, save the token as a network secret for `api.supabase.com` rather than an environment variable.

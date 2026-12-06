@@ -107,6 +107,29 @@ jobs:
           path: target
           persist-credentials: false
 
+      # CI checks the types with the branch's own toolchain. If the branch changes
+      # it, this job's output (made with dev's) would always fail that check, so
+      # stop here and say why. Only reads files; runs nothing from the branch.
+      - name: Check the branch uses dev's type-generation toolchain
+        run: |
+          differs=()
+          for f in scripts/gen-types-lib.sh scripts/gen-types-dev.sh scripts/supabase-projects.sh .prettierrc .prettierignore; do
+            if [ -e "trusted/$f" ] || [ -e "target/$f" ]; then
+              cmp -s "trusted/$f" "target/$f" || differs+=("$f")
+            fi
+          done
+          lock_version() {
+            node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log((l.packages["node_modules/" + process.argv[2]] || {}).version)' "$1/package-lock.json" "$2"
+          }
+          for pkg in prettier supabase; do
+            [ "$(lock_version trusted "$pkg")" = "$(lock_version target "$pkg")" ] || differs+=("$pkg version in package-lock.json")
+          done
+          if [ ${#differs[@]} -gt 0 ]; then
+            printf -v list -- '- %s\n' "${differs[@]}"
+            echo "::error::$BRANCH changes how types are generated, so CI would reject types made with dev's setup. Run 'npm run gen:types:dev' locally (or the Supabase MCP route in AGENTS.md) and commit the result. Differs from dev:%0A${list//$'\n'/%0A}"
+            exit 1
+          fi
+
       - name: Commit and push
         working-directory: target
         env:
