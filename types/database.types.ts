@@ -1302,6 +1302,14 @@ export type Database = {
         Args: { p_captured_on?: string };
         Returns: number;
       };
+      claim_email_change_slot: {
+        Args: {
+          p_max_per_day?: number;
+          p_min_interval_seconds?: number;
+          p_user_id: string;
+        };
+        Returns: string;
+      };
       ensure_weekly_pairing_length_snapshot: {
         Args: Record<PropertyKey, never>;
         Returns: number;
@@ -1764,6 +1772,10 @@ export type Database = {
           p_student_id?: string;
         };
         Returns: Json;
+      };
+      release_email_change_slot: {
+        Args: { p_user_id: string };
+        Returns: boolean;
       };
     };
     Enums: {
