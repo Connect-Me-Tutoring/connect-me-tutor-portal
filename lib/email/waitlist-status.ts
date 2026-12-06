@@ -19,11 +19,21 @@ export const WAITLIST_EMAIL_DELAY_DAYS = 4;
  */
 export const WAITLIST_EMAIL_MAX_AGE_DAYS = 7;
 
-/** Archive inboxes copied on every waitlist email; unset or blank variables are skipped. */
-const waitlistCc = () =>
-  [process.env.ARCHIVES_EMAIL, process.env.ADMISSIONS_ARCHIVES_EMAIL]
-    .map((email) => email?.trim())
-    .filter((email): email is string => Boolean(email));
+/**
+ * Inboxes copied on every waitlist email (admissions plus the archives); unset or blank
+ * variables are skipped and duplicates are dropped.
+ */
+const waitlistCc = () => [
+  ...new Set(
+    [
+      process.env.ADMISSIONS_EMAIL,
+      process.env.ARCHIVES_EMAIL,
+      process.env.ADMISSIONS_ARCHIVES_EMAIL,
+    ]
+      .map((email) => email?.trim())
+      .filter((email): email is string => Boolean(email)),
+  ),
+];
 
 /** Dedupe key in session_reminders: one waitlist email per student, ever. */
 export const buildWaitlistStatusDescription = (studentId: string) => `waitlist-status:${studentId}`;
