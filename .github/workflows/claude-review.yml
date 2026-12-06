@@ -3,17 +3,10 @@ name: Claude PR Review
 # Reviews every non-draft pull request into dev with Claude Code
 # (https://github.com/anthropics/claude-code-action). Billed to the department
 # Claude account through the CLAUDE_CODE_OAUTH_TOKEN repository secret.
-#
-# - Full review when a PR opens, reopens or is marked ready for review, and
-#   whenever someone adds the `claude-review` label (remove and re-add it for
-#   another full pass, e.g. a final one before merging).
-# - Each later push gets a follow-up review of only the new commits, which
-#   reports blocking issues only, so fixing one finding doesn't start a long
-#   tail of smaller ones.
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened, labeled]
+    types: [opened, synchronize, ready_for_review, reopened]
     branches:
       - dev
 
@@ -25,9 +18,7 @@ concurrency:
 jobs:
   review:
     name: Claude review
-    if: >-
-      github.event.pull_request.draft == false &&
-      (github.event.action != 'labeled' || github.event.label.name == 'claude-review')
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -47,8 +38,6 @@ jobs:
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
-            REVIEW MODE: ${{ github.event.action == 'synchronize' && 'follow-up' || 'full' }}
-            NEW COMMITS: ${{ github.event.before }}...${{ github.event.after }}
 
             Review this pull request. It is a Next.js + Supabase tutoring
             portal written in TypeScript. Read AGENTS.md first: it holds the
@@ -78,15 +67,6 @@ jobs:
               author decides whether to fix it.
             Don't inflate: when unsure, it's non-blocking.
 
-            In full mode, review the whole PR and report both severities.
-
-            In follow-up mode, review only what the new commits changed
-            (`gh api repos/${{ github.repository }}/compare/<NEW COMMITS>`), and
-            report only 🔴 Blocking issues, including ones the new commits
-            introduce while fixing earlier findings. Skip everything
-            non-blocking. If there is nothing blocking, post one line saying so
-            and nothing else.
-
             Leave an inline comment on each specific issue, saying what goes
             wrong and how to fix it. Then post one short top-level summary
             with `gh pr comment` that starts with the number of blocking issues
@@ -95,4 +75,4 @@ jobs:
             nothing worth fixing, say so in one line.
           claude_args: |
             --model claude-opus-5-5
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/compare/:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*)"
