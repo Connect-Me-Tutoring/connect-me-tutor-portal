@@ -32,8 +32,12 @@ import {
   sendTutorSessionCancellationEmail,
   updateScheduledEmailBeforeSessions,
 } from "../email/server.actions";
-import { logError, logEvent } from "@/lib/posthog";
+import { logDestructiveActivity, logError, logEvent } from "@/lib/posthog";
 import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import {
+  buildSessionDeletionSnapshot,
+  SESSION_DELETION_AUDIT_SELECT,
+} from "@/lib/audit/deletion-audit";
 
 import { startOfWeek, endOfWeek, subDays, parseISO, format, addDays } from "date-fns"; // Only use date-fns
 
@@ -442,7 +446,7 @@ export async function cancelSession(session: Session, actor: "tutor" | "student"
 }
 
 export async function removeSessionServer(sessionId: string, updateEmail: boolean = true) {
-  await requireAdmin();
+  const auth = await requireAdmin();
   const supabase = await createAdminClient();
 
   const { error: notificationError } = await supabase
@@ -459,9 +463,32 @@ export async function removeSessionServer(sessionId: string, updateEmail: boolea
 
   if (participantEventError) throw participantEventError;
 
-  const { error: sessionError } = await supabase.from(Table.Sessions).delete().eq("id", sessionId);
+  const { data: deletedSession, error: sessionError } = await supabase
+    .from(Table.Sessions)
+    .delete()
+    .eq("id", sessionId)
+    .select(SESSION_DELETION_AUDIT_SELECT)
+    .maybeSingle();
 
   if (sessionError) throw sessionError;
+
+  // Already deleted (e.g. another admin got there first): nothing new to audit, but the
+  // scheduled reminder cleanup below is still safe to run.
+  if (deletedSession) {
+    await logDestructiveActivity({
+      actor: {
+        type: "user",
+        userId: auth.user.id,
+        profileId: auth.profile.id,
+        role: auth.profile.role,
+      },
+      source: "removeSessionServer",
+      reason: "manual_session_deletion",
+      resourceType: "session",
+      resourceId: sessionId,
+      deletedObject: buildSessionDeletionSnapshot(deletedSession),
+    });
+  }
 
   if (updateEmail) {
     await deleteScheduledEmailBeforeSessions(sessionId);
