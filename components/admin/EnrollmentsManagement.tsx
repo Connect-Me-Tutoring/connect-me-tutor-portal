@@ -1,6 +1,13 @@
 "use client";
 import React, { use, useState, useEffect, useMemo } from "react";
-import { AlarmClockMinus, MessageCircleIcon, Search, Timer, TimerOff } from "lucide-react";
+import {
+  AlarmClockMinus,
+  MessageCircleIcon,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Search,
+} from "lucide-react";
 import { formatDateAdmin, formatDateUTC, formatSessionDuration } from "@/lib/utils";
 import {
   ChevronsLeft,
@@ -17,6 +24,13 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -520,17 +534,21 @@ const EnrollmentList = ({
   };
 
   const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
-    try {
+    const setPaused = (paused: boolean) =>
       setEnrollments((prev) =>
         prev.map((enrollment) =>
-          enrollment.id === updatedEnrollment.id ? updatedEnrollment : enrollment,
+          enrollment.id === updatedEnrollment.id ? { ...enrollment, paused } : enrollment,
         ),
       );
 
+    setPaused(updatedEnrollment.paused);
+    try {
       await pauseEnrollmentOverSummer(updatedEnrollment);
-      toast.success("Enrollment summer plan changed");
+      toast.success(updatedEnrollment.paused ? "Enrollment paused" : "Enrollment resumed");
     } catch (error) {
-      console.error("Unable to pause pairing over summer", error);
+      console.error("Unable to pause/resume enrollment", error);
+      setPaused(!updatedEnrollment.paused);
+      toast.error(getErrorMessage(error, "Failed to update enrollment status. Please try again."));
     }
   };
   const handleCopyMeetingLink = (meetingId: string) => {
@@ -554,28 +572,41 @@ const EnrollmentList = ({
       .catch(() => toast.error("Failed to copy link"));
   };
 
-  const renderStatusToggle = (enrollment: Enrollment, size?: "sm") => (
-    <Button
-      variant="ghost"
-      size={size ?? "icon"}
-      onClick={() => {
-        const updatedEnrollment = { ...enrollment, summerPaused: !enrollment.paused };
-        handlePausePairingOverSummer(updatedEnrollment);
-      }}
-    >
-      {enrollment.paused ? (
-        <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-          <TimerOff size={14} className="mr-1" />
-          Paused
-        </span>
-      ) : (
-        <span className="px-3 py-1 inline-flex items-center rounded-full bg-connect-me-blue-1 text-connect-me-black border border-connect-me-blue-3">
-          <Timer size={14} className="mr-1" />
-          Ongoing
-        </span>
-      )}
-    </Button>
+  const renderOptionsMenu = (enrollment: Enrollment) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="More options">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          onSelect={() =>
+            handlePausePairingOverSummer({ ...enrollment, paused: !enrollment.paused })
+          }
+        >
+          {enrollment.paused ? (
+            <>
+              <Play className="mr-2 h-4 w-4" />
+              Resume enrollment
+            </>
+          ) : (
+            <>
+              <Pause className="mr-2 h-4 w-4" />
+              Pause enrollment
+            </>
+          )}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
+
+  const renderPausedBadge = (enrollment: Enrollment, className?: string) =>
+    enrollment.paused ? (
+      <Badge variant="destructive" className={className}>
+        Paused
+      </Badge>
+    ) : null;
 
   const renderActivityButton = (enrollment: Enrollment) => (
     <Button variant="outline" size="sm" className="gap-2" asChild>
@@ -590,7 +621,12 @@ const EnrollmentList = ({
     {
       key: "student",
       header: "Student",
-      cell: (enrollment) => `${enrollment.student?.firstName} ${enrollment.student?.lastName}`,
+      cell: (enrollment) => (
+        <span className="inline-flex items-center whitespace-nowrap">
+          {enrollment.student?.firstName} {enrollment.student?.lastName}
+          {renderPausedBadge(enrollment, "ml-2")}
+        </span>
+      ),
       mobileCell: null,
     },
     {
@@ -686,7 +722,7 @@ const EnrollmentList = ({
       key: "actions",
       header: "Actions",
       cell: (enrollment) => (
-        <>
+        <div className="flex items-center whitespace-nowrap">
           <Button
             variant="ghost"
             size="icon"
@@ -709,7 +745,8 @@ const EnrollmentList = ({
           >
             <Trash className="h-4 w-4" />
           </Button>
-        </>
+          {renderOptionsMenu(enrollment)}
+        </div>
       ),
       mobileCell: null,
     },
@@ -738,7 +775,6 @@ const EnrollmentList = ({
 
   const renderMobileEnrollmentFooter = (enrollment: Enrollment) => (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      {renderStatusToggle(enrollment, "sm")}
       {renderActivityButton(enrollment)}
       <Button
         className="gap-2"
@@ -864,9 +900,12 @@ const EnrollmentList = ({
             rows={paginatedEnrollments}
             mobileRows={visibleEnrollments}
             rowKey={(enrollment) => enrollment.id}
-            mobileTitle={(enrollment) =>
-              `${enrollment.student?.firstName} ${enrollment.student?.lastName}`
-            }
+            mobileTitle={(enrollment) => (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                {enrollment.student?.firstName} {enrollment.student?.lastName}
+                {renderPausedBadge(enrollment)}
+              </span>
+            )}
             mobileSubtitle={(enrollment) =>
               `with ${enrollment.tutor?.firstName} ${enrollment.tutor?.lastName}`
             }
@@ -894,6 +933,7 @@ const EnrollmentList = ({
                 >
                   <Trash className="h-4 w-4" />
                 </Button>
+                {renderOptionsMenu(enrollment)}
               </div>
             )}
             mobileCardFooter={(enrollment) => renderMobileEnrollmentFooter(enrollment)}
