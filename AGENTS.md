@@ -12,3 +12,12 @@ Whenever you work on design or UI, build with shadcn/ui components rather than h
 - **Fall back to shadcn theme tokens for everything else.** For surfaces, borders, and states the brand palette doesn't cover, use `bg-background`, `text-muted-foreground`, `border-border`, `bg-destructive`, etc. (CSS variables in `app/globals.css`). Never hardcode hex/rgb values or use arbitrary color classes like `bg-[#0E5B94]`. If a brand color is missing, add it to `tailwind.config.ts`.
 - **Forms** use the shadcn `Form` components (react-hook-form); **notifications** use the existing `toast` / `use-toast`.
 - Keep shadcn's accessibility behavior intact (Radix primitives, labels, focus states); don't swap them for plain `div`s.
+
+# Git: Branch Names
+
+Name every branch after the change it holds, not a random or auto-generated name.
+
+- **Format:** `<prefix>/<short-kebab-case-topic>`, e.g. `claude/tutor-enrollment-error-messages`, `fix/tutor-dashboard-advance-cancellation`, `ci/prod-migrations-types-deploy`.
+- **Prefixes:** agents use their own prefix (`claude/`, `codex/`); people use `fix/`, `feat/`, `ci/`, `docs/` or `chore/`.
+- **Rename generated names** (like `claude/youthful-lamport-xd1l8h`) to a descriptive one before pushing or opening a PR.
+- Keep the topic to a few words that describe the change, so the branch list reads as a list of features.
