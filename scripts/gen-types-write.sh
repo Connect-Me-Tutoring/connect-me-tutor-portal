@@ -11,7 +11,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/gen-types-lib.sh"
 
 if [ $# -gt 0 ]; then
-  format_types "$1"
+  src="$1"
+  # npm runs scripts from the package root; resolve a relative path against the
+  # directory the command was typed in (npm sets INIT_CWD to it).
+  if [[ "$src" != /* && -n "${INIT_CWD:-}" ]]; then
+    src="$INIT_CWD/$src"
+  fi
+  format_types "$src"
 else
   trap 'rm -f "$tmp_file"' EXIT
   cat > "$tmp_file"

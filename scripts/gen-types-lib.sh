@@ -49,7 +49,7 @@ format_types() {
     exit 1
   fi
 
-  if [ "$src" != "$target" ]; then
+  if ! [ "$src" -ef "$target" ]; then
     cp "$src" "$target"
   fi
 
