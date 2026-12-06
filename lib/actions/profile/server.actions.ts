@@ -467,7 +467,14 @@ async function updateAccountEmail(
 }
 
 /** Matches GoTrue's own resend window for email-change requests. */
-const EMAIL_CHANGE_RESEND_MS = 60 * 1000;
+const EMAIL_CHANGE_RESEND_SECONDS = 60;
+
+/*
+ * Mirrors Supabase Auth's "Secure email change" (double_confirm_changes). Auth's
+ * /settings endpoint doesn't expose it, so it's configured here. On by default,
+ * like the local config.
+ */
+const secureEmailChangeEnabled = () => process.env.SUPABASE_SECURE_EMAIL_CHANGE !== "false";
 
 /*
  * Starts a self-service email change. We make the confirmation tokens with
@@ -477,6 +484,7 @@ const EMAIL_CHANGE_RESEND_MS = 60 * 1000;
  *
  * With secure email change (double_confirm_changes) both the current and the
  * new address get a link, and the change applies once both are confirmed.
+ * Without it (SUPABASE_SECURE_EMAIL_CHANGE=false) only the new address does.
  * Profiles.email is NOT touched here; /auth/confirm/verify syncs it once the
  * change has fully applied.
  *
@@ -494,26 +502,47 @@ export async function requestEmailChange(newEmail: string): Promise<{ error: str
     return { error: "That's already your current email address" };
   }
 
-  // generateLink skips auth's own rate limit, so keep people from flooding inboxes.
-  const lastSent = user.email_change_sent_at ? Date.parse(user.email_change_sent_at) : NaN;
-  if (Date.now() - lastSent < EMAIL_CHANGE_RESEND_MS) {
+  const admin = await createAdminClient();
+
+  // Refuse a taken address before claiming the resend slot, so fixing a typo
+  // doesn't mean waiting a minute. generateLink checks this again.
+  const { data: owner, error: ownerError } = await admin.rpc("get_user_by_email", { email });
+  if (ownerError) {
+    await logError(ownerError, { action: "requestEmailChange", step: "lookup" }, "profile_error");
+    return { error: "Unable to start the email change. Please try again." };
+  }
+  if ((owner as { id?: string } | null)?.id) {
+    return { error: "A user with this email address has already been registered" };
+  }
+
+  // generateLink skips auth's own rate limit. Claim the slot atomically: each
+  // generateLink overwrites the previous tokens, so two overlapping requests
+  // (double submit, two tabs) would leave the first pair of emails dead.
+  const { data: claimed, error: claimError } = await admin.rpc("claim_email_change_slot", {
+    p_user_id: user.id,
+    p_min_interval_seconds: EMAIL_CHANGE_RESEND_SECONDS,
+  });
+  if (claimError) {
+    await logError(claimError, { action: "requestEmailChange", step: "claim" }, "profile_error");
+    return { error: "Unable to start the email change. Please try again." };
+  }
+  if (!claimed) {
     return { error: "We just sent confirmation emails. Please wait a minute before trying again." };
   }
 
-  const admin = await createAdminClient();
   const links: { recipient: "current" | "new"; to: string; confirmUrl: string }[] = [];
   // The current-address link must come first: each call resets the confirmation status.
-  for (const recipient of ["current", "new"] as const) {
+  const recipients = secureEmailChangeEnabled()
+    ? (["current", "new"] as const)
+    : (["new"] as const);
+  for (const recipient of recipients) {
+    const type = recipient === "current" ? "email_change_current" : "email_change_new";
     const { data, error } = await admin.auth.admin.generateLink({
-      type: recipient === "current" ? "email_change_current" : "email_change_new",
+      type,
       email: currentEmail,
       newEmail: email,
     });
-    // Without secure email change only the new address confirms.
-    if (recipient === "current" && error && /secure email change/i.test(error.message)) {
-      continue;
-    }
-    const tokenHash = emailChangeTokenHash(data?.properties);
+    const tokenHash = emailChangeTokenHash(type, data?.properties);
     if (error || !tokenHash) {
       await logError(
         error ?? new Error("generateLink returned no token"),
@@ -555,10 +584,12 @@ export async function requestEmailChange(newEmail: string): Promise<{ error: str
 /*
  * For email_change_new, GoTrue's hashed_token is hashed with the *current*
  * address while the stored token uses the new one, so that link would never
- * verify. action_link carries the stored token for both types; hashed_token is
- * only a fallback.
+ * verify. action_link carries the stored token for both types. hashed_token is
+ * a fallback for email_change_current only: for the new address, no token means
+ * an error instead of emailing a dead link.
  */
 function emailChangeTokenHash(
+  type: "email_change_current" | "email_change_new",
   properties: { action_link?: string; hashed_token?: string } | null | undefined,
 ): string | undefined {
   try {
@@ -567,9 +598,9 @@ function emailChangeTokenHash(
       : null;
     if (token) return token;
   } catch {
-    // fall through to hashed_token
+    // fall through
   }
-  return properties?.hashed_token;
+  return type === "email_change_current" ? properties?.hashed_token : undefined;
 }
 
 function emailChangeConfirmUrl(tokenHash: string): string {

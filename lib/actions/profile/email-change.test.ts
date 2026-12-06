@@ -56,6 +56,7 @@ let cookieClient: {
 let adminBuilder: ReturnType<typeof builder>;
 let adminClient: {
   from: ReturnType<typeof vi.fn>;
+  rpc: ReturnType<typeof vi.fn>;
   auth: {
     admin: {
       updateUserById: ReturnType<typeof vi.fn>;
@@ -79,6 +80,10 @@ beforeEach(() => {
   adminBuilder = builder({ error: null });
   adminClient = {
     from: vi.fn(() => adminBuilder),
+    // get_user_by_email: address is free; claim_email_change_slot: slot claimed.
+    rpc: vi.fn(async (fn: string) =>
+      fn === "claim_email_change_slot" ? { data: true, error: null } : { data: null, error: null },
+    ),
     auth: {
       admin: {
         updateUserById: vi.fn().mockResolvedValue({ error: null }),
@@ -194,21 +199,45 @@ describe("requestEmailChange", () => {
   });
 
   it("sends only the new-address link when secure email change is off", async () => {
-    adminClient.auth.admin.generateLink.mockImplementation(
-      async ({ type }: { type: string }) =>
-        type === "email_change_current"
-          ? {
-              data: null,
-              error: { message: "Enable secure email change to generate link for current email" },
-            }
-          : { data: { properties: { hashed_token: "hash-new" } }, error: null }, // no action_link
-    );
-    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    vi.stubEnv("SUPABASE_SECURE_EMAIL_CHANGE", "false");
+    try {
+      expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(adminClient.auth.admin.generateLink.mock.calls.map(([p]) => p.type)).toEqual([
+      "email_change_new",
+    ]);
     expect(sentTo()).toEqual(["new@example.com"]);
-    expect(linkIn(0).searchParams.get("token_hash")).toBe("hash-new");
+    expect(linkIn(0).searchParams.get("token_hash")).toBe("hash-email_change_new");
   });
 
-  it("returns auth's error and sends nothing when the address is taken", async () => {
+  it("errors instead of emailing a dead link when the new-address token is missing", async () => {
+    adminClient.auth.admin.generateLink.mockImplementation(async ({ type }: { type: string }) => ({
+      // No action_link: only the (wrong, for the new address) hashed_token.
+      data: { properties: { hashed_token: `hash-${type}` } },
+      error: null,
+    }));
+    const result = await requestEmailChange("new@example.com");
+    expect(result.error).toBeTruthy();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("refuses a taken address before claiming the resend slot", async () => {
+    adminClient.rpc.mockImplementation(async (fn: string) =>
+      fn === "get_user_by_email"
+        ? { data: { id: "someone-else" }, error: null }
+        : { data: true, error: null },
+    );
+    expect(await requestEmailChange("taken@example.com")).toEqual({
+      error: "A user with this email address has already been registered",
+    });
+    expect(adminClient.rpc).not.toHaveBeenCalledWith("claim_email_change_slot", expect.anything());
+    expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
+  });
+
+  it("returns auth's error and sends nothing when generateLink refuses", async () => {
     adminClient.auth.admin.generateLink.mockResolvedValue({
       data: null,
       error: { message: "A user with this email address has already been registered" },
@@ -227,22 +256,27 @@ describe("requestEmailChange", () => {
     expect(logError).toHaveBeenCalled();
   });
 
-  it("refuses a repeat request within a minute", async () => {
-    actAs("Tutor", TUTOR_USER_ID, TUTOR_PROFILE_ID, "old@example.com", {
-      email_change_sent_at: new Date(Date.now() - 10_000).toISOString(),
+  it("claims the resend slot atomically and refuses when it's taken", async () => {
+    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    expect(adminClient.rpc).toHaveBeenCalledWith("claim_email_change_slot", {
+      p_user_id: TUTOR_USER_ID,
+      p_min_interval_seconds: 60,
     });
+
+    vi.clearAllMocks();
+    sendMail.mockResolvedValue({ data: { id: "mail" }, error: null });
+    adminClient.rpc.mockImplementation(async (fn: string) =>
+      fn === "claim_email_change_slot" ? { data: false, error: null } : { data: null, error: null },
+    );
     expect((await requestEmailChange("new@example.com")).error).toMatch(/wait a minute/i);
     expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
-
-    actAs("Tutor", TUTOR_USER_ID, TUTOR_PROFILE_ID, "old@example.com", {
-      email_change_sent_at: new Date(Date.now() - 120_000).toISOString(),
-    });
-    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it("rejects invalid and unchanged addresses without calling auth", async () => {
     expect((await requestEmailChange("not-an-email")).error).toBeTruthy();
     expect((await requestEmailChange("OLD@example.com")).error).toBeTruthy();
+    expect(adminClient.rpc).not.toHaveBeenCalled();
     expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
   });
