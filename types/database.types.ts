@@ -924,6 +924,25 @@ export type Database = {
           },
         ];
       };
+      student_grade_promotions: {
+        Row: {
+          promoted_at: string;
+          promoted_count: number;
+          school_year: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          promoted_at?: string;
+          promoted_count?: number;
+          school_year: number;
+        };
+        Update: {
+          promoted_at?: string;
+          promoted_count?: number;
+          school_year?: number;
+        };
+        Relationships: [];
+      };
       tickets: {
         Row: {
           category: string;
@@ -1736,6 +1755,15 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      promote_student_grades: {
+        Args: {
+          p_created_before: string;
+          p_dry_run?: boolean;
+          p_school_year: number;
+          p_student_id?: string;
+        };
+        Returns: Json;
       };
     };
     Enums: {
