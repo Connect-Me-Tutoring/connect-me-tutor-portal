@@ -470,11 +470,16 @@ async function updateAccountEmail(
 const EMAIL_CHANGE_RESEND_SECONDS = 60;
 
 /*
- * Mirrors Supabase Auth's "Secure email change" (double_confirm_changes). Auth's
- * /settings endpoint doesn't expose it, so it's configured here. On by default,
- * like the local config.
+ * How GoTrue refuses email_change_current when "Secure email change" is off:
+ * 400 validation_failed. Matched by status and code, not message text. A wrong
+ * match is harmless: the address is already validated and checked for
+ * duplicates, so the new-address generateLink would fail the same way.
  */
-const secureEmailChangeEnabled = () => process.env.SUPABASE_SECURE_EMAIL_CHANGE !== "false";
+const isSecureEmailChangeOff = (error: { status?: number; code?: string } | null) =>
+  error?.status === 400 && error?.code === "validation_failed";
+
+export type EmailChangeResult =
+  { error: string; sentTo?: undefined } | { error: null; sentTo: ("current" | "new")[] };
 
 /*
  * Starts a self-service email change. We make the confirmation tokens with
@@ -484,14 +489,15 @@ const secureEmailChangeEnabled = () => process.env.SUPABASE_SECURE_EMAIL_CHANGE 
  *
  * With secure email change (double_confirm_changes) both the current and the
  * new address get a link, and the change applies once both are confirmed.
- * Without it (SUPABASE_SECURE_EMAIL_CHANGE=false) only the new address does.
+ * Without it GoTrue refuses the current-address link, and only the new address
+ * gets one. sentTo says which were emailed so Settings can say so.
  * Profiles.email is NOT touched here; /auth/confirm/verify syncs it once the
  * change has fully applied.
  *
  * Returns the error instead of throwing because Next.js hides thrown
  * server-action messages in production ("already registered", rate limits).
  */
-export async function requestEmailChange(newEmail: string): Promise<{ error: string | null }> {
+export async function requestEmailChange(newEmail: string): Promise<EmailChangeResult> {
   const { user, profile } = await requireAuthenticatedProfile();
   const parsed = emailSchema.safeParse(newEmail);
   if (!parsed.success) return { error: "Enter a valid email address" };
@@ -532,16 +538,14 @@ export async function requestEmailChange(newEmail: string): Promise<{ error: str
 
   const links: { recipient: "current" | "new"; to: string; confirmUrl: string }[] = [];
   // The current-address link must come first: each call resets the confirmation status.
-  const recipients = secureEmailChangeEnabled()
-    ? (["current", "new"] as const)
-    : (["new"] as const);
-  for (const recipient of recipients) {
+  for (const recipient of ["current", "new"] as const) {
     const type = recipient === "current" ? "email_change_current" : "email_change_new";
     const { data, error } = await admin.auth.admin.generateLink({
       type,
       email: currentEmail,
       newEmail: email,
     });
+    if (recipient === "current" && isSecureEmailChangeOff(error)) continue;
     const tokenHash = emailChangeTokenHash(type, data?.properties);
     if (error || !tokenHash) {
       await logError(
@@ -578,7 +582,7 @@ export async function requestEmailChange(newEmail: string): Promise<{ error: str
     await logError(error, { action: "requestEmailChange", step: "send" }, "profile_error");
     return { error: "We couldn't send the confirmation emails. Please try again in a minute." };
   }
-  return { error: null };
+  return { error: null, sentTo: links.map((link) => link.recipient) };
 }
 
 /*

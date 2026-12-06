@@ -169,7 +169,7 @@ describe("requestEmailChange", () => {
 
   it("emails our own confirmation links to both addresses and leaves Profiles alone", async () => {
     const result = await requestEmailChange("  New@Example.com ");
-    expect(result).toEqual({ error: null });
+    expect(result).toEqual({ error: null, sentTo: ["current", "new"] });
 
     const { generateLink } = adminClient.auth.admin;
     expect(generateLink.mock.calls.map(([p]) => p)).toEqual([
@@ -198,18 +198,43 @@ describe("requestEmailChange", () => {
     expect(cookieClient.from).not.toHaveBeenCalled();
   });
 
-  it("sends only the new-address link when secure email change is off", async () => {
-    vi.stubEnv("SUPABASE_SECURE_EMAIL_CHANGE", "false");
-    try {
-      expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
-    } finally {
-      vi.unstubAllEnvs();
-    }
-    expect(adminClient.auth.admin.generateLink.mock.calls.map(([p]) => p.type)).toEqual([
-      "email_change_new",
-    ]);
+  const linkFor = (type: string) => ({
+    data: {
+      properties: {
+        hashed_token: `hash-${type}`,
+        action_link: `https://auth.example.com/verify?token=hash-${type}&type=${type}`,
+      },
+    },
+    error: null,
+  });
+
+  it("sends only the new-address link when GoTrue has secure email change off", async () => {
+    // GoTrue's refusal, as seen from a real v2.180 with secure email change off.
+    adminClient.auth.admin.generateLink.mockImplementation(async ({ type }: { type: string }) =>
+      type === "email_change_current"
+        ? {
+            data: { properties: null, user: null },
+            error: {
+              status: 400,
+              code: "validation_failed",
+              message: "Enable secure email change to generate link for current email",
+            },
+          }
+        : linkFor(type),
+    );
+    expect(await requestEmailChange("new@example.com")).toEqual({ error: null, sentTo: ["new"] });
     expect(sentTo()).toEqual(["new@example.com"]);
     expect(linkIn(0).searchParams.get("token_hash")).toBe("hash-email_change_new");
+  });
+
+  it("surfaces any other failure of the current-address link", async () => {
+    adminClient.auth.admin.generateLink.mockImplementation(async ({ type }: { type: string }) =>
+      type === "email_change_current"
+        ? { data: null, error: { status: 500, code: "unexpected_failure", message: "boom" } }
+        : linkFor(type),
+    );
+    expect(await requestEmailChange("new@example.com")).toEqual({ error: "boom" });
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it("errors instead of emailing a dead link when the new-address token is missing", async () => {
@@ -257,7 +282,7 @@ describe("requestEmailChange", () => {
   });
 
   it("claims the resend slot atomically and refuses when it's taken", async () => {
-    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    expect((await requestEmailChange("new@example.com")).error).toBeNull();
     expect(adminClient.rpc).toHaveBeenCalledWith("claim_email_change_slot", {
       p_user_id: TUTOR_USER_ID,
       p_min_interval_seconds: 60,
