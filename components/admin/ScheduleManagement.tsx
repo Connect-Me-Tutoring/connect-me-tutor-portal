@@ -94,6 +94,7 @@ import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { getAllActiveEnrollments } from "@/lib/actions/enrollment/client.actions";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const Schedule = () => {
   const queryClient = useQueryClient();
@@ -1315,15 +1316,16 @@ const Schedule = () => {
                 </div>
 
                 <div>
-                  <Label>Created At</Label>
+                  <Label htmlFor="session-created-at">Created At</Label>
                   <Input
+                    id="session-created-at"
                     type="text"
                     readOnly
                     disabled
                     value={
                       selectedSession?.createdAt
                         ? new Date(selectedSession.createdAt).toLocaleString("en-US", {
-                            timeZone: "America/New_York",
+                            timeZone: EASTERN_TIMEZONE,
                             year: "numeric",
                             month: "2-digit",
                             day: "2-digit",

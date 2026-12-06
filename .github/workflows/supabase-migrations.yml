@@ -83,13 +83,55 @@ jobs:
       - name: Apply migrations
         run: supabase db push
 
-  # Production deploy, only after migrations succeeded. If `apply` fails or is
-  # skipped, this job doesn't run and the previous deployment stays live.
+  # Runs once main's migrations are on prod. The committed types must match
+  # both prod and dev; a mismatch with either means they've drifted apart, and
+  # the deploy doesn't run.
+  check-types:
+    name: Check Supabase types are up to date
+    needs: apply
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+      SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Update npm
+        run: npm install -g npm@11.18.0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check types against prod
+        id: prod
+        run: |
+          npm run gen:types
+          git diff --exit-code types/database.types.ts
+
+      # Runs even if the prod check failed, so both mismatches are reported.
+      - name: Check types against dev
+        if: ${{ !cancelled() && steps.prod.outcome != 'skipped' }}
+        run: |
+          git checkout -- types/database.types.ts
+          npm run gen:types:dev
+          git diff --exit-code types/database.types.ts
+
+  # Production deploy, only after migrations succeeded and the types match
+  # prod and dev. If either job fails or is skipped, this job doesn't run and
+  # the previous deployment stays live.
   # Builds on Vercel (not --prebuilt) so the build gets the project's real
   # environment variables; `vercel pull` returns sensitive ones as empty.
   deploy:
     name: Deploy to Vercel production
-    needs: apply
+    needs: [apply, check-types]
     runs-on: ubuntu-latest
     environment: supabase-production
     concurrency:
