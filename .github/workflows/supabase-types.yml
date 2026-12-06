@@ -7,9 +7,9 @@ name: Supabase types
 #   migrations to dev.
 # - By hand: Actions → "Supabase types" → Run workflow, on your branch.
 #
-# Pushes made with GITHUB_TOKEN don't start other workflows, so after committing
-# this dispatches CI on the branch itself; that run reports the checks for the
-# new commit.
+# Pushes made with GITHUB_TOKEN don't start other workflows, so afterwards this
+# dispatches CI on the branch itself; that run reports the checks for the
+# branch tip.
 
 on:
   workflow_dispatch:
@@ -82,7 +82,6 @@ jobs:
         run: bash scripts/gen-types-dev.sh
 
       - name: Commit and push
-        id: push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -102,7 +101,6 @@ jobs:
             fi
             git commit -m "Regenerate Supabase types from dev" -- types/database.types.ts
             if git push origin "HEAD:refs/heads/$BRANCH"; then
-              echo "pushed=true" >> "$GITHUB_OUTPUT"
               echo "### Supabase types: committed $(git rev-parse --short HEAD) to \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -111,8 +109,9 @@ jobs:
           echo "::error::Couldn't push to $BRANCH."
           exit 1
 
-      - name: Run CI on the new commit
-        if: steps.push.outputs.pushed == 'true'
+      # Also when nothing was committed: CI's own run may have checked dev before
+      # this PR's migrations reached it, and would otherwise stay red.
+      - name: Re-run CI on the branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
