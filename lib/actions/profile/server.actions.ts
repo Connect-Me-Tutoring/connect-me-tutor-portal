@@ -15,6 +15,9 @@ import {
   requireTutorProfileAccess,
 } from "../auth/authz.server";
 import { logError } from "@/lib/posthog";
+import { sendMail } from "@/lib/email/mailer";
+import EmailChangeEmail from "@/components/emails/auth/email-change-email";
+import React from "react";
 import { z } from "zod";
 
 export const switchProfile = async (userId: string, profileId: string) => {
@@ -463,31 +466,120 @@ async function updateAccountEmail(
   return { error: null };
 }
 
+/** Matches GoTrue's own resend window for email-change requests. */
+const EMAIL_CHANGE_RESEND_MS = 60 * 1000;
+
 /*
- * Starts a self-service email change. Supabase Auth emails confirmation
- * links to the old and new addresses (double_confirm_changes); Profiles.email
- * is NOT touched here and is synced in /auth/confirm once both are confirmed.
+ * Starts a self-service email change. We make the confirmation tokens with
+ * generateLink (which sends nothing) and email them ourselves with
+ * EmailChangeEmail, so the email lives in this repo instead of the Supabase
+ * dashboard template, which had drifted and sent links that didn't work.
+ *
+ * With secure email change (double_confirm_changes) both the current and the
+ * new address get a link, and the change applies once both are confirmed.
+ * Profiles.email is NOT touched here; /auth/confirm/verify syncs it once the
+ * change has fully applied.
+ *
  * Returns the error instead of throwing because Next.js hides thrown
  * server-action messages in production ("already registered", rate limits).
  */
 export async function requestEmailChange(newEmail: string): Promise<{ error: string | null }> {
-  const { user } = await requireAuthenticatedProfile();
+  const { user, profile } = await requireAuthenticatedProfile();
   const parsed = emailSchema.safeParse(newEmail);
   if (!parsed.success) return { error: "Enter a valid email address" };
   const email = parsed.data;
-  if (email === user.email?.toLowerCase()) {
+  const currentEmail = user.email?.toLowerCase();
+  if (!currentEmail) return { error: "Your account has no login email to change" };
+  if (email === currentEmail) {
     return { error: "That's already your current email address" };
   }
 
-  const supabase = await createClient();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.app";
-  const { error } = await supabase.auth.updateUser(
-    { email },
-    { emailRedirectTo: `${siteUrl}/auth/confirm?next=/dashboard/settings` },
-  );
-  if (error) {
-    await logError(error, { action: "requestEmailChange" }, "profile_error");
-    return { error: error.message };
+  // generateLink skips auth's own rate limit, so keep people from flooding inboxes.
+  const lastSent = user.email_change_sent_at ? Date.parse(user.email_change_sent_at) : NaN;
+  if (Date.now() - lastSent < EMAIL_CHANGE_RESEND_MS) {
+    return { error: "We just sent confirmation emails. Please wait a minute before trying again." };
+  }
+
+  const admin = await createAdminClient();
+  const links: { recipient: "current" | "new"; to: string; confirmUrl: string }[] = [];
+  // The current-address link must come first: each call resets the confirmation status.
+  for (const recipient of ["current", "new"] as const) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: recipient === "current" ? "email_change_current" : "email_change_new",
+      email: currentEmail,
+      newEmail: email,
+    });
+    // Without secure email change only the new address confirms.
+    if (recipient === "current" && error && /secure email change/i.test(error.message)) {
+      continue;
+    }
+    const tokenHash = emailChangeTokenHash(data?.properties);
+    if (error || !tokenHash) {
+      await logError(
+        error ?? new Error("generateLink returned no token"),
+        { action: "requestEmailChange", recipient },
+        "profile_error",
+      );
+      return { error: error?.message ?? "Unable to start the email change. Please try again." };
+    }
+    links.push({
+      recipient,
+      to: recipient === "current" ? currentEmail : email,
+      confirmUrl: emailChangeConfirmUrl(tokenHash),
+    });
+  }
+
+  try {
+    for (const link of links) {
+      const { error } = await sendMail({
+        from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
+        to: link.to,
+        subject: "Confirm your new Connect Me email",
+        react: React.createElement(EmailChangeEmail, {
+          confirmUrl: link.confirmUrl,
+          currentEmail,
+          newEmail: email,
+          recipient: link.recipient,
+          firstName: profile.firstName,
+        }),
+      });
+      if (error) throw error;
+    }
+  } catch (error) {
+    await logError(error, { action: "requestEmailChange", step: "send" }, "profile_error");
+    return { error: "We couldn't send the confirmation emails. Please try again in a minute." };
   }
   return { error: null };
+}
+
+/*
+ * For email_change_new, GoTrue's hashed_token is hashed with the *current*
+ * address while the stored token uses the new one, so that link would never
+ * verify. action_link carries the stored token for both types; hashed_token is
+ * only a fallback.
+ */
+function emailChangeTokenHash(
+  properties: { action_link?: string; hashed_token?: string } | null | undefined,
+): string | undefined {
+  try {
+    const token = properties?.action_link
+      ? new URL(properties.action_link).searchParams.get("token")
+      : null;
+    if (token) return token;
+  } catch {
+    // fall through to hashed_token
+  }
+  return properties?.hashed_token;
+}
+
+function emailChangeConfirmUrl(tokenHash: string): string {
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.app").replace(
+    /\/+$/,
+    "",
+  );
+  const url = new URL("/auth/confirm", siteUrl);
+  url.searchParams.set("token_hash", tokenHash);
+  url.searchParams.set("type", "email_change");
+  url.searchParams.set("next", "/dashboard/settings");
+  return url.toString();
 }

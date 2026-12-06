@@ -1,18 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { requireAuthenticatedProfile, createClient, createAdminClient, logError } = vi.hoisted(
-  () => ({
+const { requireAuthenticatedProfile, createClient, createAdminClient, logError, sendMail } =
+  vi.hoisted(() => ({
     requireAuthenticatedProfile: vi.fn(),
     createClient: vi.fn(),
     createAdminClient: vi.fn(),
     logError: vi.fn(),
-  }),
-);
+    sendMail: vi.fn(),
+  }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/posthog", () => ({ logError }));
 vi.mock("@/lib/supabase/server", () => ({ createClient, createAdminClient }));
+vi.mock("@/lib/email/mailer", () => ({ sendMail }));
 vi.mock("../auth/authz.server", () => ({
   requireAdmin: vi.fn(),
   requireAuthenticatedProfile,
@@ -55,7 +56,12 @@ let cookieClient: {
 let adminBuilder: ReturnType<typeof builder>;
 let adminClient: {
   from: ReturnType<typeof vi.fn>;
-  auth: { admin: { updateUserById: ReturnType<typeof vi.fn> } };
+  auth: {
+    admin: {
+      updateUserById: ReturnType<typeof vi.fn>;
+      generateLink: ReturnType<typeof vi.fn>;
+    };
+  };
 };
 
 beforeEach(() => {
@@ -73,16 +79,38 @@ beforeEach(() => {
   adminBuilder = builder({ error: null });
   adminClient = {
     from: vi.fn(() => adminBuilder),
-    auth: { admin: { updateUserById: vi.fn().mockResolvedValue({ error: null }) } },
+    auth: {
+      admin: {
+        updateUserById: vi.fn().mockResolvedValue({ error: null }),
+        // Mirrors GoTrue: for email_change_new, hashed_token doesn't match the stored
+        // token, but the action_link's token does.
+        generateLink: vi.fn(async ({ type }: { type: string }) => ({
+          data: {
+            properties: {
+              hashed_token: type === "email_change_new" ? "wrong-hash" : `hash-${type}`,
+              action_link: `https://auth.example.com/verify?token=hash-${type}&type=${type}`,
+            },
+          },
+          error: null,
+        })),
+      },
+    },
   };
+  sendMail.mockResolvedValue({ data: { id: "mail" }, error: null });
   createClient.mockResolvedValue(cookieClient);
   createAdminClient.mockResolvedValue(adminClient);
 });
 
-const actAs = (role: string, userId: string, profileId: string, email: string) =>
+const actAs = (
+  role: string,
+  userId: string,
+  profileId: string,
+  email: string,
+  userExtra: Record<string, unknown> = {},
+) =>
   requireAuthenticatedProfile.mockResolvedValue({
-    user: { id: userId, email },
-    profile: { id: profileId, role },
+    user: { id: userId, email, ...userExtra },
+    profile: { id: profileId, role, firstName: "Tom" },
   });
 
 describe("editProfile email changes", () => {
@@ -130,30 +158,92 @@ describe("editProfile email changes", () => {
 describe("requestEmailChange", () => {
   beforeEach(() => actAs("Tutor", TUTOR_USER_ID, TUTOR_PROFILE_ID, "old@example.com"));
 
-  it("asks auth for the change and leaves Profiles alone until it's confirmed", async () => {
+  const sentTo = () => sendMail.mock.calls.map(([params]) => params.to);
+  const linkIn = (call: number) =>
+    new URL(sendMail.mock.calls[call][0].react.props.confirmUrl as string);
+
+  it("emails our own confirmation links to both addresses and leaves Profiles alone", async () => {
     const result = await requestEmailChange("  New@Example.com ");
     expect(result).toEqual({ error: null });
-    expect(cookieClient.auth.updateUser).toHaveBeenCalledWith(
-      { email: "new@example.com" },
-      { emailRedirectTo: expect.stringContaining("/auth/confirm?next=/dashboard/settings") },
-    );
+
+    const { generateLink } = adminClient.auth.admin;
+    expect(generateLink.mock.calls.map(([p]) => p)).toEqual([
+      { type: "email_change_current", email: "old@example.com", newEmail: "new@example.com" },
+      { type: "email_change_new", email: "old@example.com", newEmail: "new@example.com" },
+    ]);
+    // Supabase's own email (and its dashboard template) is never used.
+    expect(cookieClient.auth.updateUser).not.toHaveBeenCalled();
+
+    expect(sentTo()).toEqual(["old@example.com", "new@example.com"]);
+    expect(sendMail.mock.calls[0][0].react.props.recipient).toBe("current");
+    expect(sendMail.mock.calls[1][0].react.props.recipient).toBe("new");
+
+    for (const [call, token] of [
+      [0, "hash-email_change_current"],
+      [1, "hash-email_change_new"],
+    ] as const) {
+      const url = linkIn(call);
+      expect(url.pathname).toBe("/auth/confirm");
+      expect(url.searchParams.get("token_hash")).toBe(token);
+      expect(url.searchParams.get("type")).toBe("email_change");
+      expect(url.searchParams.get("next")).toBe("/dashboard/settings");
+    }
+
+    expect(adminClient.from).not.toHaveBeenCalled();
     expect(cookieClient.from).not.toHaveBeenCalled();
-    expect(createAdminClient).not.toHaveBeenCalled();
   });
 
-  it("returns auth's error so the user can see it", async () => {
-    cookieClient.auth.updateUser.mockResolvedValue({
+  it("sends only the new-address link when secure email change is off", async () => {
+    adminClient.auth.admin.generateLink.mockImplementation(
+      async ({ type }: { type: string }) =>
+        type === "email_change_current"
+          ? {
+              data: null,
+              error: { message: "Enable secure email change to generate link for current email" },
+            }
+          : { data: { properties: { hashed_token: "hash-new" } }, error: null }, // no action_link
+    );
+    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
+    expect(sentTo()).toEqual(["new@example.com"]);
+    expect(linkIn(0).searchParams.get("token_hash")).toBe("hash-new");
+  });
+
+  it("returns auth's error and sends nothing when the address is taken", async () => {
+    adminClient.auth.admin.generateLink.mockResolvedValue({
+      data: null,
       error: { message: "A user with this email address has already been registered" },
     });
     expect(await requestEmailChange("taken@example.com")).toEqual({
       error: "A user with this email address has already been registered",
     });
+    expect(sendMail).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalled();
+  });
+
+  it("reports a failed send instead of claiming the emails went out", async () => {
+    sendMail.mockResolvedValue({ data: null, error: new Error("resend down") });
+    const result = await requestEmailChange("new@example.com");
+    expect(result.error).toMatch(/couldn't send/i);
+    expect(logError).toHaveBeenCalled();
+  });
+
+  it("refuses a repeat request within a minute", async () => {
+    actAs("Tutor", TUTOR_USER_ID, TUTOR_PROFILE_ID, "old@example.com", {
+      email_change_sent_at: new Date(Date.now() - 10_000).toISOString(),
+    });
+    expect((await requestEmailChange("new@example.com")).error).toMatch(/wait a minute/i);
+    expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
+
+    actAs("Tutor", TUTOR_USER_ID, TUTOR_PROFILE_ID, "old@example.com", {
+      email_change_sent_at: new Date(Date.now() - 120_000).toISOString(),
+    });
+    expect(await requestEmailChange("new@example.com")).toEqual({ error: null });
   });
 
   it("rejects invalid and unchanged addresses without calling auth", async () => {
     expect((await requestEmailChange("not-an-email")).error).toBeTruthy();
     expect((await requestEmailChange("OLD@example.com")).error).toBeTruthy();
-    expect(cookieClient.auth.updateUser).not.toHaveBeenCalled();
+    expect(adminClient.auth.admin.generateLink).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
   });
 });
