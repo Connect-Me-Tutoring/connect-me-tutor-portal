@@ -33,6 +33,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import {
   Circle,
@@ -49,7 +50,6 @@ import {
 } from "lucide-react";
 import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import { format, parseISO, isAfter } from "date-fns";
-import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
 import { SessionExitFormTrigger } from "./SessionExitForm";
 import CancellationForm from "./CancellationForm";
 import EditSessionForm from "./EditSessionForm";
@@ -162,7 +162,7 @@ const ActiveSessionsTable = ({
                 <TableCell className="flex content-center">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
+                      <Button variant="ghost" size="icon" aria-label="Session actions">
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
@@ -200,12 +200,16 @@ const ActiveSessionsTable = ({
                               <AlertDialogDescription>
                                 Are you sure you want to cancel this session with{" "}
                                 {session.student?.firstName} {session.student?.lastName} on{" "}
-                                {formatSessionDate(session.date)}? This action cannot be undone.
+                                {formatSessionDate(session.date)}?
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleStatusChange(session)}>
+                              <AlertDialogAction
+                                onClick={() =>
+                                  handleStatusChange({ ...session, status: "Cancelled" })
+                                }
+                              >
                                 Confirm Cancellation
                               </AlertDialogAction>
                             </AlertDialogFooter>
@@ -310,7 +314,7 @@ const ActiveSessionsTable = ({
             <div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
+                  <Button variant="ghost" size="icon" aria-label="Session actions">
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
@@ -346,12 +350,14 @@ const ActiveSessionsTable = ({
                           <AlertDialogDescription>
                             Are you sure you want to cancel this session with{" "}
                             {session.student?.firstName} {session.student?.lastName} on{" "}
-                            {formatSessionDate(session.date)}? This action cannot be undone.
+                            {formatSessionDate(session.date)}?
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleStatusChange(session)}>
+                          <AlertDialogAction
+                            onClick={() => handleStatusChange({ ...session, status: "Cancelled" })}
+                          >
                             Confirm Cancellation
                           </AlertDialogAction>
                         </AlertDialogFooter>
