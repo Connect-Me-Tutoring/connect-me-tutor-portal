@@ -84,25 +84,23 @@ jobs:
       - name: Commit and push
         id: push
         run: |
-          if git diff --quiet -- types/database.types.ts; then
-            echo "Types already match dev; nothing to commit."
-            echo "### Supabase types: already up to date" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add types/database.types.ts
-          git commit -m "Regenerate Supabase types from dev"
 
-          # The branch may have moved while this ran; replay the commit on top.
+          # The generated file comes from dev, not from the branch, so instead of
+          # rebasing (which a shallow clone can't do after a force-push), put it
+          # on top of whatever the branch tip is now.
+          cp types/database.types.ts "$RUNNER_TEMP/database.types.ts"
           for attempt in 1 2 3; do
-            git fetch origin "$BRANCH"
-            if ! git rebase FETCH_HEAD; then
-              git rebase --abort
-              echo "::error::The branch's own changes to types/database.types.ts conflict; run this workflow again."
-              exit 1
+            git fetch --depth 1 origin "$BRANCH"
+            git reset --hard FETCH_HEAD
+            cp "$RUNNER_TEMP/database.types.ts" types/database.types.ts
+            if git diff --quiet -- types/database.types.ts; then
+              echo "Types already match dev; nothing to commit."
+              echo "### Supabase types: already up to date" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
+            git commit -m "Regenerate Supabase types from dev" -- types/database.types.ts
             if git push origin "HEAD:refs/heads/$BRANCH"; then
               echo "pushed=true" >> "$GITHUB_OUTPUT"
               echo "### Supabase types: committed $(git rev-parse --short HEAD) to \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
