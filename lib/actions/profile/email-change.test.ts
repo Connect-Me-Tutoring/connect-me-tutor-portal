@@ -272,17 +272,40 @@ describe("requestEmailChange", () => {
     });
     expect(sendMail).not.toHaveBeenCalled();
     expect(logError).toHaveBeenCalled();
+    // Nothing went out, so the retry isn't blocked by the resend limit.
+    expect(adminClient.rpc).toHaveBeenCalledWith("release_email_change_slot", {
+      p_user_id: TUTOR_USER_ID,
+    });
   });
 
-  it("reports a failed send instead of claiming the emails went out", async () => {
+  it("reports a failed send and frees the slot when nothing went out", async () => {
     sendMail.mockResolvedValue({ data: null, error: new Error("resend down") });
     const result = await requestEmailChange("new@example.com");
     expect(result.error).toMatch(/couldn't send/i);
     expect(logError).toHaveBeenCalled();
+    expect(adminClient.rpc).toHaveBeenCalledWith("release_email_change_slot", {
+      p_user_id: TUTOR_USER_ID,
+    });
+  });
+
+  it("keeps the slot when one email already went out", async () => {
+    sendMail
+      .mockResolvedValueOnce({ data: { id: "mail" }, error: null })
+      .mockResolvedValueOnce({ data: null, error: new Error("resend down") });
+    const result = await requestEmailChange("new@example.com");
+    expect(result.error).toMatch(/couldn't send all/i);
+    expect(adminClient.rpc).not.toHaveBeenCalledWith(
+      "release_email_change_slot",
+      expect.anything(),
+    );
   });
 
   it("claims the resend slot atomically and refuses when it's taken", async () => {
     expect((await requestEmailChange("new@example.com")).error).toBeNull();
+    expect(adminClient.rpc).not.toHaveBeenCalledWith(
+      "release_email_change_slot",
+      expect.anything(),
+    );
     expect(adminClient.rpc).toHaveBeenCalledWith("claim_email_change_slot", {
       p_user_id: TUTOR_USER_ID,
       p_min_interval_seconds: 60,

@@ -536,6 +536,14 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
     return { error: "We just sent confirmation emails. Please wait a minute before trying again." };
   }
 
+  // Nothing went out, so let the user retry right away instead of hitting the limit.
+  const releaseSlot = async () => {
+    const { error } = await admin.rpc("release_email_change_slot", { p_user_id: user.id });
+    if (error) {
+      await logError(error, { action: "requestEmailChange", step: "release" }, "profile_error");
+    }
+  };
+
   const links: { recipient: "current" | "new"; to: string; confirmUrl: string }[] = [];
   // The current-address link must come first: each call resets the confirmation status.
   for (const recipient of ["current", "new"] as const) {
@@ -553,6 +561,7 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
         { action: "requestEmailChange", recipient },
         "profile_error",
       );
+      await releaseSlot();
       return { error: error?.message ?? "Unable to start the email change. Please try again." };
     }
     links.push({
@@ -562,6 +571,7 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
     });
   }
 
+  let sent = 0;
   try {
     for (const link of links) {
       const { error } = await sendMail({
@@ -577,10 +587,15 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
         }),
       });
       if (error) throw error;
+      sent++;
     }
   } catch (error) {
-    await logError(error, { action: "requestEmailChange", step: "send" }, "profile_error");
-    return { error: "We couldn't send the confirmation emails. Please try again in a minute." };
+    await logError(error, { action: "requestEmailChange", step: "send", sent }, "profile_error");
+    if (sent === 0) {
+      await releaseSlot();
+      return { error: "We couldn't send the confirmation emails. Please try again." };
+    }
+    return { error: "We couldn't send all the confirmation emails. Please try again in a minute." };
   }
   return { error: null, sentTo: links.map((link) => link.recipient) };
 }

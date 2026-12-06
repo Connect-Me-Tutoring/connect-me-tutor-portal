@@ -1769,6 +1769,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      release_email_change_slot: { Args: { p_user_id: string }; Returns: boolean };
     };
     Enums: {
       day_of_the_week:
