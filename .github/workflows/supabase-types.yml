@@ -1,0 +1,120 @@
+name: Supabase types
+
+# Regenerates types/database.types.ts from the dev Supabase project and commits
+# it to a branch, so nobody needs the Supabase CLI or an access token locally.
+#
+# - Automatically: supabase-migrations-dev.yml calls this after it pushes a PR's
+#   migrations to dev.
+# - By hand: Actions → "Supabase types" → Run workflow, on your branch.
+#
+# Pushes made with GITHUB_TOKEN don't start other workflows, so after committing
+# this dispatches CI on the branch itself; that run reports the checks for the
+# new commit.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      branch:
+        description: Branch to commit the regenerated types to.
+        required: true
+        type: string
+    secrets:
+      SUPABASE_ACCESS_TOKEN:
+        required: true
+      SUPABASE_DEV_PROJECT_ID:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    name: Regenerate Supabase types
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the types commit
+      actions: write # dispatch CI for that commit
+    env:
+      BRANCH: ${{ inputs.branch || github.ref_name }}
+    concurrency:
+      group: supabase-types-${{ inputs.branch || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      # The shared branches only change through reviewed PRs.
+      - name: Refuse shared branches
+        run: |
+          case "$BRANCH" in
+            main | dev)
+              echo "::error::Won't commit to $BRANCH; run this on a feature branch."
+              exit 1
+              ;;
+          esac
+
+      - name: Checkout branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BRANCH }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # Only Prettier is needed from node_modules. --ignore-scripts keeps package
+      # install scripts from running at all in a job that holds write credentials.
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.117.0
+
+      # Run the script directly, not through `npm run`: npm would put
+      # node_modules/.bin first on PATH, where the supabase package's binary
+      # was never downloaded (--ignore-scripts), instead of the CLI set up above.
+      - name: Generate types from dev
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
+        run: bash scripts/gen-types-dev.sh
+
+      - name: Commit and push
+        id: push
+        run: |
+          if git diff --quiet -- types/database.types.ts; then
+            echo "Types already match dev; nothing to commit."
+            echo "### Supabase types: already up to date" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add types/database.types.ts
+          git commit -m "Regenerate Supabase types from dev"
+
+          # The branch may have moved while this ran; replay the commit on top.
+          for attempt in 1 2 3; do
+            git fetch origin "$BRANCH"
+            if ! git rebase FETCH_HEAD; then
+              git rebase --abort
+              echo "::error::The branch's own changes to types/database.types.ts conflict; run this workflow again."
+              exit 1
+            fi
+            if git push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              echo "### Supabase types: committed $(git rev-parse --short HEAD) to \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::error::Couldn't push to $BRANCH."
+          exit 1
+
+      - name: Run CI on the new commit
+        if: steps.push.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

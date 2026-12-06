@@ -51,4 +51,7 @@ jobs:
           SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
         run: |
           npm run gen:types:dev
-          git diff --exit-code types/database.types.ts
+          if ! git diff --exit-code types/database.types.ts; then
+            echo "::error::types/database.types.ts doesn't match dev. PRs with migrations get it committed automatically once their migrations reach dev; otherwise run the 'Supabase types' workflow on your branch, or 'npm run gen:types:dev' (see AGENTS.md)."
+            exit 1
+          fi

@@ -70,3 +70,18 @@ jobs:
             supabase migration list --linked 2>&1 | tail -n 15
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Commits types regenerated from dev to the PR branch, now that dev has its
+  # migrations, so the author doesn't need the Supabase CLI or a token.
+  types:
+    name: Update Supabase types
+    needs: apply-dev
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/supabase-types.yml
+    with:
+      branch: ${{ github.head_ref }}
+    secrets:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
