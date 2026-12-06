@@ -1,3 +1,8 @@
+-- SUPERSEDED: nulling email_change_sent_at breaks earlier, still-valid links
+-- (GoTrue treats null as expired). The final version, which restores the
+-- previous value, is in 20261206160000_email_change_release_restores_sent_at.sql.
+-- Kept because it is already applied on the shared dev database.
+--
 -- release_email_change_slot: undo claim_email_change_slot when a self-service
 -- email change fails before any email went out (generateLink or the first send
 -- failed), so the "Please try again" the user sees isn't answered with "wait a

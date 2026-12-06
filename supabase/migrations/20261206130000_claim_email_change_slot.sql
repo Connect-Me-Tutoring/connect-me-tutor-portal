@@ -1,3 +1,8 @@
+-- SUPERSEDED: 20261206150000_email_change_daily_cap.sql replaces this function
+-- (adds the daily cap and returns 'ok' | 'too_soon' | 'daily_limit'), and
+-- 20261206160000_email_change_release_restores_sent_at.sql has the final version.
+-- Kept because it is already applied on the shared dev database.
+--
 -- claim_email_change_slot: rate limit for self-service email changes.
 --
 -- requestEmailChange (lib/actions/profile/server.actions.ts) makes the
