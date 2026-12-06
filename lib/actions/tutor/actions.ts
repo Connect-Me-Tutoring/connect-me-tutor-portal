@@ -152,6 +152,8 @@ export async function undoCancelSession(
     .from(Table.Sessions)
     .update({
       status: originalStatus,
+      // cancelSession stores the cancellation reason here; it doesn't apply once restored
+      session_exit_form: null,
     })
     .eq("id", sessionId)
     .eq("status", "Cancelled")
