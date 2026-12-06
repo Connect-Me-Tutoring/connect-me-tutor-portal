@@ -126,7 +126,7 @@ jobs:
           done
           if [ ${#differs[@]} -gt 0 ]; then
             printf -v list -- '- %s\n' "${differs[@]}"
-            echo "::error::$BRANCH changes how types are generated, so CI would reject types made with dev's setup. Run 'npm run gen:types:dev' locally (or the Supabase MCP route in AGENTS.md) and commit the result. Differs from dev:%0A${list//$'\n'/%0A}"
+            echo "::error::$BRANCH generates types differently from dev, so CI would reject types made with dev's setup. If the branch is just behind dev, merge dev into it; if it changes type generation on purpose, run 'npm run gen:types:dev' locally (or the Supabase MCP route in AGENTS.md) and commit the result. Differs from dev:%0A${list//$'\n'/%0A}"
             exit 1
           fi
 
