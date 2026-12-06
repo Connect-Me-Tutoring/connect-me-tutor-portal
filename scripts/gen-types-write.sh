@@ -19,6 +19,10 @@ if [ $# -gt 0 ]; then
   fi
   format_types "$src"
 else
+  if [ -t 0 ]; then
+    echo "Usage: npm run gen:types:write -- path/to/raw-types.ts (or pipe the types on stdin)" >&2
+    exit 1
+  fi
   trap 'rm -f "$tmp_file"' EXIT
   cat > "$tmp_file"
   format_types "$tmp_file"
