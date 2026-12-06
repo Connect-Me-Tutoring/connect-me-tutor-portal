@@ -37,6 +37,10 @@
     {
       "path": "/api/cron/send-waitlist-status-emails",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/update-student-grade-levels",
+      "schedule": "0 0 1 8 *"
     }
   ],
   "functions": {

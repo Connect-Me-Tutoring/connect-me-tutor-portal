@@ -40,7 +40,6 @@ vi.mock("@/lib/actions/email/server.actions", () => ({
   updateScheduledEmailBeforeSessions: vi.fn(),
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: toastSuccess, error: toastError } }));
-vi.mock("../components/CancellationForm", () => ({ default: () => null }));
 vi.mock("../components/EditSessionForm", () => ({ default: () => null }));
 // Represent the two This Week placements while keeping the actual Active Sessions table.
 vi.mock("../components/CurrentSessionsTable", () => ({
@@ -185,7 +184,7 @@ describe("Advance cancellation", () => {
     const cancelled = {
       ...session,
       status: "Cancelled" as const,
-      session_exit_form: "Family trip",
+      session_exit_form: "Other Reason: Family trip",
     };
     vi.mocked(cancelSession).mockResolvedValueOnce(cancelled);
 
@@ -193,11 +192,17 @@ describe("Advance cancellation", () => {
       key: "Enter",
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" }));
-    const confirm = await screen.findByRole("button", { name: "Confirm Cancellation" });
+    const confirm = await screen.findByRole("button", { name: "Submit" });
+    expect(screen.getByText(/your session with Test Student/)).toBeTruthy();
+    // The session hasn't happened yet, so it can't be recorded as a no-show.
+    expect(screen.queryByRole("radio", { name: "Student Did Not Attend" })).toBeNull();
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Reason for cancelling"), {
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Other cancellation reason"), {
       target: { value: "  Family trip " },
     });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(confirm);
 
     await waitFor(() => expect(context.pastSessions).toEqual([cancelled]));

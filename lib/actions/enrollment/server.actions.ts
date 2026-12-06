@@ -1,7 +1,12 @@
 "use server";
 import { Availability, Enrollment, Profile, Session } from "@/types";
 import { createAdminClient, createClient } from "../../supabase/server";
-import { logError } from "@/lib/posthog";
+import {
+  DestructiveActivityContext,
+  logDestructiveActivities,
+  logDestructiveActivity,
+  logError,
+} from "@/lib/posthog";
 import { Table } from "../../supabase/tables";
 import {
   tableToInterfaceEnrollments,
@@ -13,8 +18,12 @@ import { handleCalculateDuration, isValidUUID } from "../../utils";
 import { addDays, format, subDays, subWeeks } from "date-fns";
 import { addStandaloneSession } from "../session/server.actions";
 import { getMeeting } from "../meeting/server.actions";
-import { fromZonedTime } from "date-fns-tz";
-import { computeSessionDateForSchedule, getEasternWeekBounds } from "../../utils/timezone";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import {
+  EASTERN_TIMEZONE,
+  computeSessionDateForSchedule,
+  getEasternWeekBounds,
+} from "../../utils/timezone";
 import { assertRoomFreeForEnrollment } from "../meeting/room-conflicts.server";
 import { sendMail } from "@/lib/email/mailer";
 import InactiveEnrollmentWarning from "@/components/emails/enrollments/inactve-enrollment-warning";
@@ -28,6 +37,14 @@ import {
   requireEnrollmentAccess,
   requireTutorProfileAccess,
 } from "../auth/authz.server";
+import {
+  buildEnrollmentDeletionSnapshot,
+  buildSessionDeletionSnapshot,
+  ENROLLMENT_DELETION_AUDIT_SELECT,
+  enrollmentDeletionProperties,
+  SESSION_DELETION_AUDIT_SELECT,
+  type EnrollmentDeletionSnapshot,
+} from "@/lib/audit/deletion-audit";
 
 /* ENROLLMENTS */
 export async function getAllActiveEnrollmentsServer(endOfWeek: string): Promise<Enrollment[]> {
@@ -318,7 +335,11 @@ export const cachedGetEnrollments = cache(getEnrollments);
 // Call before deleting enrollments. Sessions.enrollment_id is ON DELETE SET NULL, so
 // skipping this leaves the future sessions Active with no enrollment: they keep their
 // Zoom room, send reminders and turn Unconfirmed.
-export const removeFutureSessions = async (enrollmentIds: string | string[], supabase: any) => {
+export const removeFutureSessions = async (
+  enrollmentIds: string | string[],
+  supabase: any,
+  auditContext: DestructiveActivityContext,
+) => {
   const ids = Array.isArray(enrollmentIds) ? enrollmentIds : [enrollmentIds];
   if (ids.length === 0) return;
   try {
@@ -342,7 +363,20 @@ export const removeFutureSessions = async (enrollmentIds: string | string[], sup
       .in("session_id", sessionIds)
       .throwOnError();
 
-    await supabase.from(Table.Sessions).delete().in("id", sessionIds).throwOnError();
+    const { data: deletedSessions } = await supabase
+      .from(Table.Sessions)
+      .delete()
+      .in("id", sessionIds)
+      .select(SESSION_DELETION_AUDIT_SELECT)
+      .throwOnError();
+
+    await logDestructiveActivities({
+      ...auditContext,
+      resourceType: "session",
+      deletedObjects: (deletedSessions ?? []).map(buildSessionDeletionSnapshot),
+      relatedResourceType: "enrollment",
+      relatedResourceIds: ids,
+    });
   } catch (error) {
     console.error("Unable to remove future sessions", error);
     await logError(
@@ -356,16 +390,48 @@ export const removeFutureSessions = async (enrollmentIds: string | string[], sup
 // before, it used createClient() which respects Supabase RLS
 // now tho it uses createAdminCLient() to bypass RLS and guarentee deletion succeeds
 export const removeEnrollment = async (enrollmentId: string) => {
-  await requireEnrollmentAccess(enrollmentId);
+  const auth = await requireEnrollmentAccess(enrollmentId);
   const adminSupabase = await createAdminClient();
-  await removeFutureSessions(enrollmentId, adminSupabase);
+  const { data: enrollmentWithProfiles, error: fetchEnrollmentError } = await adminSupabase
+    .from(Table.Enrollments)
+    .select(ENROLLMENT_DELETION_AUDIT_SELECT)
+    .eq("id", enrollmentId)
+    .maybeSingle();
 
-  const supabase = await createClient();
+  if (fetchEnrollmentError) {
+    console.error("Error loading enrollment to remove:", fetchEnrollmentError);
+    await logError(
+      fetchEnrollmentError,
+      { function: "removeEnrollment", enrollment_id: enrollmentId },
+      "enrollment_error",
+    );
+    throw fetchEnrollmentError;
+  }
 
-  const { data: deleteEnrollmentData, error: deleteEnrollmentError } = await supabase
+  // Already deleted (e.g. a repeated click, another admin, or the inactivity cron).
+  // Admins skip requireEnrollmentAccess's existence check, so treat this as a no-op
+  // like the delete itself used to be.
+  if (!enrollmentWithProfiles) return;
+
+  const auditContext: DestructiveActivityContext = {
+    actor: {
+      type: "user",
+      userId: auth.user.id,
+      profileId: auth.profile.id,
+      role: auth.profile.role,
+    },
+    source: "removeEnrollment",
+    reason: "manual_enrollment_deletion",
+  };
+
+  await removeFutureSessions(enrollmentId, adminSupabase, auditContext);
+
+  const { data: deletedEnrollment, error: deleteEnrollmentError } = await adminSupabase
     .from("Enrollments")
     .delete()
-    .eq("id", enrollmentId);
+    .eq("id", enrollmentId)
+    .select("id")
+    .maybeSingle();
 
   if (deleteEnrollmentError) {
     console.error("Error removing enrollment:", deleteEnrollmentError);
@@ -376,6 +442,22 @@ export const removeEnrollment = async (enrollmentId: string) => {
     );
     throw deleteEnrollmentError;
   }
+
+  if (!deletedEnrollment) return;
+
+  const enrollmentSnapshot = buildEnrollmentDeletionSnapshot(
+    enrollmentWithProfiles,
+    enrollmentWithProfiles.student,
+    enrollmentWithProfiles.tutor,
+  );
+
+  await logDestructiveActivity({
+    ...auditContext,
+    resourceType: "enrollment",
+    resourceId: enrollmentId,
+    deletedObject: enrollmentSnapshot,
+    resourceProperties: enrollmentDeletionProperties(enrollmentSnapshot),
+  });
 };
 
 const DUPLICATE_ENROLLMENT_MESSAGE =
@@ -469,6 +551,9 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
           day: schedule.day,
           startTime: schedule.startTime,
           endTime: schedule.endTime,
+          startDate: enrollment.startDate,
+          endDate: enrollment.endDate,
+          frequency: enrollment.frequency,
         },
         enrollment.id,
       );
@@ -505,7 +590,7 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
       throw duplicateSlotError(updateEnrollmentError);
     }
 
-    await updateFutureSessions(enrollment);
+    await updateFutureSessions(enrollment, current ? currentSchedule : null);
     return updateEnrollmentData;
   } catch (error) {
     console.error("Unable to update Enrollment", error);
@@ -518,7 +603,17 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
   }
 };
 
-const updateFutureSessions = async (enrollment: Enrollment) => {
+/**
+ * Carries an enrollment edit over to its upcoming sessions. Sessions still on the previous
+ * weekly slot follow the enrollment to its new day, time, room and length. Sessions that
+ * were rescheduled off that slot keep their own date, room and length: re-anchoring them
+ * would silently undo the reschedule (on any edit, even an unrelated one) and could drop
+ * them onto a time or room that is now taken.
+ */
+const updateFutureSessions = async (
+  enrollment: Enrollment,
+  previousSchedule: Availability | null,
+) => {
   const now = new Date().toISOString();
   const supabase = await createAdminClient();
 
@@ -529,7 +624,7 @@ const updateFutureSessions = async (enrollment: Enrollment) => {
 
   const { data: futureSessions, error: fetchError } = await supabase
     .from(Table.Sessions)
-    .select("id, date")
+    .select("id, date, meeting_id, duration")
     .eq("enrollment_id", enrollment.id)
     .gte("date", now)
     .not("status", "in", '(Cancelled,Rescheduled,"Student Did Not Attend")');
@@ -538,18 +633,43 @@ const updateFutureSessions = async (enrollment: Enrollment) => {
   if (!futureSessions || futureSessions.length === 0) return;
 
   const rows = futureSessions
-    .filter((session): session is { id: string; date: string } => Boolean(session.date))
-    .map((session) => ({
-      id: session.id,
-      student_id: enrollment.student?.id,
-      tutor_id: enrollment.tutor?.id,
-      meeting_id: enrollment.meetingId,
-      duration: enrollment.duration,
-      date: computeSessionDateForSchedule(session.date, schedule.day!, schedule.startTime!),
-    }));
+    .filter((session): session is typeof session & { date: string } => Boolean(session.date))
+    .map((session) => {
+      const base = {
+        id: session.id,
+        student_id: enrollment.student?.id,
+        tutor_id: enrollment.tutor?.id,
+      };
+      // Every row carries every column: a bulk upsert writes the union of keys, so an
+      // omitted column would be nulled rather than left alone.
+      if (!isOnWeeklySlot(session.date, previousSchedule)) {
+        return {
+          ...base,
+          meeting_id: session.meeting_id,
+          duration: session.duration,
+          date: session.date,
+        };
+      }
+      return {
+        ...base,
+        meeting_id: enrollment.meetingId,
+        duration: enrollment.duration,
+        date: computeSessionDateForSchedule(session.date, schedule.day!, schedule.startTime!),
+      };
+    });
 
   const { error: updateError } = await supabase.from(Table.Sessions).upsert(rows);
   if (updateError) throw updateError;
+};
+
+/** Whether a session starts on the given weekly slot (Eastern). No slot means "assume yes". */
+const isOnWeeklySlot = (sessionDate: string, slot: Availability | null) => {
+  if (!slot?.day || !slot.startTime) return true;
+  const zoned = toZonedTime(new Date(sessionDate), EASTERN_TIMEZONE);
+  return (
+    format(zoned, "EEEE").toLowerCase() === slot.day.toLowerCase() &&
+    format(zoned, "HH:mm") === slot.startTime
+  );
 };
 
 /**
@@ -692,6 +812,9 @@ export const addEnrollment = async (
         day: schedule.day,
         startTime: schedule.startTime,
         endTime: schedule.endTime,
+        startDate: enrollment.startDate,
+        endDate: enrollment.endDate,
+        frequency: enrollment.frequency,
       });
     }
 
@@ -825,21 +948,51 @@ export async function deleteInactiveEnrollments() {
 
   const enrollmentIds = enrollments.map((e) => e.id);
   const supabase = await createAdminClient();
+  let enrollmentSnapshots: EnrollmentDeletionSnapshot[] = [];
+  const auditContext: DestructiveActivityContext = {
+    actor: { type: "system" },
+    source: "deleteInactiveEnrollments",
+    reason: "five_consecutive_weeks_without_session_exit_forms",
+  };
 
   try {
-    await removeFutureSessions(enrollmentIds, supabase);
+    const { data: enrollmentRows } = await supabase
+      .from(Table.Enrollments)
+      .select(ENROLLMENT_DELETION_AUDIT_SELECT)
+      .in("id", enrollmentIds)
+      .throwOnError();
+    enrollmentSnapshots = enrollmentRows.map((enrollment) =>
+      buildEnrollmentDeletionSnapshot(enrollment, enrollment.student, enrollment.tutor),
+    );
+    await removeFutureSessions(enrollmentIds, supabase, auditContext);
   } catch (error) {
     return { success: false, error: (error as Error).message, deleted: 0 };
   }
 
-  const { error: deleteError } = await supabase
+  const { data: deletedEnrollments, error: deleteError } = await supabase
     .from(Table.Enrollments)
     .delete()
-    .in("id", enrollmentIds);
+    .in("id", enrollmentIds)
+    .select("id");
 
   if (deleteError) {
     return { success: false, error: deleteError.message, deleted: 0 };
   }
+
+  const deletedEnrollmentIds = new Set(
+    (deletedEnrollments ?? []).map((enrollment) => enrollment.id),
+  );
+  const deletedEnrollmentSnapshots = enrollmentSnapshots.filter((enrollment) =>
+    deletedEnrollmentIds.has(enrollment.id),
+  );
+
+  await logDestructiveActivities({
+    ...auditContext,
+    resourceType: "enrollment",
+    deletedObjects: deletedEnrollmentSnapshots,
+    getResourceProperties: (deletedObject) =>
+      enrollmentDeletionProperties(deletedObject as EnrollmentDeletionSnapshot),
+  });
 
   const tutors = new Map<string, Profile>();
   enrollments.forEach((e) => {

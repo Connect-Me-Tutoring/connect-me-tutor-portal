@@ -11,16 +11,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Session } from "@/types";
 import { Textarea } from "@/components/ui/textarea";
-import { Radio } from "lucide-react";
+import { formatSessionDate } from "@/lib/utils";
 
 interface CancellationFormProps {
   session: Session;
   handleStatusChange: (session: Session) => void;
-  onClose: any;
+  onClose: () => void;
   actor?: "tutor" | "student";
 }
 
@@ -33,6 +32,8 @@ type cancellationReasonType =
   | "Other"
   | null;
 
+const NO_SHOW_REASON = "Student Did Not Attend";
+
 const CancellationForm: React.FC<CancellationFormProps> = ({
   session,
   handleStatusChange,
@@ -42,10 +43,28 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
   const [otherReason, setOtherReason] = useState<string>("");
   const [cancellationReason, setCancellationReason] = useState<cancellationReasonType>(null);
 
+  // A session that hasn't started yet can be cancelled but not marked as a no-show:
+  // no-shows count toward tutoring hours.
+  const hasStarted = new Date(session.date) <= new Date();
+
   const isCancellationOther = cancellationReason === "Other";
   const isCancellationStudentAbsentWithoutPriorNotice =
     cancellationReason === "Student Did Not Attend" ||
     cancellationReason === "Student did not attend without prior notice";
+
+  // The reason is saved with the session and sent in the cancellation email, so require one.
+  const canSubmit =
+    actor === "student"
+      ? otherReason.trim().length > 0
+      : cancellationReason !== null && (!isCancellationOther || otherReason.trim().length > 0);
+
+  const otherPerson = actor === "student" ? session.tutor : session.student;
+  const sessionDetails = (
+    <>
+      This will cancel your session with {otherPerson?.firstName} {otherPerson?.lastName} on{" "}
+      {formatSessionDate(session.date)}. This action cannot be undone.
+    </>
+  );
 
   return (
     <AlertDialogContent>
@@ -54,9 +73,10 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel Session</AlertDialogTitle>
             <AlertDialogDescription>
-              Please provide a short reason for cancelling this session
+              {sessionDetails} Please provide a short reason for cancelling this session.
             </AlertDialogDescription>
             <Textarea
+              aria-label="Cancellation reason"
               placeholder="Write your cancellation reason here..."
               value={otherReason}
               onChange={(e) => setOtherReason(e.target.value)}
@@ -65,11 +85,12 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
           <AlertDialogFooter>
             <AlertDialogCancel>Back</AlertDialogCancel>
             <AlertDialogAction
-              onClick={(e) => {
+              disabled={!canSubmit}
+              onClick={() => {
                 const updatedSession: Session = {
                   ...session,
                   status: "Cancelled" as Session["status"],
-                  session_exit_form: otherReason,
+                  session_exit_form: otherReason.trim(),
                 };
                 handleStatusChange(updatedSession);
                 onClose();
@@ -81,11 +102,10 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
         </>
       ) : (
         <>
-          {" "}
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel Session</AlertDialogTitle>
             <AlertDialogDescription>
-              Please provide an explanation for why this session is being cancelled
+              {sessionDetails} Please choose why this session is being cancelled.
             </AlertDialogDescription>
 
             <RadioGroup
@@ -103,13 +123,15 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
                   Student cancelled with prior notice
                 </Label>
               </span>
-              <span className="space-x-2">
-                <RadioGroupItem
-                  value="Student Did Not Attend"
-                  id="studentUnavailableWithoutPriorNotice"
-                />
-                <Label htmlFor="studentUnavailableWithoutPriorNotice">Student Did Not Attend</Label>
-              </span>
+              {hasStarted && (
+                <span className="space-x-2">
+                  <RadioGroupItem
+                    value={NO_SHOW_REASON}
+                    id="studentUnavailableWithoutPriorNotice"
+                  />
+                  <Label htmlFor="studentUnavailableWithoutPriorNotice">{NO_SHOW_REASON}</Label>
+                </span>
+              )}
               <span className="space-x-2">
                 <RadioGroupItem
                   value="I am cancelling with prior notice"
@@ -129,23 +151,25 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
               </span>
             </RadioGroup>
             <Textarea
+              aria-label="Other cancellation reason"
               placeholder="Write here..."
               value={otherReason}
               onChange={(e) => setOtherReason(e.target.value)}
               className={isCancellationOther ? "" : "hidden"}
-            ></Textarea>
+            />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Back</AlertDialogCancel>
             <AlertDialogAction
-              onClick={(e) => {
+              disabled={!canSubmit}
+              onClick={() => {
                 const updatedSession: Session = {
                   ...session,
-                  status: (isCancellationStudentAbsentWithoutPriorNotice
+                  status: (isCancellationStudentAbsentWithoutPriorNotice && hasStarted
                     ? "Student Did Not Attend"
                     : "Cancelled") as Session["status"],
                   session_exit_form: isCancellationOther
-                    ? "Other Reason: " + otherReason
+                    ? "Other Reason: " + otherReason.trim()
                     : cancellationReason || "",
                 };
                 handleStatusChange(updatedSession);
