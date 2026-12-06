@@ -155,7 +155,7 @@ const TutorList = ({ initialTutors }: any) => {
         tutorLastName.includes(searchTerm) ||
         tutorEmail.includes(searchTerm) ||
         fullName.includes(searchTerm);
-      
+
       const isOrientationComplete = Boolean(tutor.orientationCompletedAt);
 
       const matchesOrientation =
@@ -511,13 +511,13 @@ const TutorList = ({ initialTutors }: any) => {
             value={filterValue}
             onChange={(e) => setFilterValue(e.target.value)}
           />
-          <Select 
-            value={orientationFilter} 
+          <Select
+            value={orientationFilter}
             onValueChange={(value) => {
               console.log("Orientation Filter changed to:", value);
               setOrientationFilter(value);
             }}
-            >
+          >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Orientation Filter" />
             </SelectTrigger>
