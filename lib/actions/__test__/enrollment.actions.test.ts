@@ -121,7 +121,17 @@ describe("removeEnrollment deletion audit", () => {
 
   const query = (result: unknown, throwResult?: unknown) => {
     const builder: Record<string, any> = {};
-    for (const method of ["select", "delete", "update", "eq", "single", "in", "not", "gte"]) {
+    for (const method of [
+      "select",
+      "delete",
+      "update",
+      "eq",
+      "single",
+      "maybeSingle",
+      "in",
+      "not",
+      "gte",
+    ]) {
       builder[method] = vi.fn(() => builder);
     }
     builder.throwOnError = vi.fn().mockResolvedValue(throwResult ?? result);
@@ -174,5 +184,12 @@ describe("removeEnrollment deletion audit", () => {
         }),
       }),
     );
+  });
+
+  it("treats an already-deleted enrollment as a no-op", async () => {
+    mockFrom.mockImplementation(() => query({ data: null, error: null }));
+
+    await expect(removeEnrollment("enrollment-1")).resolves.toBeUndefined();
+    expect(logDestructiveActivity).not.toHaveBeenCalled();
   });
 });

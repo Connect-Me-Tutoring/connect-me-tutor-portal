@@ -33,6 +33,10 @@ import {
   updateScheduledEmailBeforeSessions,
 } from "../email/server.actions";
 import { logDestructiveActivity, logError } from "@/lib/posthog";
+import {
+  buildSessionDeletionSnapshot,
+  SESSION_DELETION_AUDIT_SELECT,
+} from "@/lib/audit/deletion-audit";
 
 import { startOfWeek, endOfWeek, subDays, parseISO, format, addDays } from "date-fns"; // Only use date-fns
 
@@ -442,24 +446,28 @@ export async function removeSessionServer(sessionId: string, updateEmail: boolea
     .from(Table.Sessions)
     .delete()
     .eq("id", sessionId)
-    .select("*")
-    .single();
+    .select(SESSION_DELETION_AUDIT_SELECT)
+    .maybeSingle();
 
   if (sessionError) throw sessionError;
 
-  await logDestructiveActivity({
-    actor: {
-      type: "user",
-      userId: auth.user.id,
-      profileId: auth.profile.id,
-      role: auth.profile.role,
-    },
-    source: "removeSessionServer",
-    reason: "manual_session_deletion",
-    resourceType: "session",
-    resourceId: sessionId,
-    deletedObject: deletedSession,
-  });
+  // Already deleted (e.g. another admin got there first): nothing new to audit, but the
+  // scheduled reminder cleanup below is still safe to run.
+  if (deletedSession) {
+    await logDestructiveActivity({
+      actor: {
+        type: "user",
+        userId: auth.user.id,
+        profileId: auth.profile.id,
+        role: auth.profile.role,
+      },
+      source: "removeSessionServer",
+      reason: "manual_session_deletion",
+      resourceType: "session",
+      resourceId: sessionId,
+      deletedObject: buildSessionDeletionSnapshot(deletedSession),
+    });
+  }
 
   if (updateEmail) {
     await deleteScheduledEmailBeforeSessions(sessionId);

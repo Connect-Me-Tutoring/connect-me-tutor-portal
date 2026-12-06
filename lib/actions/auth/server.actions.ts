@@ -21,6 +21,7 @@ import {
 import type { Database } from "@/types/database.types";
 import { provisionUser } from "@/lib/auth/provision-user.server";
 import { removeFutureSessions } from "../enrollment/server.actions";
+import { requireAdmin } from "../auth/authz.server";
 import {
   countLegacyPendingConsentRequests,
   provisionLegacyPendingConsentRequests,
@@ -80,7 +81,6 @@ export const verifyAdmin = async () => {
   if (!user) throw new Error("Unauthenticated access");
   const role = await getProfileRole(user.id);
   if (role !== "Admin") throw new Error("Unauthorized Access");
-  return { user, role };
 };
 
 /**
@@ -131,7 +131,7 @@ const replaceLastActiveProfile = async (
 };
 
 export const deleteUser = async (profileId: string) => {
-  const { user: actorUser, role: actorRole } = await verifyAdmin();
+  const { user: actorUser, profile: actorProfile } = await requireAdmin();
   const adminSupabase = await createAdminClient();
 
   try {
@@ -189,7 +189,12 @@ export const deleteUser = async (profileId: string) => {
     );
 
     const auditContext: DestructiveActivityContext = {
-      actor: { type: "user", userId: actorUser.id, role: actorRole },
+      actor: {
+        type: "user",
+        userId: actorUser.id,
+        profileId: actorProfile.id,
+        role: actorProfile.role,
+      },
       source: "deleteUser",
       reason: "manual_profile_deletion",
       relatedResourceType: "profile",

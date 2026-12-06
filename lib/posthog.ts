@@ -124,9 +124,11 @@ function getPostHogClient(): PostHog | null {
   if (!posthogClient) {
     posthogClient = new PostHog(process.env.NEXT_PUBLIC_POSTHOG_KEY, {
       host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
-      // Ordinary events explicitly flush below. A larger queue lets bulk audit events
-      // enqueue all rows and make one network request instead of one request per row.
-      flushAt: 100,
+      // Flush every capture immediately. Serverless instances can freeze or exit before a
+      // queued event is sent, and some callers (e.g. isFeatureEnabled's $feature_flag_called
+      // events) never call flush() themselves. Bulk audit logging still makes one flush call
+      // at the end; with flushAt: 1 each row is already on its way by then.
+      flushAt: 1,
       flushInterval: 0,
     });
   }

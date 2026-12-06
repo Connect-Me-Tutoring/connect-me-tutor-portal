@@ -34,8 +34,10 @@ import {
 } from "../auth/authz.server";
 import {
   buildEnrollmentDeletionSnapshot,
+  buildSessionDeletionSnapshot,
   ENROLLMENT_DELETION_AUDIT_SELECT,
   enrollmentDeletionProperties,
+  SESSION_DELETION_AUDIT_SELECT,
   type EnrollmentDeletionSnapshot,
 } from "@/lib/audit/deletion-audit";
 
@@ -339,7 +341,7 @@ export const removeFutureSessions = async (
     const now: string = new Date().toISOString();
     const { data: sessions } = await supabase
       .from(Table.Sessions)
-      .select("*")
+      .select("id")
       .in("enrollment_id", ids)
       .not("status", "in", '(Complete,"Student Did Not Attend")')
       .gte("date", now)
@@ -360,13 +362,13 @@ export const removeFutureSessions = async (
       .from(Table.Sessions)
       .delete()
       .in("id", sessionIds)
-      .select("*")
+      .select(SESSION_DELETION_AUDIT_SELECT)
       .throwOnError();
 
     await logDestructiveActivities({
       ...auditContext,
       resourceType: "session",
-      deletedObjects: deletedSessions ?? [],
+      deletedObjects: (deletedSessions ?? []).map(buildSessionDeletionSnapshot),
       relatedResourceType: "enrollment",
       relatedResourceIds: ids,
     });
@@ -385,12 +387,26 @@ export const removeFutureSessions = async (
 export const removeEnrollment = async (enrollmentId: string) => {
   const auth = await requireEnrollmentAccess(enrollmentId);
   const adminSupabase = await createAdminClient();
-  const { data: enrollmentWithProfiles } = await adminSupabase
+  const { data: enrollmentWithProfiles, error: fetchEnrollmentError } = await adminSupabase
     .from(Table.Enrollments)
     .select(ENROLLMENT_DELETION_AUDIT_SELECT)
     .eq("id", enrollmentId)
-    .single()
-    .throwOnError();
+    .maybeSingle();
+
+  if (fetchEnrollmentError) {
+    console.error("Error loading enrollment to remove:", fetchEnrollmentError);
+    await logError(
+      fetchEnrollmentError,
+      { function: "removeEnrollment", enrollment_id: enrollmentId },
+      "enrollment_error",
+    );
+    throw fetchEnrollmentError;
+  }
+
+  // Already deleted (e.g. a repeated click, another admin, or the inactivity cron).
+  // Admins skip requireEnrollmentAccess's existence check, so treat this as a no-op
+  // like the delete itself used to be.
+  if (!enrollmentWithProfiles) return;
 
   const auditContext: DestructiveActivityContext = {
     actor: {
@@ -405,12 +421,12 @@ export const removeEnrollment = async (enrollmentId: string) => {
 
   await removeFutureSessions(enrollmentId, adminSupabase, auditContext);
 
-  const { error: deleteEnrollmentError } = await adminSupabase
+  const { data: deletedEnrollment, error: deleteEnrollmentError } = await adminSupabase
     .from("Enrollments")
     .delete()
     .eq("id", enrollmentId)
     .select("id")
-    .single();
+    .maybeSingle();
 
   if (deleteEnrollmentError) {
     console.error("Error removing enrollment:", deleteEnrollmentError);
@@ -421,6 +437,8 @@ export const removeEnrollment = async (enrollmentId: string) => {
     );
     throw deleteEnrollmentError;
   }
+
+  if (!deletedEnrollment) return;
 
   const enrollmentSnapshot = buildEnrollmentDeletionSnapshot(
     enrollmentWithProfiles,

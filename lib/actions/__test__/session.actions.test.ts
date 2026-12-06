@@ -198,12 +198,18 @@ describe("removeSessionServer deletion audit", () => {
   const sessionSnapshot = {
     id: "session-1",
     enrollment_id: "enrollment-1",
+    tutor_id: "tutor-1",
+    student_id: "student-1",
     date: "2026-08-20T15:00:00.000Z",
+    duration: 1,
+    status: "Active",
+    is_first_session: false,
+    is_standalone: false,
   };
 
   const query = (result: unknown, throwResult?: unknown) => {
     const builder: Record<string, any> = {};
-    for (const method of ["select", "delete", "update", "eq", "single"]) {
+    for (const method of ["select", "delete", "update", "eq", "single", "maybeSingle"]) {
       builder[method] = vi.fn(() => builder);
     }
     builder.throwOnError = vi.fn().mockResolvedValue(throwResult ?? result);
@@ -222,7 +228,11 @@ describe("removeSessionServer deletion audit", () => {
   it("logs the deleted row returned by the successful session delete", async () => {
     mockFrom.mockImplementation((table?: string) => {
       if (table === "Sessions") {
-        return query({ data: sessionSnapshot, error: null });
+        // Even if the row comes back with free-text columns, they must not be logged.
+        return query({
+          data: { ...sessionSnapshot, session_exit_form: "private notes", summary: "notes" },
+          error: null,
+        });
       }
       return query({ error: null });
     });
@@ -242,6 +252,18 @@ describe("removeSessionServer deletion audit", () => {
       resourceId: "session-1",
       deletedObject: sessionSnapshot,
     });
+  });
+
+  it("treats an already-deleted session as a no-op without logging", async () => {
+    mockFrom.mockImplementation((table?: string) => {
+      if (table === "Sessions") {
+        return query({ data: null, error: null });
+      }
+      return query({ error: null });
+    });
+
+    await expect(removeSessionServer("session-1", false)).resolves.toBeUndefined();
+    expect(logDestructiveActivity).not.toHaveBeenCalled();
   });
 
   it("does not log a completed deletion when deleting the session fails", async () => {

@@ -3,6 +3,7 @@ import type { Database } from "@/types/database.types";
 type ProfileRow = Database["public"]["Tables"]["Profiles"]["Row"];
 type EnrollmentRow = Database["public"]["Tables"]["Enrollments"]["Row"];
 type PairingRow = Database["public"]["Tables"]["Pairings"]["Row"];
+type SessionRow = Database["public"]["Tables"]["Sessions"]["Row"];
 
 type ProfileDeletionSource = Pick<
   ProfileRow,
@@ -116,5 +117,49 @@ export function pairingDeletionProperties(pairing: PairingDeletionSnapshot) {
     student_email: pairing.student?.email,
     tutor_name: pairing.tutor?.name,
     tutor_email: pairing.tutor?.email,
+  };
+}
+
+/**
+ * Session columns kept in deletion audit events. Free-text columns (session_exit_form,
+ * summary) are deliberately excluded so tutor notes about students never reach PostHog.
+ */
+export const SESSION_DELETION_AUDIT_SELECT = `
+  id,
+  enrollment_id,
+  tutor_id,
+  student_id,
+  date,
+  duration,
+  status,
+  is_first_session,
+  is_standalone
+`;
+
+type SessionDeletionSource = Pick<
+  SessionRow,
+  | "id"
+  | "enrollment_id"
+  | "tutor_id"
+  | "student_id"
+  | "date"
+  | "duration"
+  | "status"
+  | "is_first_session"
+  | "is_standalone"
+>;
+
+/** Only scheduling metadata is sent to PostHog; never exit-form or summary text. */
+export function buildSessionDeletionSnapshot(session: SessionDeletionSource) {
+  return {
+    id: session.id,
+    enrollment_id: session.enrollment_id,
+    tutor_id: session.tutor_id,
+    student_id: session.student_id,
+    date: session.date,
+    duration: session.duration,
+    status: session.status,
+    is_first_session: session.is_first_session,
+    is_standalone: session.is_standalone,
   };
 }

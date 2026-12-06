@@ -3,6 +3,7 @@ import {
   buildEnrollmentDeletionSnapshot,
   buildPairingDeletionSnapshot,
   buildProfileDeletionSnapshot,
+  buildSessionDeletionSnapshot,
   enrollmentDeletionProperties,
   pairingDeletionProperties,
   profileDeletionProperties,
@@ -137,6 +138,36 @@ describe("deletion audit snapshots", () => {
       student_email: "student@example.com",
       tutor_name: "Taylor Tutor",
       tutor_email: "tutor@example.com",
+    });
+  });
+
+  it("keeps only session scheduling metadata, never exit-form or summary text", () => {
+    const snapshot = buildSessionDeletionSnapshot({
+      id: "session-1",
+      enrollment_id: "enrollment-1",
+      tutor_id: tutorRow.id,
+      student_id: profileRow.id,
+      date: "2026-08-20T15:00:00.000Z",
+      duration: 1,
+      status: "Active",
+      is_first_session: false,
+      is_standalone: false,
+      session_exit_form: "private notes about the student",
+      summary: "private summary",
+    } as Parameters<typeof buildSessionDeletionSnapshot>[0]);
+
+    expect(snapshot).not.toHaveProperty("session_exit_form");
+    expect(snapshot).not.toHaveProperty("summary");
+    expect(snapshot).toEqual({
+      id: "session-1",
+      enrollment_id: "enrollment-1",
+      tutor_id: tutorRow.id,
+      student_id: profileRow.id,
+      date: "2026-08-20T15:00:00.000Z",
+      duration: 1,
+      status: "Active",
+      is_first_session: false,
+      is_standalone: false,
     });
   });
 });
