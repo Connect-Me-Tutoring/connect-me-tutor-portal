@@ -76,6 +76,8 @@ jobs:
   types:
     name: Update Supabase types
     needs: apply-dev
+    # Release PRs (dev → main) also run this workflow; never commit to shared branches.
+    if: github.head_ref != 'dev' && github.head_ref != 'main'
     permissions:
       contents: write
       actions: write
