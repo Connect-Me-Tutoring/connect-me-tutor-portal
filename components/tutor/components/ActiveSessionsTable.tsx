@@ -24,17 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import {
   Circle,
   Loader2,
@@ -99,55 +89,6 @@ interface SessionsTableProps {
   handleRowsPerPageChange: (value: string) => void;
   handleInputChange: (e: { target: { name: string; value: string } }) => void;
 }
-
-// Cancelling ahead of time still records why: the reason is saved with the session and sent in
-// the student's cancellation email.
-const QuickCancelContent = ({
-  session,
-  handleStatusChange,
-}: {
-  session: Session;
-  handleStatusChange: (session: Session) => void;
-}) => {
-  const [reason, setReason] = useState("");
-  const reasonId = `cancel-reason-${session.id}`;
-
-  return (
-    <AlertDialogContent>
-      <AlertDialogHeader>
-        <AlertDialogTitle>Cancel Session?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Are you sure you want to cancel this session with {session.student?.firstName}{" "}
-          {session.student?.lastName} on {formatSessionDate(session.date)}?
-        </AlertDialogDescription>
-      </AlertDialogHeader>
-      <div className="space-y-2">
-        <Label htmlFor={reasonId}>Reason for cancelling</Label>
-        <Textarea
-          id={reasonId}
-          placeholder="Write your cancellation reason here..."
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-      </div>
-      <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction
-          disabled={!reason.trim()}
-          onClick={() =>
-            handleStatusChange({
-              ...session,
-              status: "Cancelled",
-              session_exit_form: reason.trim(),
-            })
-          }
-        >
-          Confirm Cancellation
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </AlertDialogContent>
-  );
-};
 
 const ActiveSessionsTable = ({
   paginatedSessions,
@@ -243,9 +184,10 @@ const ActiveSessionsTable = ({
                               Cancel
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <QuickCancelContent
+                          <CancellationForm
                             session={session}
                             handleStatusChange={handleStatusChange}
+                            onClose={() => {}}
                           />
                         </AlertDialog>
                       </DropdownMenuGroup>
@@ -377,9 +319,10 @@ const ActiveSessionsTable = ({
                           Cancel
                         </DropdownMenuItem>
                       </AlertDialogTrigger>
-                      <QuickCancelContent
+                      <CancellationForm
                         session={session}
                         handleStatusChange={handleStatusChange}
+                        onClose={() => {}}
                       />
                     </AlertDialog>
                   </DropdownMenuGroup>
