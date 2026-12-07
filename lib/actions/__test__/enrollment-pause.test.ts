@@ -92,6 +92,7 @@ describe("setEnrollmentPaused", () => {
     expect(assertRoomFreeForEnrollment).toHaveBeenCalledWith(
       expect.objectContaining({ meetingId: "m1", day: "Monday", frequency: "weekly" }),
       "e1",
+      { ignorePausedEnrollments: true },
     );
     expect(updates).toEqual([{ paused: false }]);
   });

@@ -499,24 +499,6 @@ export async function getAllEnrollments(): Promise<Enrollment[] | null> {
   }
 }
 
-export async function pauseEnrollmentOverSummer(enrollment: Enrollment) {
-  try {
-    const { data, error } = await supabase
-      .from(Table.Enrollments)
-      .update({ paused: enrollment.paused })
-      .eq("id", enrollment.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return enrollment;
-  } catch (error) {
-    console.error("Unable to pause/unpause enrollment over summer");
-    throw error;
-  }
-}
-
 export async function getMeeting(id: string): Promise<Meeting | null> {
   try {
     // Fetch meeting details from Supabase

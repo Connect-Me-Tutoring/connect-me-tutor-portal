@@ -604,10 +604,12 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
 };
 
 /**
- * Admin pause/resume for an enrollment. Paused enrollments get no new sessions, and the room
- * guards ignore them, so another pairing can take their Zoom room and time while they are
- * paused. Resuming therefore re-checks the room first. A taken room is returned rather than
- * thrown, since Next.js hides thrown server action messages in production.
+ * Admin pause/resume for an enrollment. Paused enrollments get no new sessions, and the
+ * session room guard ignores them, so a one-off session can take their Zoom room and time
+ * while they are paused (as can a double-booking from before the guards existed). Resuming
+ * therefore re-checks the room first, ignoring other paused enrollments, which won't meet.
+ * A taken room is returned rather than thrown, since Next.js hides thrown server action
+ * messages in production.
  */
 export async function setEnrollmentPaused(
   enrollmentId: string,
@@ -648,6 +650,7 @@ export async function setEnrollmentPaused(
               frequency: current.frequency,
             },
             enrollmentId,
+            { ignorePausedEnrollments: true },
           );
         } catch (error) {
           if (error instanceof Error && error.message === ROOM_TAKEN_MESSAGE) {

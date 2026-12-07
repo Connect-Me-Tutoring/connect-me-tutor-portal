@@ -56,6 +56,10 @@ async function getWeeklyMeetingSchedules(supabase: any, meetingId: string): Prom
  * rescheduled onto the slot, or a standalone session). Without the session check, a new
  * enrollment could claim a slot that someone's rescheduled session already holds, and the
  * add-sessions cron would then generate a double-booked session on top of it.
+ *
+ * Paused enrollments count as bookings by default, so a new or moved enrollment can't take a
+ * paused pairing's slot. Resuming passes `ignorePausedEnrollments`: another paused pairing
+ * won't meet, and it gets this same check when it is resumed.
  */
 export async function assertRoomFreeForEnrollment(
   slot: {
@@ -68,6 +72,7 @@ export async function assertRoomFreeForEnrollment(
     frequency?: string | null;
   },
   excludeEnrollmentId?: string,
+  options: { ignorePausedEnrollments?: boolean } = {},
 ) {
   const supabase = await createAdminClient();
   if (await isShareableMeeting(supabase, slot.meetingId)) return;
@@ -89,7 +94,12 @@ export async function assertRoomFreeForEnrollment(
   ]);
 
   const clash =
-    enrollments.some((e) => e.id !== excludeEnrollmentId && weeklySlotsOverlap(slot, e)) ||
+    enrollments.some(
+      (e) =>
+        e.id !== excludeEnrollmentId &&
+        !(options.ignorePausedEnrollments && e.paused) &&
+        weeklySlotsOverlap(slot, e),
+    ) ||
     schedules.some((schedule) => weeklySlotsOverlap(slot, schedule)) ||
     sessions.some(
       (s) =>
