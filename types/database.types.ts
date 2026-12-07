@@ -1789,7 +1789,9 @@ export type Database = {
         | "Additional Tutoring Hours"
         | "School Tutoring"
         | "Biweekly Meeting"
-        | "Other";
+        | "Other"
+        | "Marketing"
+        | "Volunteer";
       pairing_status: "pending" | "accepted" | "rejected";
       profile_status: "Active" | "Inactive";
       session_frequency: "weekly" | "biweekly" | "monthly";
@@ -1943,6 +1945,8 @@ export const Constants = {
         "School Tutoring",
         "Biweekly Meeting",
         "Other",
+        "Marketing",
+        "Volunteer",
       ],
       pairing_status: ["pending", "accepted", "rejected"],
       profile_status: ["Active", "Inactive"],

@@ -17,7 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Loader2, Circle, Edit } from "lucide-react";
+import { Loader2, Circle, Edit, RotateCw } from "lucide-react";
 import { addHours, areIntervalsOverlapping, format, isValid, parseISO } from "date-fns";
 import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
@@ -29,7 +29,8 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 interface EditSessionFormProps {
   session: Session;
   meetings: Meeting[];
-  handleStatusChange: (session: Session) => Promise<void>;
+  /** Resolves to whether the edit saved; the dialog stays open when it didn't. */
+  handleStatusChange: (session: Session) => Promise<boolean>;
   isDropdownItem?: boolean;
 }
 
@@ -46,10 +47,12 @@ export default function EditSessionForm({
     [key: string]: boolean;
   }>({});
   const [isUpdating, setIsUpdating] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(false);
 
   const areMeetingsAvailable = async (s: Session) => {
     try {
       setIsChecking(true);
+      setAvailabilityError(false);
       const requestedDate = new Date(s.date);
       const sessionsToSearch = await fetchDaySessionsFromSchedule(requestedDate);
       const updatedAvail: { [key: string]: boolean } = {};
@@ -80,6 +83,7 @@ export default function EditSessionForm({
       });
       setMeetingAvailability(updatedAvail);
     } catch {
+      setAvailabilityError(true);
       toast.error("Unable to check meeting availability.");
     } finally {
       setIsChecking(false);
@@ -87,6 +91,8 @@ export default function EditSessionForm({
   };
 
   const handleOpenChange = (newOpen: boolean) => {
+    // A pending save's result decides whether the dialog closes.
+    if (!newOpen && isUpdating) return;
     if (newOpen) {
       setEditedSession(session);
       areMeetingsAvailable(session);
@@ -97,10 +103,8 @@ export default function EditSessionForm({
   const onUpdate = async () => {
     setIsUpdating(true);
     try {
-      await handleStatusChange(editedSession);
-      setOpen(false);
-    } catch {
-      // toast is handled in parent
+      // The parent toasts the outcome; keep the dialog and the user's changes on failure.
+      if (await handleStatusChange(editedSession)) setOpen(false);
     } finally {
       setIsUpdating(false);
     }
@@ -195,6 +199,20 @@ export default function EditSessionForm({
                 </SelectContent>
               </Select>
             </div>
+            {availabilityError && !isChecking && (
+              <div className="flex items-center justify-between gap-2 text-sm text-destructive">
+                <span>Couldn&apos;t check which meeting links are free.</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => areMeetingsAvailable(editedSession)}
+                  disabled={isUpdating}
+                >
+                  <RotateCw className="mr-2 h-4 w-4" />
+                  Retry
+                </Button>
+              </div>
+            )}
             <Button
               className="w-full"
               disabled={

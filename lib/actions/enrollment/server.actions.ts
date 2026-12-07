@@ -24,7 +24,7 @@ import {
   computeSessionDateForSchedule,
   getEasternWeekBounds,
 } from "../../utils/timezone";
-import { assertRoomFreeForEnrollment } from "../meeting/room-conflicts.server";
+import { ROOM_TAKEN_MESSAGE, assertRoomFreeForEnrollment } from "../meeting/room-conflicts.server";
 import { sendMail } from "@/lib/email/mailer";
 import InactiveEnrollmentWarning from "@/components/emails/enrollments/inactve-enrollment-warning";
 import InactiveEnrollmentEarlyWarning from "@/components/emails/enrollments/inactive-enrollment-early-warning";
@@ -602,6 +602,86 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
     throw error;
   }
 };
+
+/**
+ * Admin pause/resume for an enrollment. Paused enrollments get no new sessions, and the
+ * session room guard ignores them, so a one-off session can take their Zoom room and time
+ * while they are paused (as can a double-booking from before the guards existed). Resuming
+ * therefore re-checks the room first, ignoring other paused enrollments, which won't meet.
+ * A taken room is returned rather than thrown, since Next.js hides thrown server action
+ * messages in production.
+ */
+export async function setEnrollmentPaused(
+  enrollmentId: string,
+  paused: boolean,
+): Promise<{ error: string | null }> {
+  await requireAdmin();
+  const supabase = await createClient();
+  try {
+    if (!paused) {
+      const { data: current } = await supabase
+        .from(Table.Enrollments)
+        .select("paused, meetingId, day, start_time, end_time, start_date, end_date, frequency")
+        .eq("id", enrollmentId)
+        .single()
+        .throwOnError();
+      const schedule = getEnrollmentSchedule({
+        day: current.day,
+        startTime: current.start_time,
+        endTime: current.end_time,
+      });
+
+      if (
+        current.paused &&
+        current.meetingId &&
+        schedule.day &&
+        schedule.startTime &&
+        schedule.endTime
+      ) {
+        try {
+          await assertRoomFreeForEnrollment(
+            {
+              meetingId: current.meetingId,
+              day: schedule.day,
+              startTime: schedule.startTime,
+              endTime: schedule.endTime,
+              startDate: current.start_date,
+              endDate: current.end_date,
+              frequency: current.frequency,
+            },
+            enrollmentId,
+            { ignorePausedEnrollments: true },
+          );
+        } catch (error) {
+          if (error instanceof Error && error.message === ROOM_TAKEN_MESSAGE) {
+            return {
+              error:
+                "Can't resume: its Zoom link is now booked at this time. Edit the enrollment to choose another link, then resume.",
+            };
+          }
+          throw error;
+        }
+      }
+    }
+
+    await supabase
+      .from(Table.Enrollments)
+      .update({ paused })
+      .eq("id", enrollmentId)
+      .select("id")
+      .single()
+      .throwOnError();
+    return { error: null };
+  } catch (error) {
+    console.error("Unable to pause/resume enrollment", error);
+    await logError(
+      error,
+      { function: "setEnrollmentPaused", enrollment_id: enrollmentId, paused },
+      "enrollment_error",
+    );
+    throw error;
+  }
+}
 
 /**
  * Carries an enrollment edit over to its upcoming sessions. Sessions still on the previous
