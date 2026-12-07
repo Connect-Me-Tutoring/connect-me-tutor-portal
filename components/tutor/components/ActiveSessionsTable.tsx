@@ -120,8 +120,8 @@ const ActiveSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {paginatedSessions.map((session: Session, index: number) => (
-              <TableRow key={index}>
+            {paginatedSessions.map((session: Session) => (
+              <TableRow key={session.id}>
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
@@ -258,8 +258,8 @@ const ActiveSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {(visibleSessions ?? []).map((session: Session, index: number) => (
-          <MobileCard key={index}>
+        {(visibleSessions ?? []).map((session: Session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 Tutoring Session with {session.student?.firstName} {session.student?.lastName}

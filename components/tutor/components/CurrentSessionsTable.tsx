@@ -43,7 +43,7 @@ import {
   CalendarX,
   UserRoundPlus,
   CircleCheck,
-  X,
+  Undo2,
   Video,
 } from "lucide-react";
 import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
@@ -102,8 +102,8 @@ const CurrentSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {TC.currentSessions.map((session, index) => (
-              <TableRow key={index}>
+            {TC.currentSessions.map((session) => (
+              <TableRow key={session.id}>
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
@@ -155,16 +155,17 @@ const CurrentSessionsTable = ({
                       <center>Request a Substitute</center>
                     </HoverCardContent>
                   </HoverCard>
-                  {/* changed to show X icon for cancelled sessions, trash for active */}
+                  {/* Undo for cancelled sessions, cancel for active ones */}
                   {session.status === "Cancelled" || session.status === "Student Did Not Attend" ? (
                     <HoverCard>
                       <HoverCardTrigger asChild>
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label="Undo cancel"
                           onClick={() => handleUndoCancel?.(session.id)}
                         >
-                          <X className="h-4 w-4" color="#10b981" />
+                          <Undo2 className="h-4 w-4 text-connect-me-blue-3" />
                         </Button>
                       </HoverCardTrigger>
                       <HoverCardContent>
@@ -193,8 +194,8 @@ const CurrentSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {TC.currentSessions.map((session, index) => (
-          <MobileCard key={index}>
+        {TC.currentSessions.map((session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 Tutoring Session with {session.student?.firstName} {session.student?.lastName}
@@ -236,8 +237,14 @@ const CurrentSessionsTable = ({
                 <UserRoundPlus className="h-4 w-4" />
               </Button>
               {session.status === "Cancelled" || session.status === "Student Did Not Attend" ? (
-                <Button variant="ghost" size="icon" onClick={() => handleUndoCancel?.(session.id)}>
-                  <X className="h-4 w-4" color="#10b981" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-connect-me-blue-3 hover:text-connect-me-blue-4"
+                  onClick={() => handleUndoCancel?.(session.id)}
+                >
+                  <Undo2 className="mr-1 h-4 w-4" />
+                  Undo cancel
                 </Button>
               ) : (
                 <AlertDialog>

@@ -5,10 +5,11 @@ import ActiveSessionsTable from "../components/ActiveSessionsTable";
 import CurrentSessionsTable from "../components/CurrentSessionsTable";
 import CompletedSessionsTable from "../components/CompletedSessionsTable";
 import SessionExitForm from "../components/SessionExitForm";
-import { updateSession } from "@/lib/actions/session/server.actions";
+import { updateSession, editSession } from "@/lib/actions/session/server.actions";
 import { undoCancelSession } from "@/lib/actions/tutor/actions";
 import { rescheduleSession, cancelSession } from "@/lib/actions/session/server.actions";
 import { getTutorEnrollmentsMissingSEF } from "@/lib/actions/enrollment/server.actions";
+import { getErrorMessage } from "@/lib/utils/error";
 import { Session, Profile, Meeting } from "@/types";
 import toast from "react-hot-toast";
 import { submitSessionExitFormFlow, type SessionExitFormOutcome } from "@/lib/session-exit-form";
@@ -163,12 +164,38 @@ const TutorDashboard = () => {
     }
   };
 
-  const handleStatusChange = async (updatedSession: Session) => {
+  /**
+   * Cancels, records a no-show, or edits (date and Zoom link) a session. Resolves to whether
+   * it saved, so the calling dialog can stay open with the user's input on failure.
+   */
+  const handleStatusChange = async (updatedSession: Session): Promise<boolean> => {
+    const isCancel = updatedSession.status === "Cancelled";
+    const isNoShow = updatedSession.status === "Student Did Not Attend";
+    const failureMessage = isCancel
+      ? "Couldn't cancel the session. Please try again."
+      : isNoShow
+        ? "Couldn't mark the session as a no-show. Please try again."
+        : "Couldn't update the session. Please try again.";
+
     try {
-      const saved =
-        updatedSession.status === "Cancelled"
-          ? await cancelSession(updatedSession, "tutor")
-          : await updateSession(updatedSession);
+      let saved: Session;
+      if (isCancel) {
+        saved = await cancelSession(updatedSession, "tutor");
+      } else if (isNoShow) {
+        saved = await updateSession(updatedSession);
+      } else {
+        // Edits only send what a tutor may change; the server re-checks the room.
+        const result = await editSession(
+          updatedSession.id,
+          updatedSession.date,
+          updatedSession.meeting?.id ?? "",
+        );
+        if (!result.ok) {
+          toast.error(result.error);
+          return false;
+        }
+        saved = result.session;
+      }
 
       if (saved.status === "Cancelled" || saved.status === "Student Did Not Attend") {
         TC.setCurrentSessions((prev) => prev.map((s) => (s.id === saved.id ? saved : s)));
@@ -187,10 +214,14 @@ const TutorDashboard = () => {
         );
       }
 
-      toast.success("Session updated successfully");
+      toast.success(
+        isCancel ? "Session cancelled" : isNoShow ? "Session marked as no-show" : "Session updated",
+      );
+      return true;
     } catch (error) {
       console.error("Failed to update session:", error);
-      toast.error("Failed to update session");
+      toast.error(getErrorMessage(error, failureMessage));
+      return false;
     }
   };
 
