@@ -50,6 +50,7 @@ import { removeEvent } from "@/lib/actions/event/server.actions";
 import { getEvents } from "@/lib/actions/event/client.actions";
 import { getTutorSessions } from "@/lib/actions/tutor/actions";
 import { Profile, Session, Event } from "@/types";
+import { Constants } from "@/types/database.types";
 import { toast, Toaster } from "react-hot-toast";
 import { Combobox } from "../ui/combobox";
 import { Combobox2 } from "../ui/combobox2";
@@ -76,6 +77,26 @@ import { useEvents } from "@/hooks/events";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
+
+// Event types offered when adding an event. Comes from the generated enum, plus
+// types added by 20261207120000_add_marketing_volunteer_event_types.sql until
+// types/database.types.ts is regenerated (the Set drops the duplicates after).
+const EVENT_TYPE_OPTIONS = Array.from(
+  new Set<string>([...Constants.public.Enums.event_type, "Marketing", "Volunteer"]),
+);
+
+// Label for the tutor pickers. Duplicate profiles can share a name and email,
+// so include role, status, start date and a short profile id to tell them apart
+// (the combobox also matches items by label, so labels must be unique).
+const tutorPickerLabel = (tutor: Profile) => {
+  const details = [
+    tutor.role,
+    tutor.status,
+    tutor.startDate ? `started ${tutor.startDate.slice(0, 10)}` : null,
+    `ID ${tutor.id.slice(0, 8)}`,
+  ].filter(Boolean);
+  return `${tutor.firstName} ${tutor.lastName} - ${tutor.email} (${details.join(", ")})`;
+};
 
 const HoursManager = () => {
   const [tutors, setTutors] = useState<Profile[]>([]);
@@ -701,7 +722,7 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
                       onValueChange={(value) => setNewEvent({ ...newEvent, tutorId: value })}
@@ -717,14 +738,11 @@ const HoursManager = () => {
                         <SelectValue placeholder={"Select Type"} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Tutor Referral">Tutor Referral</SelectItem>
-                        <SelectItem value="Sub Hotline">Sub Hotline</SelectItem>
-                        <SelectItem value="Additional Tutoring Hours">
-                          Additional Tutoring Hours
-                        </SelectItem>
-                        <SelectItem value="School Tutoring">School Tutoring</SelectItem>
-                        <SelectItem value="Biweekly Meeting">Biweekly Meeting</SelectItem>
-                        <SelectItem value="Other">Other</SelectItem>
+                        {EVENT_TYPE_OPTIONS.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <Input
@@ -771,7 +789,7 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
                       onValueChange={(value) => handleFetchEvents(value)}
