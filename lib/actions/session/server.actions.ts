@@ -1400,16 +1400,19 @@ export async function editSession(
       .from(Table.Sessions)
       .update({ date: requestedDate.toISOString(), meeting_id: meetingId })
       .eq("id", sessionId)
+      // Repeat the Active check in the write: the session may have been cancelled or completed
+      // (another tab, the SEF) since it was read above.
+      .eq("status", "Active")
       .select(
         `*,
         tutor:Profiles!tutor_id(*),
         student:Profiles!student_id(*),
         meeting:Meetings!meeting_id(*)`,
       )
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
-    if (!data) throw new Error("No data returned when editing session");
+    if (!data) return { ok: false, error: "Only active sessions can be edited." };
 
     const session = tableToInterfaceSessions(data);
 

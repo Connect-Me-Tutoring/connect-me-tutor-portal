@@ -530,7 +530,11 @@ describe("editSession (tutor edit)", () => {
   }
 
   function mockSave(result: { data: unknown; error: unknown }) {
-    const builder = { eq: vi.fn(), select: vi.fn(), single: vi.fn().mockResolvedValue(result) };
+    const builder = {
+      eq: vi.fn(),
+      select: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue(result),
+    };
     builder.eq.mockReturnValue(builder);
     builder.select.mockReturnValue(builder);
     mockUpdate.mockReturnValue(builder);
@@ -643,6 +647,19 @@ describe("editSession (tutor edit)", () => {
       ok: false,
       error: "Couldn't update the session. Please try again.",
     });
+  });
+
+  it("refuses the edit if the session stopped being Active before the save", async () => {
+    mockExisting({ data: existing, error: null });
+    // The conditional update matches no row: cancelled or completed since it was read.
+    mockSave({ data: null, error: null });
+
+    const result = await editSession("session-1", NEW_DATE, "meeting-2");
+
+    expect(result).toEqual({ ok: false, error: "Only active sessions can be edited." });
+    const saveBuilder = mockUpdate.mock.results[0].value;
+    expect(saveBuilder.eq).toHaveBeenCalledWith("status", "Active");
+    expect(updateScheduledEmailBeforeSessions).not.toHaveBeenCalled();
   });
 
   it("still reports the saved edit if the reminder update fails", async () => {

@@ -132,12 +132,15 @@ const CurrentSessionsTable = ({
                   <SessionExitFormTrigger currSession={session} />
                 </TableCell>
                 <TableCell className="flex content-center">
-                  <EditSessionForm
-                    session={session}
-                    meetings={meetings}
-                    handleStatusChange={handleStatusChange}
-                    isDropdownItem={false}
-                  />
+                  {/* Tutors can only edit Active sessions (editSession rejects the rest). */}
+                  {session.status === "Active" && (
+                    <EditSessionForm
+                      session={session}
+                      meetings={meetings}
+                      handleStatusChange={handleStatusChange}
+                      isDropdownItem={false}
+                    />
+                  )}
 
                   <HoverCard>
                     <HoverCardTrigger>
@@ -223,12 +226,15 @@ const CurrentSessionsTable = ({
               <SessionExitFormTrigger currSession={session} />
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <EditSessionForm
-                session={session}
-                meetings={meetings}
-                handleStatusChange={handleStatusChange}
-                isDropdownItem={false}
-              />
+              {/* Tutors can only edit Active sessions (editSession rejects the rest). */}
+              {session.status === "Active" && (
+                <EditSessionForm
+                  session={session}
+                  meetings={meetings}
+                  handleStatusChange={handleStatusChange}
+                  isDropdownItem={false}
+                />
+              )}
               <Button
                 variant="ghost"
                 size="icon"
