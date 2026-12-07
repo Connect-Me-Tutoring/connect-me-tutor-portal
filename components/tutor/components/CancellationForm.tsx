@@ -198,13 +198,14 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
         </p>
       )}
       <AlertDialogFooter>
+        {/* Never disabled, so a successful save can always close the dialog through it. Rendered
+            before "Back": Radix focuses the last-mounted Cancel on open, which must be "Back". */}
+        <AlertDialogCancel ref={closeRef} className="hidden" tabIndex={-1} aria-hidden />
         <AlertDialogCancel disabled={isSubmitting}>Back</AlertDialogCancel>
         <Button disabled={!canSubmit || isSubmitting} onClick={submit}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSubmitting ? "Submitting..." : "Submit"}
         </Button>
-        {/* Never disabled, so a successful save can always close the dialog through it. */}
-        <AlertDialogCancel ref={closeRef} className="hidden" tabIndex={-1} aria-hidden />
       </AlertDialogFooter>
     </AlertDialogContent>
   );

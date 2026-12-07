@@ -31,6 +31,13 @@ function renderForm(handleStatusChange: (s: Session) => Promise<boolean>, onClos
 afterEach(cleanup);
 
 describe("CancellationForm", () => {
+  it("moves focus to Back when the dialog opens, not the hidden close button", async () => {
+    renderForm(vi.fn());
+
+    const back = screen.getByRole("button", { name: "Back" });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
   it("explains why Submit is disabled until a reason is given", () => {
     renderForm(vi.fn());
 

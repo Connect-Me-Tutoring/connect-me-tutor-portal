@@ -78,12 +78,8 @@ import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
 
-// Event types offered when adding an event. Comes from the generated enum, plus
-// types added by 20261207120000_add_marketing_volunteer_event_types.sql until
-// types/database.types.ts is regenerated (the Set drops the duplicates after).
-const EVENT_TYPE_OPTIONS = Array.from(
-  new Set<string>([...Constants.public.Enums.event_type, "Marketing", "Volunteer"]),
-);
+// Event types offered when adding an event, from the generated enum.
+const EVENT_TYPE_OPTIONS = Constants.public.Enums.event_type;
 
 // Label for the tutor pickers. Duplicate profiles can share a name and email,
 // so include role, status, start date and a short profile id to tell them apart
