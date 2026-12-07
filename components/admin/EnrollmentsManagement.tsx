@@ -39,14 +39,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import {
-  getAllEnrollments,
-  getAllProfiles,
-  getMeetings,
-  pauseEnrollmentOverSummer,
-} from "@/lib/actions/admin.actions";
+import { getAllEnrollments, getAllProfiles, getMeetings } from "@/lib/actions/admin.actions";
 import { addEnrollment } from "@/lib/actions/enrollment/server.actions";
-import { removeEnrollment, updateEnrollment } from "@/lib/actions/enrollment/server.actions";
+import {
+  removeEnrollment,
+  setEnrollmentPaused,
+  updateEnrollment,
+} from "@/lib/actions/enrollment/server.actions";
 import { Enrollment, Profile, Event, Meeting, Availability } from "@/types";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
@@ -533,22 +532,41 @@ const EnrollmentList = ({
     });
   };
 
-  const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
-    const setPaused = (paused: boolean) =>
+  // Enrollments with a pause/resume request in flight; their menu item is disabled so two
+  // requests for the same row can't race each other or roll back a newer state.
+  const [pendingPauseIds, setPendingPauseIds] = useState<Set<string>>(new Set());
+
+  const handleSetPaused = async (enrollmentId: string, paused: boolean) => {
+    const setRowPaused = (value: boolean) =>
       setEnrollments((prev) =>
         prev.map((enrollment) =>
-          enrollment.id === updatedEnrollment.id ? { ...enrollment, paused } : enrollment,
+          enrollment.id === enrollmentId ? { ...enrollment, paused: value } : enrollment,
         ),
       );
+    const setPending = (pending: boolean) =>
+      setPendingPauseIds((prev) => {
+        const next = new Set(prev);
+        if (pending) next.add(enrollmentId);
+        else next.delete(enrollmentId);
+        return next;
+      });
 
-    setPaused(updatedEnrollment.paused);
+    setPending(true);
+    setRowPaused(paused);
     try {
-      await pauseEnrollmentOverSummer(updatedEnrollment);
-      toast.success(updatedEnrollment.paused ? "Enrollment paused" : "Enrollment resumed");
+      const { error } = await setEnrollmentPaused(enrollmentId, paused);
+      if (error) {
+        setRowPaused(!paused);
+        toast.error(error);
+        return;
+      }
+      toast.success(paused ? "Enrollment paused" : "Enrollment resumed");
     } catch (error) {
       console.error("Unable to pause/resume enrollment", error);
-      setPaused(!updatedEnrollment.paused);
+      setRowPaused(!paused);
       toast.error(getErrorMessage(error, "Failed to update enrollment status. Please try again."));
+    } finally {
+      setPending(false);
     }
   };
   const handleCopyMeetingLink = (meetingId: string) => {
@@ -581,9 +599,8 @@ const EnrollmentList = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem
-          onSelect={() =>
-            handlePausePairingOverSummer({ ...enrollment, paused: !enrollment.paused })
-          }
+          disabled={pendingPauseIds.has(enrollment.id)}
+          onSelect={() => handleSetPaused(enrollment.id, !enrollment.paused)}
         >
           {enrollment.paused ? (
             <>
