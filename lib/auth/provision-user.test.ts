@@ -234,6 +234,50 @@ describe("provisionUser", () => {
       expect(inserted).toBeNull();
     });
 
+    it("refuses a second tutor profile even when the name is typed differently", async () => {
+      profilesByUser["existing-user"] = [
+        {
+          id: "old",
+          role: "Tutor",
+          first_name: "Mohammed Ayaan",
+          last_name: "Umair",
+          status: "Active",
+        },
+      ];
+
+      const attempt = provisionUser({
+        ...student("parent@x"),
+        role: "Tutor",
+        firstName: "Ayaan",
+        lastName: "Umair",
+      });
+      await expect(attempt).rejects.toBeInstanceOf(ProvisionUserError);
+      await expect(attempt).rejects.toThrow("Mohammed Ayaan Umair already has a tutor profile");
+      expect(inserted).toBeNull();
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it("points the admin at reactivating an inactive tutor profile", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Tutor", first_name: "Someone", last_name: "Else", status: "Inactive" },
+      ];
+
+      await expect(provisionUser({ ...student("parent@x"), role: "Tutor" })).rejects.toThrow(
+        "Reactivate that profile",
+      );
+      expect(inserted).toBeNull();
+    });
+
+    it("still adds a tutor profile to a login that only has student profiles", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "kid", role: "Student", first_name: "Kid", last_name: "Student", status: "Active" },
+      ];
+
+      await provisionUser({ ...student("parent@x"), role: "Tutor" });
+
+      expect(inserted?.user_id).toBe("existing-user");
+    });
+
     it("still adds a sibling who shares the login", async () => {
       profilesByUser["existing-user"] = [
         { id: "sib", role: "Student", first_name: "Older", last_name: "Student", status: "Active" },
