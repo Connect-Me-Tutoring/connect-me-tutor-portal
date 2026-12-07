@@ -71,7 +71,7 @@ const findSamePerson = (profiles: ExistingProfile[], input: CreatedProfileData) 
       p.role === input.role &&
       // A login has at most one Tutor profile: a tutor is one person, and a sibling
       // profile only makes sense for students. Match any Tutor profile, whatever its
-      // name, so a re-add with a differently typed name ("Ayaan" for "Mohammed Ayaan")
+      // name, so a re-add with a differently typed name ("Sam" for "Samuel")
       // can't leave a second, empty tutor profile the tutor then lands on.
       (input.role === "Tutor" ||
         (normalizeName(p.first_name) === normalizeName(input.firstName) &&

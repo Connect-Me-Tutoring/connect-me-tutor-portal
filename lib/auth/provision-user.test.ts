@@ -239,8 +239,8 @@ describe("provisionUser", () => {
         {
           id: "old",
           role: "Tutor",
-          first_name: "Mohammed Ayaan",
-          last_name: "Umair",
+          first_name: "Samuel",
+          last_name: "Rivera",
           status: "Active",
         },
       ];
@@ -248,11 +248,11 @@ describe("provisionUser", () => {
       const attempt = provisionUser({
         ...student("parent@x"),
         role: "Tutor",
-        firstName: "Ayaan",
-        lastName: "Umair",
+        firstName: "Sam",
+        lastName: "Rivera",
       });
       await expect(attempt).rejects.toBeInstanceOf(ProvisionUserError);
-      await expect(attempt).rejects.toThrow("Mohammed Ayaan Umair already has a tutor profile");
+      await expect(attempt).rejects.toThrow("Samuel Rivera already has a tutor profile");
       expect(inserted).toBeNull();
       expect(sendMail).not.toHaveBeenCalled();
     });
