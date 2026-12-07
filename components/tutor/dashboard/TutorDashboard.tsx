@@ -23,7 +23,8 @@ import {
   updateScheduledEmailBeforeSessions,
 } from "@/lib/actions/email/server.actions";
 import { StudentAnnouncementsRoomId } from "@/constants/chat";
-import { endOfWeek, format, startOfWeek } from "date-fns";
+import { format } from "date-fns";
+import { isInEasternWeek } from "@/lib/utils/timezone";
 import { useLoadMore } from "@/hooks/useLoadMore";
 
 // Replace or insert a session, keeping the list in the order it was loaded in
@@ -33,12 +34,8 @@ const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
     return dir === "asc" ? diff : -diff;
   });
 
-// Same window the dashboard page uses to load the This Week table
-const isThisWeek = (date: string) => {
-  const d = new Date(date);
-  const now = new Date();
-  return d >= startOfWeek(now) && d <= endOfWeek(now);
-};
+// Same Eastern-time window the dashboard page uses to load the This Week table
+const isThisWeek = (date: string) => isInEasternWeek(date);
 
 const TutorDashboard = () => {
   const TC = useDashboardContext();
