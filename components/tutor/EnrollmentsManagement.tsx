@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import { getMeetings, pauseEnrollmentOverSummer } from "@/lib/actions/admin.actions";
+import { getMeetings } from "@/lib/actions/admin.actions";
 import {
   removeEnrollment,
   updateEnrollment,
@@ -384,21 +384,6 @@ const EnrollmentList = ({
       duration: 1,
       frequency: "weekly",
     });
-  };
-
-  const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
-    try {
-      setEnrollments((prev) =>
-        prev.map((enrollment) =>
-          enrollment.id === updatedEnrollment.id ? updatedEnrollment : enrollment,
-        ),
-      );
-
-      await pauseEnrollmentOverSummer(updatedEnrollment);
-      toast.success("Enrollment summer plan changed");
-    } catch (error) {
-      console.error("Unable to pause pairing over summer", error);
-    }
   };
 
   const handleCopyMeetingLink = (meetingId: string) => {

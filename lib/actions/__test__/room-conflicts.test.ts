@@ -76,6 +76,24 @@ describe("assertRoomFreeForEnrollment", () => {
     await expect(assertRoomFreeForEnrollment(slot)).rejects.toThrow(ROOM_TAKEN_MESSAGE);
   });
 
+  it("counts paused enrollments unless the caller is resuming", async () => {
+    room("Zoom Link B");
+    queue("Enrollments", [enrollmentRow({ paused: true })]);
+    await expect(assertRoomFreeForEnrollment(slot)).rejects.toThrow(ROOM_TAKEN_MESSAGE);
+
+    room("Zoom Link B");
+    queue("Enrollments", [enrollmentRow({ paused: true })]);
+    await expect(
+      assertRoomFreeForEnrollment(slot, "mine", { ignorePausedEnrollments: true }),
+    ).resolves.toBeUndefined();
+
+    room("Zoom Link B");
+    queue("Enrollments", [enrollmentRow()]);
+    await expect(
+      assertRoomFreeForEnrollment(slot, "mine", { ignorePausedEnrollments: true }),
+    ).rejects.toThrow(ROOM_TAKEN_MESSAGE);
+  });
+
   it("rejects a slot that overlaps a weekly meeting in the room", async () => {
     room("Zoom Link B");
     queue("weekly_meeting_schedules", [
