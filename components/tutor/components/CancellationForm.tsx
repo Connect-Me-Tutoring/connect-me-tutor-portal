@@ -103,14 +103,23 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
     }
   };
 
+  // Undo works differently depending on what this does: only an upcoming cancellation goes
+  // straight back to Active. A past one undoes into the Session Exit Form, and a no-show undo
+  // expires after a while.
+  const undoHint =
+    actor === "student"
+      ? "This action cannot be undone."
+      : !hasStarted
+        ? "If you change your mind, you can undo the cancellation from your dashboard."
+        : isCancellationStudentAbsentWithoutPriorNotice
+          ? "This marks the session as a no-show. If this was a mistake, undo it from your dashboard soon: the option expires."
+          : "If this was a mistake, you can submit a Session Exit Form for it from your dashboard.";
+
   const otherPerson = actor === "student" ? session.tutor : session.student;
   const sessionDetails = (
     <>
       This will cancel your session with {otherPerson?.firstName} {otherPerson?.lastName} on{" "}
-      {formatSessionDate(session.date)}.{" "}
-      {actor === "student"
-        ? "This action cannot be undone."
-        : "If you change your mind, you can undo the cancellation from your dashboard."}
+      {formatSessionDate(session.date)}. {undoHint}
     </>
   );
 

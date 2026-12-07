@@ -13,12 +13,16 @@ const session = {
   student: { firstName: "Test", lastName: "Student" } as Profile,
 } as Session;
 
-function renderForm(handleStatusChange: (s: Session) => Promise<boolean>, onClose = vi.fn()) {
+function renderForm(
+  handleStatusChange: (s: Session) => Promise<boolean>,
+  onClose = vi.fn(),
+  formSession: Session = session,
+) {
   render(
     <AlertDialog>
       <AlertDialogTrigger>Open</AlertDialogTrigger>
       <CancellationForm
-        session={session}
+        session={formSession}
         handleStatusChange={handleStatusChange}
         onClose={onClose}
       />
@@ -49,6 +53,20 @@ describe("CancellationForm", () => {
     });
     expect(screen.queryByText(/to submit\.$/)).toBeNull();
     expect(screen.getByText(/you can undo the cancellation/)).toBeTruthy();
+  });
+
+  it("only promises a straight undo for upcoming sessions", () => {
+    renderForm(vi.fn(), vi.fn(), { ...session, date: "2000-01-01T12:00:00Z" } as Session);
+
+    expect(screen.queryByText(/you can undo the cancellation/)).toBeNull();
+    expect(screen.getByText(/submit a Session Exit Form for it/)).toBeTruthy();
+
+    const noShow = screen
+      .getAllByRole("radio")
+      .find((radio) => /did not attend/i.test(radio.getAttribute("value") ?? ""));
+    expect(noShow).toBeTruthy();
+    fireEvent.click(noShow!);
+    expect(screen.getByText(/marks the session as a no-show/)).toBeTruthy();
   });
 
   it("keeps the dialog and the chosen reason open when the save fails, then closes on success", async () => {
