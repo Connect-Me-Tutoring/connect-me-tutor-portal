@@ -32,6 +32,17 @@ export function getEasternWeekBounds(
 }
 
 /**
+ * Whether `date` falls in the America/New_York week (Sunday 00:00 to Saturday 23:59:59.999
+ * Eastern) containing `now`. Used for the dashboard's This Week table, so it matches the
+ * Eastern times sessions are displayed in no matter which timezone the server or browser uses.
+ */
+export function isInEasternWeek(date: string | Date, now: Date = new Date()): boolean {
+  const { weekStart, weekEnd } = getEasternWeekBounds(now);
+  const d = new Date(date);
+  return d >= weekStart && d <= weekEnd;
+}
+
+/**
  * Moves `oldDateISO` to the given day/time within the same America/New_York school week
  * (per getEasternWeekBounds), for re-anchoring an existing session's date when an
  * enrollment's recurring schedule changes.

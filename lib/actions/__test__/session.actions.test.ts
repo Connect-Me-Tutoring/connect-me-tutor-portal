@@ -20,11 +20,12 @@ vi.mock("@/lib/supabase/server", () => ({
 const requireAdmin = vi.fn().mockResolvedValue({});
 const logDestructiveActivity = vi.fn().mockResolvedValue(undefined);
 const requireSessionAccessById = vi.fn().mockImplementation(async () => ({ from: mockFrom }));
+const requireSessionAccess = vi.fn().mockResolvedValue({});
 vi.mock("../auth/authz.server", () => ({
   requireAdmin: (...args: unknown[]) => requireAdmin(...args),
   requireAuthenticatedProfile: vi.fn(),
   requireEnrollmentAccess: vi.fn(),
-  requireSessionAccess: vi.fn(),
+  requireSessionAccess: (...args: unknown[]) => requireSessionAccess(...args),
   requireSessionAccessById: (...args: unknown[]) => requireSessionAccessById(...args),
   requireStudentProfileAccess: vi.fn(),
   requireTutorProfileAccess: vi.fn(),
@@ -43,10 +44,16 @@ vi.mock("../email/server.actions", () => ({
     updateScheduledEmailBeforeSessions(...args),
 }));
 
+const assertRoomFreeForSession = vi.fn().mockResolvedValue(undefined);
+vi.mock("../meeting/room-conflicts.server", () => ({
+  assertRoomFreeForSession: (...args: unknown[]) => assertRoomFreeForSession(...args),
+}));
+
 const {
   getCompletedSessionsCount,
   markUnconfirmedSEFCron,
   updateSession,
+  editSession,
   addSessionsForCron,
   removeSessionServer,
 } = await import("../session/server.actions");
@@ -496,5 +503,172 @@ describe("removeSessionServer deletion audit", () => {
 
     await expect(removeSessionServer("session-1", false)).rejects.toThrow("delete failed");
     expect(logDestructiveActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe("editSession (tutor edit)", () => {
+  const NEW_DATE = "2100-03-01T15:00:00.000Z";
+  const existing = {
+    id: "session-1",
+    tutor_id: "tutor-1",
+    enrollment_id: "enrollment-1",
+    status: "Active",
+    duration: 1.5,
+  };
+  const savedRow = {
+    ...existing,
+    student_id: "student-1",
+    date: NEW_DATE,
+    meeting_id: "meeting-2",
+    meeting: { id: "meeting-2" },
+  };
+
+  function mockExisting(result: { data: unknown; error: unknown }) {
+    const builder = { eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue(result) };
+    builder.eq.mockReturnValue(builder);
+    mockSelect.mockReturnValue(builder);
+  }
+
+  function mockSave(result: { data: unknown; error: unknown }) {
+    const builder = {
+      eq: vi.fn(),
+      select: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue(result),
+    };
+    builder.eq.mockReturnValue(builder);
+    builder.select.mockReturnValue(builder);
+    mockUpdate.mockReturnValue(builder);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Earlier suites swap in their own query builders.
+    mockFrom.mockImplementation(() => ({
+      select: mockSelect,
+      update: mockUpdate,
+      upsert: mockUpsert,
+    }));
+    requireSessionAccess.mockResolvedValue({});
+    assertRoomFreeForSession.mockResolvedValue(undefined);
+    updateScheduledEmailBeforeSessions.mockResolvedValue(undefined);
+  });
+
+  it("writes only the date and meeting, never duration or participants", async () => {
+    mockExisting({ data: existing, error: null });
+    mockSave({ data: savedRow, error: null });
+
+    const result = await editSession("session-1", NEW_DATE, "meeting-2");
+
+    expect(result).toMatchObject({ ok: true, session: { id: "session-1", date: NEW_DATE } });
+    expect(mockUpdate).toHaveBeenCalledExactlyOnceWith({
+      date: NEW_DATE,
+      meeting_id: "meeting-2",
+    });
+    expect(updateScheduledEmailBeforeSessions).toHaveBeenCalledWith("session-1");
+  });
+
+  it("checks the room server-side with the stored duration, excluding the session itself", async () => {
+    mockExisting({ data: existing, error: null });
+    mockSave({ data: savedRow, error: null });
+
+    await editSession("session-1", NEW_DATE, "meeting-2");
+
+    expect(assertRoomFreeForSession).toHaveBeenCalledWith(
+      { meetingId: "meeting-2", date: NEW_DATE, durationHours: 1.5 },
+      { sessionId: "session-1", enrollmentId: "enrollment-1" },
+    );
+  });
+
+  it("returns the room-taken message instead of throwing, and saves nothing", async () => {
+    mockExisting({ data: existing, error: null });
+    assertRoomFreeForSession.mockRejectedValue(
+      new Error("That Zoom link is already booked at this time. Please choose another link."),
+    );
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toEqual({
+      ok: false,
+      error: "That Zoom link is already booked at this time. Please choose another link.",
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("only lets the session's tutor (or an admin) edit", async () => {
+    mockExisting({ data: existing, error: null });
+    requireSessionAccess.mockRejectedValue(new Error("Unauthorized"));
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toEqual({
+      ok: false,
+      error: "Unauthorized",
+    });
+    // Checked against the tutor only, so the session's student can't edit it.
+    expect(requireSessionAccess).toHaveBeenCalledWith({ tutor_id: "tutor-1" });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each(["Cancelled", "Complete", "Student Did Not Attend"])(
+    "refuses to edit a %s session",
+    async (status) => {
+      mockExisting({ data: { ...existing, status }, error: null });
+
+      await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toEqual({
+        ok: false,
+        error: "Only active sessions can be edited.",
+      });
+      expect(assertRoomFreeForSession).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports a missing session", async () => {
+    mockExisting({ data: null, error: null });
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toEqual({
+      ok: false,
+      error: "Session not found.",
+    });
+  });
+
+  it("rejects an invalid date or missing meeting before touching the database", async () => {
+    await expect(editSession("session-1", "not a date", "meeting-2")).resolves.toMatchObject({
+      ok: false,
+    });
+    await expect(editSession("session-1", NEW_DATE, "")).resolves.toMatchObject({ ok: false });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("hides technical database errors behind a friendly message", async () => {
+    mockExisting({ data: existing, error: null });
+    mockSave({
+      data: null,
+      error: { message: "PGRST116: JSON object requested, multiple (or no) rows returned" },
+    });
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toEqual({
+      ok: false,
+      error: "Couldn't update the session. Please try again.",
+    });
+  });
+
+  it("refuses the edit if the session stopped being Active before the save", async () => {
+    mockExisting({ data: existing, error: null });
+    // The conditional update matches no row: cancelled or completed since it was read.
+    mockSave({ data: null, error: null });
+
+    const result = await editSession("session-1", NEW_DATE, "meeting-2");
+
+    expect(result).toEqual({ ok: false, error: "Only active sessions can be edited." });
+    const saveBuilder = mockUpdate.mock.results[0].value;
+    expect(saveBuilder.eq).toHaveBeenCalledWith("status", "Active");
+    expect(updateScheduledEmailBeforeSessions).not.toHaveBeenCalled();
+  });
+
+  it("still reports the saved edit if the reminder update fails", async () => {
+    mockExisting({ data: existing, error: null });
+    mockSave({ data: savedRow, error: null });
+    updateScheduledEmailBeforeSessions.mockRejectedValue(new Error("reminder service down"));
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toMatchObject({
+      ok: true,
+    });
   });
 });

@@ -15,7 +15,7 @@ import type {
   SubmitSessionExitFormResult,
 } from "@/types/sessionExitForm";
 import { removeSessionReminders } from "@/lib/email/session-reminders";
-import { logError } from "@/lib/posthog";
+import { logError, logEvent } from "@/lib/posthog";
 import { SESSION_SUBJECTS } from "@/constants/sessionExitForm";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
@@ -182,16 +182,30 @@ const SESSION_WITH_RELATIONS = `*,
         meeting:Meetings!meeting_id(*)`;
 
 /**
- * Completes a session's exit form in one conditional write. Only Active sessions and overdue
- * (Unconfirmed) ones can be completed; that status filter is also the duplicate guard: a second
- * submit (double click, second tab, retry after a slow response) finds the session Complete and
- * matches no row instead of completing it again. Never resolves to a silent null;
- * callers get a typed result and must check `ok` before telling the user it worked.
+ * Statuses a Session Exit Form can complete, as a PostgREST filter: Active and overdue
+ * (Unconfirmed) sessions, plus Cancelled sessions whose time has passed. The last case is a
+ * tutor undoing a past cancellation: setting it back to Active would just be re-flagged
+ * Unconfirmed overnight, so the dashboard opens the exit form instead and the session goes
+ * straight from Cancelled to Complete in this one write. Nothing changes (the cancellation and
+ * its reason stay) unless the form is saved. Upcoming cancellations are restored with
+ * undoCancelSession and can't be completed here.
+ */
+function submittableStatusFilter(now: Date = new Date()) {
+  return `status.in.(Active,Unconfirmed),and(status.eq.Cancelled,date.lte."${now.toISOString()}")`;
+}
+
+/**
+ * Completes a session's exit form in one conditional write. Only Active, overdue (Unconfirmed)
+ * and past Cancelled sessions can be completed (see submittableStatusFilter); that status filter
+ * is also the duplicate guard: a second submit (double click, second tab, retry after a slow
+ * response) finds the session Complete and matches no row instead of completing it again.
+ * Never resolves to a silent null; callers get a typed result and must check `ok` before
+ * telling the user it worked.
  */
 export async function submitSessionExitForm(
   input: SubmitSessionExitFormInput,
 ): Promise<SubmitSessionExitFormResult> {
-  const { sessionId, subject, isQuestionOrConcern, isFirstSession } = input;
+  const { sessionId, subject, isQuestionOrConcern, isFirstSession, concernDeliveryFailed } = input;
   const notes = typeof input.notes === "string" ? input.notes.trim() : "";
   if (!sessionId || !notes || !SESSION_SUBJECTS.some((option) => option === subject)) {
     return { ok: false, reason: "invalid" };
@@ -209,7 +223,7 @@ export async function submitSessionExitForm(
         is_first_session: isFirstSession,
       })
       .eq("id", sessionId)
-      .in("status", ["Active", "Unconfirmed"])
+      .or(submittableStatusFilter())
       .select(SESSION_WITH_RELATIONS)
       .maybeSingle();
 
@@ -239,6 +253,19 @@ export async function submitSessionExitForm(
       await removeSessionReminders(sessionId);
     } catch (reminderError) {
       await logError(reminderError, { session_id: sessionId }, "email_error");
+    }
+
+    if (concernDeliveryFailed) {
+      // The form is saved, but its question/concern never reached the support sheet. The sheet
+      // route logs the write error itself (sef_error); this ties it to the session.
+      try {
+        await logEvent("sef_concern_not_delivered", {
+          session_id: sessionId,
+          is_question_or_concern: isQuestionOrConcern,
+        });
+      } catch (logEventError) {
+        console.error("Failed to log undelivered concern:", logEventError);
+      }
     }
 
     return { ok: true, session: tableToInterfaceSessions(data) };
