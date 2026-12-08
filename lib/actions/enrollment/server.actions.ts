@@ -805,7 +805,7 @@ export const getEnrollmentsWithMissingSEF = async (timeProvided: Date, weeksMiss
 
 export const getTutorEnrollmentsMissingSEF = async (
   tutorId: string,
-  weeksMissingSEF: number = 3,
+  weeksMissingSEF: number = 2,
 ) => {
   await requireTutorProfileAccess(tutorId);
   const supabase = await createAdminClient();
@@ -1013,12 +1013,12 @@ export const sessionTimeFromEnrollment = async (
 };
 
 export async function deleteInactiveEnrollments() {
-  const fiveWeeksAgo = subWeeks(new Date(), 5);
+  const fourWeeksAgo = subWeeks(new Date(), 4);
 
   // Deletion goes ahead even if a tutor's notice failed to send; the failure is logged.
   const { enrollments } = await inactiveEnrollmentsHelper({
-    deadline: fiveWeeksAgo,
-    weeksMissing: 5,
+    deadline: fourWeeksAgo,
+    weeksMissing: 4,
     emailFn: sendDeleteEnrollmentEmail,
   });
 
@@ -1032,7 +1032,7 @@ export async function deleteInactiveEnrollments() {
   const auditContext: DestructiveActivityContext = {
     actor: { type: "system" },
     source: "deleteInactiveEnrollments",
-    reason: "five_consecutive_weeks_without_session_exit_forms",
+    reason: "four_consecutive_weeks_without_session_exit_forms",
   };
 
   try {
@@ -1084,7 +1084,7 @@ export async function deleteInactiveEnrollments() {
       try {
         await sendTutorProbationEmail(
           tutor,
-          "not submitted Session Exit Forms (SEFs) for 5 consecutive weeks, resulting in the deactivation of your enrollment",
+          "not submitted Session Exit Forms (SEFs) for 4 consecutive weeks, resulting in the deactivation of your enrollment",
         );
       } catch (error) {
         await logError(
@@ -1100,10 +1100,10 @@ export async function deleteInactiveEnrollments() {
 }
 
 export async function warnInactiveEnrollments() {
-  const fourWeeksAgo = subWeeks(new Date(), 4);
+  const threeWeeksAgo = subWeeks(new Date(), 3);
   const { notified } = await inactiveEnrollmentsHelper({
-    deadline: fourWeeksAgo,
-    weeksMissing: 4,
+    deadline: threeWeeksAgo,
+    weeksMissing: 3,
     emailFn: sendInactiveEnrollmentWarning,
     warningLevel: 4,
   });
@@ -1111,10 +1111,10 @@ export async function warnInactiveEnrollments() {
 }
 
 export async function warnInactiveEnrollmentsEarly() {
-  const threeWeeksAgo = subWeeks(new Date(), 3);
+  const twoWeeksAgo = subWeeks(new Date(), 2);
   const { notified } = await inactiveEnrollmentsHelper({
-    deadline: threeWeeksAgo,
-    weeksMissing: 3,
+    deadline: twoWeeksAgo,
+    weeksMissing: 2,
     emailFn: sendInactiveEnrollmentEarlyWarning,
     warningLevel: 3,
   });
@@ -1123,8 +1123,8 @@ export async function warnInactiveEnrollmentsEarly() {
 
 // The same warning is not repeated within this window, which is longer than an enrollment
 // stays at one level (a week), so each warning goes out once per stretch of inactivity. A
-// higher level is never held back by a lower one: the 4-week warning always follows the
-// 3-week one.
+// higher level is never held back by a lower one: the 3-week warning always follows the
+// 2-week one.
 const INACTIVITY_WARNING_COOLDOWN_DAYS = 14;
 
 /**
