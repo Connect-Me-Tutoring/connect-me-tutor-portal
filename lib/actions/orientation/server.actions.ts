@@ -111,6 +111,8 @@ export async function submitQuizCompletion(payload: SubmitQuizPayload) {
   return { success: true };
 }
 
+const ASSIGNEE_LOOKUP_TIMEOUT_MS = 5_000;
+
 /**
  * The sheet's "Operation Member" column is the rotation's memory: the next
  * assignee is whoever follows the most recent name there. If the sheet can't
@@ -123,12 +125,24 @@ async function pickQuestionAssignee(): Promise<OperationsMember | null> {
     return null;
   }
 
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    const history = await getOrientationQuestionAssignees();
+    // Don't let a slow Sheets API stall the tutor's submit; fall back to unassigned.
+    const history = await Promise.race([
+      getOrientationQuestionAssignees(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("Timed out reading orientation question rotation")),
+          ASSIGNEE_LOOKUP_TIMEOUT_MS,
+        );
+      }),
+    ]);
     return pickNextOperationsMember(history, roster);
   } catch (err) {
     console.error("Failed to read orientation question rotation from sheet:", err);
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -150,9 +164,7 @@ async function sendDiscordWebhook(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         // Mentions only notify from `content`, not from inside an embed.
-        content: assignee
-          ? `<@${assignee.discordId}>`
-          : null,
+        content: assignee ? `<@${assignee.discordId}>` : null,
         // Never let tutor-written text trigger @everyone/@here or role pings.
         allowed_mentions: { parse: [], users: assignee ? [assignee.discordId] : [] },
         embeds: [
