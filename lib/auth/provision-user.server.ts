@@ -269,6 +269,20 @@ export const provisionUser = async (input: CreatedProfileData): Promise<Provisio
       if (samePerson) {
         throw new ProvisionUserError(samePersonMessage(samePerson, newProfileData));
       }
+      // #968: the database refuses a new Active profile on a banned login too
+      // (block_profiles_on_banned_login); this gives the admin the reason.
+      const { data: activeBan } = await supabase
+        .from("login_bans")
+        .select("id")
+        .eq("user_id", existingUserId)
+        .is("lifted_at", null)
+        .maybeSingle()
+        .throwOnError();
+      if (activeBan) {
+        throw new ProvisionUserError(
+          `${newProfileData.email} belongs to a banned login, so nothing was added. If they're allowed back, reactivate their existing profile first, which lifts the ban.`,
+        );
+      }
     } else {
       const { newUserId, authError } = await inviteUser(newProfileData);
       if (!newUserId || authError) {

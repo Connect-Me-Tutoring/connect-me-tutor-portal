@@ -298,6 +298,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      login_bans: {
+        Row: {
+          banned_at: string;
+          banned_by: string;
+          id: number;
+          lifted_at: string | null;
+          lifted_by: string | null;
+          profile_id: string;
+          reason: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          banned_at?: string;
+          banned_by: string;
+          id?: never;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          profile_id: string;
+          reason: string;
+          user_id: string;
+        };
+        Update: {
+          banned_at?: string;
+          banned_by?: string;
+          id?: never;
+          lifted_at?: string | null;
+          lifted_by?: string | null;
+          profile_id?: string;
+          reason?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       Meetings: {
         Row: {
           created_at: string;
@@ -1297,6 +1331,10 @@ export type Database = {
           end_ts: string;
           start_ts: string;
         }[];
+      };
+      ban_profile_login: {
+        Args: { p_profile_id: string; p_reason: string };
+        Returns: undefined;
       };
       capture_pairing_length_snapshot: {
         Args: { p_captured_on?: string };

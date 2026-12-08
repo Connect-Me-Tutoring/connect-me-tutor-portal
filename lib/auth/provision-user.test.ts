@@ -13,12 +13,25 @@ const deleteUser = vi.fn();
 function builder(table: string) {
   const call: Call = { table, op: "select", args: [] };
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit", "single", "maybeSingle", "throwOnError"]) {
+  for (const m of [
+    "select",
+    "eq",
+    "is",
+    "order",
+    "limit",
+    "single",
+    "maybeSingle",
+    "throwOnError",
+  ]) {
     b[m] = (...args: unknown[]) => {
       if (m === "select" && call.op === "select") call.args = args;
       return b;
     };
   }
+  b.eq = (...args: unknown[]) => {
+    if (call.op === "select") call.args = [...call.args, ...args];
+    return b;
+  };
   b.insert = (...args: unknown[]) => {
     call.op = "insert";
     call.args = args;
@@ -79,6 +92,7 @@ describe("provisionUser", () => {
   let lastActiveProfileId: string | null;
   let settingsUpdates: unknown[];
   let pairingError: Error | null;
+  let bannedUserIds: Set<string>;
 
   beforeEach(() => {
     authUsers.clear();
@@ -91,7 +105,13 @@ describe("provisionUser", () => {
     lastActiveProfileId = null;
     settingsUpdates = [];
     pairingError = null;
+    bannedUserIds = new Set();
     respond = ({ table, op, args }) => {
+      if (table === "login_bans") {
+        // select("id"), then eq("user_id", <id>)
+        const userId = args[2] as string;
+        return { data: bannedUserIds.has(userId) ? { id: 1 } : null, error: null };
+      }
       if (table === "user_settings" && op === "update") {
         settingsUpdates.push(args[0]);
         return { data: null, error: null };
@@ -276,6 +296,19 @@ describe("provisionUser", () => {
       await provisionUser({ ...student("parent@x"), role: "Tutor" });
 
       expect(inserted?.user_id).toBe("existing-user");
+    });
+
+    it("refuses a login that was banned (#968)", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Tutor", first_name: "Old", last_name: "Tutor", status: "Inactive" },
+      ];
+      bannedUserIds.add("existing-user");
+
+      const attempt = provisionUser(student("parent@x"));
+      await expect(attempt).rejects.toBeInstanceOf(ProvisionUserError);
+      await expect(attempt).rejects.toThrow("belongs to a banned login");
+      expect(inserted).toBeNull();
+      expect(generateLink).not.toHaveBeenCalled();
     });
 
     it("still adds a sibling who shares the login", async () => {
