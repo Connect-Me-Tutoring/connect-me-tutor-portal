@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { classifyOtpSendError, otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -21,6 +22,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/utils/error";
 
 // Define your Zod schema for OTP login
 const emailSchema = z.object({
@@ -83,17 +85,27 @@ function OTPLogin() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: values.email,
-        // options: {
+        options: {
+          // Accounts are created by admins only; never sign up a new email from here.
+          shouldCreateUser: false,
           // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        // },
+        },
       });
 
-      if (error) {
-        toast.error(error.message);
+      // Unknown emails count as sent so the page doesn't reveal which emails have accounts.
+      // If a code went out moments ago (e.g. the page was reloaded), that code still
+      // works, so go to the code step instead of leaving them stuck on this one.
+      const outcome = classifyOtpSendError(error);
+      if (outcome.kind === "rate_limited" || outcome.kind === "failed") {
+        toast.error(otpSendErrorMessage(outcome)!);
         throw error;
       }
 
-      toast.success("OTP sent to your email!");
+      if (outcome.kind === "recently_sent") {
+        toast(otpSendErrorMessage(outcome)!);
+      } else {
+        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      }
       setOtpSent(true);
       emailForm.reset();
 
@@ -122,8 +134,8 @@ function OTPLogin() {
       });
 
       if (error) {
-        toast.error(error.message);
-        throw error;
+        toast.error(getErrorMessage(error, "Invalid code. Please check and try again."));
+        return;
       }
 
       if (session) {
@@ -157,9 +169,7 @@ function OTPLogin() {
               {!otpSent ? (
                 <>
                   <div className="flex flex-col gap-3 text-center">
-                    <h1 className="text-xl sm:text-2xl font-bold">
-                      Login with OTP
-                    </h1>
+                    <h1 className="text-xl sm:text-2xl font-bold">Login with OTP</h1>
                     <p className="text-sm text-gray-600">
                       Enter your email to receive a One-Time Password.
                     </p>
@@ -176,11 +186,7 @@ function OTPLogin() {
                           <FormItem>
                             <FormLabel>Email</FormLabel>
                             <FormControl>
-                              <Input
-                                type="email"
-                                placeholder="youremail@example.com"
-                                {...field}
-                              />
+                              <Input type="email" placeholder="youremail@example.com" {...field} />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -201,8 +207,7 @@ function OTPLogin() {
                   <div className="flex flex-col gap-3 text-center">
                     <h1 className="text-xl sm:text-2xl font-bold">Enter OTP</h1>
                     <p className="text-sm text-gray-600">
-                      An OTP has been sent to {emailForOtp}. Please enter it
-                      below.
+                      An OTP has been sent to {emailForOtp}. Please enter it below.
                     </p>
                   </div>
                   <Form {...otpForm} key="otp-form">

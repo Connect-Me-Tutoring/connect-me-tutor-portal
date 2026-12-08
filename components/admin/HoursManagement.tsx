@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   format,
   startOfMonth,
@@ -44,11 +45,12 @@ import {
   getEventsWithTutorMonth,
   createEvent,
   createEventsBatch,
-  removeEvent,
 } from "@/lib/actions/admin.actions";
-import { getEvents } from "@/lib/actions/event.client.actions";
-import { getTutorSessions } from "@/lib/actions/tutor.actions";
+import { removeEvent } from "@/lib/actions/event/server.actions";
+import { getEvents } from "@/lib/actions/event/client.actions";
+import { getTutorSessions } from "@/lib/actions/tutor/actions";
 import { Profile, Session, Event } from "@/types";
+import { Constants } from "@/types/database.types";
 import { toast, Toaster } from "react-hot-toast";
 import { Combobox } from "../ui/combobox";
 import { Combobox2 } from "../ui/combobox2";
@@ -67,11 +69,30 @@ import {
   getTotalHours,
   getTotalHoursRange,
   getTotalSessionHoursRange,
-} from "@/lib/actions/hours.actions";
+} from "@/lib/actions/hours/actions";
 import { resourceLimits } from "worker_threads";
 import { number } from "zod";
 import { Loader2, ChevronDown } from "lucide-react";
 import { useEvents } from "@/hooks/events";
+import { MobileCard } from "@/components/ui/mobile-card";
+import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useLoadMore } from "@/hooks/useLoadMore";
+
+// Event types offered when adding an event, from the generated enum.
+const EVENT_TYPE_OPTIONS = Constants.public.Enums.event_type;
+
+// Label for the tutor pickers. Duplicate profiles can share a name and email,
+// so include role, status, start date and a short profile id to tell them apart
+// (the combobox also matches items by label, so labels must be unique).
+const tutorPickerLabel = (tutor: Profile) => {
+  const details = [
+    tutor.role,
+    tutor.status,
+    tutor.startDate ? `started ${tutor.startDate.slice(0, 10)}` : null,
+    `ID ${tutor.id.slice(0, 8)}`,
+  ].filter(Boolean);
+  return `${tutor.firstName} ${tutor.lastName} - ${tutor.email} (${details.join(", ")})`;
+};
 
 const HoursManager = () => {
   const [tutors, setTutors] = useState<Profile[]>([]);
@@ -80,9 +101,7 @@ const HoursManager = () => {
     [key: string]: Session[];
   }>({});
   const [eventsData, setEventsData] = useState<{ [key: string]: Event[] }>({});
-  const [allTimeHours, setAllTimeHours] = useState<{ [key: string]: number }>(
-    {}
-  );
+  const [allTimeHours, setAllTimeHours] = useState<{ [key: string]: number }>({});
   const [allTimeSessionHours, setAllTimeSessionHours] = useState<{
     [key: string]: number;
   }>({});
@@ -95,9 +114,7 @@ const HoursManager = () => {
     [key: string]: { [key: string]: number };
   }>({});
 
-  const [monthlyHours, setMonthlyHours] = useState<{ [key: string]: number }>(
-    {}
-  );
+  const [monthlyHours, setMonthlyHours] = useState<{ [key: string]: number }>({});
   const [totalSessionHours, setTotalSessionHours] = useState<{
     [key: string]: number;
   }>({});
@@ -111,14 +128,10 @@ const HoursManager = () => {
 
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [isRemoveEventModalOpen, setIsRemoveEventModalOpen] = useState(false);
-  const [selectedTutorForEvent, setSelectedTutorForEvent] = useState<
-    string | null
-  >(null);
+  const [selectedTutorForEvent, setSelectedTutorForEvent] = useState<string | null>(null);
   const [newEvent, setNewEvent] = useState<Partial<Event>>({});
   const [eventsToRemove, setEventsToRemove] = useState<Event[]>([]);
-  const [selectedEventToRemove, setSelectedEventToRemove] = useState<
-    string | null
-  >(null);
+  const [selectedEventToRemove, setSelectedEventToRemove] = useState<string | null>(null);
   const [filterValue, setFilterValue] = useState<string>("");
   const [filteredTutors, setFilteredTutors] = useState<Profile[]>([]);
   const [eventType, setEventType] = useState("");
@@ -212,14 +225,11 @@ const HoursManager = () => {
       getTutorSessions(
         tutor.id,
         startOfMonth(selectedDate).toISOString(),
-        endOfMonth(selectedDate).toISOString()
-      )
+        endOfMonth(selectedDate).toISOString(),
+      ),
     );
     const eventsPromises = tutors.map((tutor) =>
-      getEventsWithTutorMonth(
-        tutor?.id,
-        startOfMonth(selectedDate).toISOString()
-      )
+      getEventsWithTutorMonth(tutor?.id, startOfMonth(selectedDate).toISOString()),
     );
 
     try {
@@ -278,7 +288,7 @@ const HoursManager = () => {
 
   const calculateAllTimeHoursBatch = async () => {
     try {
-      const data: { [key: string]: number } = await getAllHoursBatch();
+      const data = (await getAllHoursBatch()) as unknown as { [key: string]: number };
       setAllTimeHours(data);
     } catch (error) {
       toast.error("Unable to set all time hours");
@@ -298,11 +308,10 @@ const HoursManager = () => {
       const firstDay = startOfWeek(startOfMonth(selectedDate));
       const lastDay = endOfWeek(endOfMonth(selectedDate));
 
-      const data: { [key: string]: { [key: string]: number } } =
-        await getEventHoursRangeBatch(
-          firstDay.toISOString(),
-          lastDay.toISOString()
-        );
+      const data = (await getEventHoursRangeBatch(
+        firstDay.toISOString(),
+        lastDay.toISOString(),
+      )) as unknown as { [key: string]: { [key: string]: number } };
       setEventHoursData(data);
     } catch (error) {
       toast.error("Unable to get event hours");
@@ -318,15 +327,14 @@ const HoursManager = () => {
   };
 
   const calculateWeeklyHoursForMonth = async () => {
-    const monthlySessionHours: { [key: string]: { [key: string]: number } } =
-      {};
+    const monthlySessionHours: { [key: string]: { [key: string]: number } } = {};
 
     const weekPromises = weeksInMonth.map(async (week) => {
       const nextWeek = addDays(week, 7);
-      const data: { [key: string]: number } = await getSessionHoursRangeBatch(
+      const data = (await getSessionHoursRangeBatch(
         week.toISOString(),
-        nextWeek.toISOString()
-      );
+        nextWeek.toISOString(),
+      )) as unknown as { [key: string]: number };
       return {
         weekKey: week.getTime().toString(),
         data: data,
@@ -350,10 +358,10 @@ const HoursManager = () => {
       const firstDay = startOfWeek(startOfMonth(selectedDate));
       const lastDay = endOfWeek(endOfMonth(selectedDate));
 
-      const data: { [key: string]: number } = await getHoursRangeBatch(
+      const data = (await getHoursRangeBatch(
         firstDay.toISOString(),
-        lastDay.toISOString()
-      );
+        lastDay.toISOString(),
+      )) as unknown as { [key: string]: number };
       setMonthlyHours(data);
     } catch (error) {
       toast.error("Error fetching monthly hours");
@@ -362,8 +370,9 @@ const HoursManager = () => {
 
   const calculateAllTimeEventHours = async () => {
     try {
-      const data: { [key: string]: { [key: string]: number } } =
-        await getAllEventHoursBatch();
+      const data = (await getAllEventHoursBatch()) as unknown as {
+        [key: string]: { [key: string]: number };
+      };
       setEventHoursData(data);
     } catch (error) {
       toast.error("Error fetching All Time Event Hours");
@@ -375,10 +384,7 @@ const HoursManager = () => {
       const firstDay = startOfWeek(startOfMonth(selectedDate));
       const lastDay = endOfWeek(endOfMonth(selectedDate));
 
-      const data: number = await getTotalHoursRange(
-        firstDay.toISOString(),
-        lastDay.toISOString()
-      );
+      const data: number = await getTotalHoursRange(firstDay.toISOString(), lastDay.toISOString());
       setTotalMonthlyHours(data);
     } catch (error) {
       toast.error("Error fetching total monthly hours");
@@ -396,7 +402,7 @@ const HoursManager = () => {
 
   const calculateAllTimeSessionHours = async () => {
     try {
-      const data: { [key: string]: number } = await getAllSessionHoursBatch();
+      const data = (await getAllSessionHoursBatch()) as unknown as { [key: string]: number };
       setAllTimeSessionHours(data);
     } catch (error) {
       toast.error("Error fetching All Time Session Hours");
@@ -424,7 +430,7 @@ const HoursManager = () => {
 
         const data: number = await getTotalSessionHoursRange(
           week.toISOString(),
-          nextWeek.toISOString()
+          nextWeek.toISOString(),
         );
         return {
           weekKey: week.getTime().toString(),
@@ -450,10 +456,10 @@ const HoursManager = () => {
     try {
       const firstDay = startOfWeek(startOfMonth(selectedDate));
       const lastDay = endOfWeek(endOfMonth(selectedDate));
-      const data: { [key: string]: number } = await getTotalEventHoursRange(
+      const data = (await getTotalEventHoursRange(
         firstDay.toISOString(),
-        lastDay.toISOString()
-      );
+        lastDay.toISOString(),
+      )) as unknown as { [key: string]: number };
 
       setTotalEventHours(data);
     } catch (error) {
@@ -475,9 +481,7 @@ const HoursManager = () => {
   };
 
   const calculateExtraHours = (tutorId: string) => {
-    return (
-      eventsData[tutorId]?.reduce((total, event) => total + event.hours, 0) || 0
-    );
+    return eventsData[tutorId]?.reduce((total, event) => total + event.hours, 0) || 0;
   };
 
   // const calculateMonthHours = (tutorId: string) => {
@@ -501,13 +505,7 @@ const HoursManager = () => {
   });
 
   const handleAddEvent = async () => {
-    if (
-      newEvent.tutorId &&
-      newEvent.date &&
-      newEvent.hours &&
-      newEvent.summary &&
-      newEvent.type
-    ) {
+    if (newEvent.tutorId && newEvent.date && newEvent.hours && newEvent.summary && newEvent.type) {
       try {
         await createEvent(newEvent as Event);
         toast.success("Event added successfully.");
@@ -528,8 +526,7 @@ const HoursManager = () => {
     if (selectedEventToRemove) {
       try {
         const res = await removeEvent(selectedEventToRemove);
-        if (res)
-          toast.success("Event removed successfully. Refresh to view update.");
+        if (res) toast.success("Event removed successfully. Refresh to view update.");
         else toast.error("Unable to remove event");
         setIsRemoveEventModalOpen(false);
         setSelectedEventToRemove(null);
@@ -585,9 +582,7 @@ const HoursManager = () => {
   // toggle tutor in multi-select list
   const toggleSubTutor = (tutorId: string) => {
     setSelectedSubTutors((prev) =>
-      prev.includes(tutorId)
-        ? prev.filter((id) => id !== tutorId)
-        : [...prev, tutorId]
+      prev.includes(tutorId) ? prev.filter((id) => id !== tutorId) : [...prev, tutorId],
     );
   };
 
@@ -656,6 +651,12 @@ const HoursManager = () => {
     }
   };
 
+  const {
+    visibleItems: visibleTutors,
+    hasMore: hasMoreTutors,
+    loadMore: loadMoreTutors,
+  } = useLoadMore(filteredTutors);
+
   return (
     <main className="p-8">
       <div>
@@ -674,11 +675,7 @@ const HoursManager = () => {
               />
               <div className="flex space-x-4">
                 <Select
-                  value={
-                    allTimeView
-                      ? "All Time"
-                      : selectedDate?.toISOString() || "placeholder"
-                  }
+                  value={allTimeView ? "All Time" : selectedDate?.toISOString() || "placeholder"}
                   onValueChange={(value) => {
                     if (value === "All Time") {
                       setAllTimeView(true);
@@ -697,21 +694,18 @@ const HoursManager = () => {
                       All Time
                     </SelectItem>
                     {monthYearOptions.map((date) => (
-                      <SelectItem
-                        key={date.toISOString()}
-                        value={date.toISOString()}
-                      >
+                      <SelectItem key={date.toISOString()} value={date.toISOString()}>
                         {format(date, "MMMM yyyy")}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Dialog
-                  open={isAddEventModalOpen}
-                  onOpenChange={setIsAddEventModalOpen}
-                >
+                <Dialog open={isAddEventModalOpen} onOpenChange={setIsAddEventModalOpen}>
                   <DialogTrigger asChild>
-                    <Button className = "bg-connect-me-blue-2" onClick={() => setIsAddEventModalOpen(true)}>
+                    <Button
+                      className="bg-connect-me-blue-2"
+                      onClick={() => setIsAddEventModalOpen(true)}
+                    >
                       Add Event
                     </Button>
                   </DialogTrigger>
@@ -724,45 +718,32 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
-                      onValueChange={(value) =>
-                        setNewEvent({ ...newEvent, tutorId: value })
-                      }
+                      onValueChange={(value) => setNewEvent({ ...newEvent, tutorId: value })}
                     />
                     <Select
                       value={eventType}
                       onValueChange={(value) => {
                         setEventType(value);
-                        setNewEvent({ ...newEvent, type: value });
+                        setNewEvent({ ...newEvent, type: value as Event["type"] });
                       }}
                     >
                       <SelectTrigger className="">
                         <SelectValue placeholder={"Select Type"} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Tutor Referral">
-                          Tutor Referral
-                        </SelectItem>
-                        <SelectItem value="Sub Hotline">Sub Hotline</SelectItem>
-                        <SelectItem value="Additional Tutoring Hours">
-                          Additional Tutoring Hours
-                        </SelectItem>
-                        <SelectItem value="School Tutoring">
-                          School Tutoring
-                        </SelectItem>
-                        <SelectItem value="Biweekly Meeting">
-                          Biweekly Meeting
-                        </SelectItem>
-                        <SelectItem value="Other">Other</SelectItem>
+                        {EVENT_TYPE_OPTIONS.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <Input
                       type="date"
-                      onChange={(e) =>
-                        setNewEvent({ ...newEvent, date: e.target.value })
-                      }
+                      onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
                       placeholder="Date"
                     />
                     <Input
@@ -778,20 +759,20 @@ const HoursManager = () => {
 
                     <Input
                       type="text"
-                      onChange={(e) =>
-                        setNewEvent({ ...newEvent, summary: e.target.value })
-                      }
+                      onChange={(e) => setNewEvent({ ...newEvent, summary: e.target.value })}
                       placeholder="Summary"
                     />
-                    <Button className = "bg-connect-me-blue-2" onClick={handleAddEvent}>Add Event</Button>
+                    <Button className="bg-connect-me-blue-2" onClick={handleAddEvent}>
+                      Add Event
+                    </Button>
                   </DialogContent>
                 </Dialog>
-                <Dialog
-                  open={isRemoveEventModalOpen}
-                  onOpenChange={setIsRemoveEventModalOpen}
-                >
+                <Dialog open={isRemoveEventModalOpen} onOpenChange={setIsRemoveEventModalOpen}>
                   <DialogTrigger asChild>
-                    <Button className = "bg-connect-me-blue-3" onClick={() => setIsRemoveEventModalOpen(true)}>
+                    <Button
+                      className="bg-connect-me-blue-3"
+                      onClick={() => setIsRemoveEventModalOpen(true)}
+                    >
                       Remove Event
                     </Button>
                   </DialogTrigger>
@@ -804,17 +785,13 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
                       onValueChange={(value) => handleFetchEvents(value)}
                     />
                     {eventsToRemove && (
-                      <Select
-                        onValueChange={(value) =>
-                          setSelectedEventToRemove(value)
-                        }
-                      >
+                      <Select onValueChange={(value) => setSelectedEventToRemove(value)}>
                         <SelectTrigger>
                           <SelectValue placeholder="Select Event to Remove" />
                         </SelectTrigger>
@@ -823,28 +800,27 @@ const HoursManager = () => {
                             <SelectItem key={event.id} value={event.id}>
                               <div className="flex justify-between w-full">
                                 <span>
-                                  {format(parseISO(event.date), "yyyy-MM-dd")} -{" "}
-                                  {event.summary}
+                                  {format(parseISO(event.date), "yyyy-MM-dd")} - {event.summary}
                                 </span>
-                                <span className="font-semibold ml-2">
-                                  {event.hours} hrs
-                                </span>
+                                <span className="font-semibold ml-2">{event.hours} hrs</span>
                               </div>
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     )}
-                    <Button className = "bg-connect-me-3" onClick={handleRemoveEvent}>Remove Event</Button>
+                    <Button className="bg-connect-me-3" onClick={handleRemoveEvent}>
+                      Remove Event
+                    </Button>
                   </DialogContent>
                 </Dialog>
 
-                <Dialog
-                  open={isSubHoursModalOpen}
-                  onOpenChange={setIsSubHoursModalOpen}
-                >
+                <Dialog open={isSubHoursModalOpen} onOpenChange={setIsSubHoursModalOpen}>
                   <DialogTrigger asChild>
-                    <Button className="bg-connect-me-blue-2" onClick={() => setIsSubHoursModalOpen(true)}>
+                    <Button
+                      className="bg-connect-me-blue-2"
+                      onClick={() => setIsSubHoursModalOpen(true)}
+                    >
                       Add Sub Hours
                     </Button>
                   </DialogTrigger>
@@ -910,7 +886,9 @@ const HoursManager = () => {
                         onClick={() => setShowSelectedList((v) => !v)}
                       >
                         {selectedSubTutors.length} selected
-                        <ChevronDown className={`h-4 w-4 transition-transform ${showSelectedList ? "rotate-180" : ""}`} />
+                        <ChevronDown
+                          className={`h-4 w-4 transition-transform ${showSelectedList ? "rotate-180" : ""}`}
+                        />
                       </button>
                       <Button className="bg-connect-me-blue-2" onClick={handleAddSubHours}>
                         Add Hours
@@ -922,8 +900,13 @@ const HoursManager = () => {
                         {tutors
                           .filter((t) => selectedSubTutors.includes(t.id))
                           .map((t) => (
-                            <div key={t.id} className="flex items-center justify-between px-2 py-0.5">
-                              <span>{t.firstName} {t.lastName}</span>
+                            <div
+                              key={t.id}
+                              className="flex items-center justify-between px-2 py-0.5"
+                            >
+                              <span>
+                                {t.firstName} {t.lastName}
+                              </span>
                               <button
                                 type="button"
                                 className="text-xs text-red-400 hover:text-red-600"
@@ -941,152 +924,231 @@ const HoursManager = () => {
                 <Button
                   disabled={reportLoading}
                   onClick={handleDownloadHoursReport}
-                  className = "bg-connect-me-blue-4"
+                  className="bg-connect-me-blue-4"
                 >
                   Download Report
-                  {reportLoading ? (
-                    <Loader2 className="h-4 w-4 animate-spin ml-2" />
-                  ) : (
-                    ""
-                  )}
+                  {reportLoading ? <Loader2 className="h-4 w-4 animate-spin ml-2" /> : ""}
                 </Button>
               </div>
             </div>
           </div>
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="sticky left-0 z-10 bg-white">
-                  Tutor Name
-                </TableHead>
-                {allTimeView ? (
-                  <>
-                    <TableHead>All Sessions</TableHead>
-                    <TableHead>Biweekly Meetings</TableHead>
-                    <TableHead>Tutor Referral</TableHead>
-                    <TableHead>Sub Hotline</TableHead>
-                    <TableHead>Other</TableHead>
-                    <TableHead>All Time</TableHead>
-                  </>
-                ) : (
-                  <>
-                    {weeksInMonth.map((week) => (
-                      <TableHead key={week.toISOString()}>
-                        {format(week, "MMM d")} -{" "}
-                        {format(addDays(week, 6), "MMM d")}
-                      </TableHead>
-                    ))}
-                    <TableHead>Biweekly Meetings</TableHead>
-                    <TableHead>Tutor Referral</TableHead>
-                    <TableHead>Sub Hotline</TableHead>
-                    <TableHead>Other</TableHead>
-                    <TableHead>This Month</TableHead>
-                    <TableHead>All Time</TableHead>
-                  </>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {allTimeView ? (
-                ""
-              ) : (
-                <TableRow key={"total hours"}>
-                  <TableCell>Total</TableCell>
-                  {weeksInMonth.map((week) => {
-                    const hours = totalSessionHours[week.getTime().toString()]
-                      ? totalSessionHours[week.getTime().toString()] || ""
-                      : "";
-
-                    return <TableCell key={week.toString()}>{hours}</TableCell>;
-                  })}
-                  <TableCell>{totalEventHours["Biweekly Meeting"]}</TableCell>
-                  <TableCell>{totalEventHours["Tutor Referral"]}</TableCell>
-                  <TableCell>{totalEventHours["Sub Hotline"]}</TableCell>
-                  <TableCell>{totalEventHours["Other"]}</TableCell>
-                  <TableCell>{totalMonthlyHours}</TableCell>
-                  <TableCell>{totalHours}</TableCell>
-                </TableRow>
-              )}
-              {filteredTutors.map((tutor) => (
-                <TableRow key={tutor.id}>
-                  <TableCell className="sticky left-0 z-10 bg-white">
-                    {tutor.firstName} {tutor.lastName}
-                  </TableCell>
+          <div className="hidden md:block w-full">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="sticky left-0 z-10 bg-white">Tutor Name</TableHead>
                   {allTimeView ? (
                     <>
-                      {" "}
-                      <TableCell>
-                        {allTimeSessionHours[tutor.id] || ""}
-                      </TableCell>
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Biweekly Meeting"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Tutor Referral"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Sub Hotline"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>
-                        {/* {calculateExtraHours(tutor.id).toFixed(2)}
-                         */}
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Other"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>{allTimeHours[tutor.id] || ""}</TableCell>
+                      <TableHead>All Sessions</TableHead>
+                      <TableHead>Biweekly Meetings</TableHead>
+                      <TableHead>Tutor Referral</TableHead>
+                      <TableHead>Sub Hotline</TableHead>
+                      <TableHead>Other</TableHead>
+                      <TableHead>All Time</TableHead>
                     </>
                   ) : (
                     <>
-                      {weeksInMonth.map((week) => {
-                        const hours = weeklySessionHours[tutor.id]
-                          ? weeklySessionHours[tutor.id][
-                              week.getTime().toString()
-                            ] || ""
-                          : "";
-
-                        return (
-                          <TableCell key={week.toString()}>{hours}</TableCell>
-                        );
-                      })}
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Biweekly Meetings"]
-                          : ""}
-                      </TableCell>
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Tutor Referral"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Sub Hotline"] || ""
-                          : ""}
-                      </TableCell>
-
-                      <TableCell>
-                        {/* {calculateExtraHours(tutor.id).toFixed(2)}
-                         */}
-                        {eventHoursData[tutor.id]
-                          ? eventHoursData[tutor.id]["Other"] || ""
-                          : ""}
-                      </TableCell>
-                      <TableCell>{monthlyHours[tutor.id] || ""}</TableCell>
-                      <TableCell>{allTimeHours[tutor.id] || ""}</TableCell>
+                      {weeksInMonth.map((week) => (
+                        <TableHead key={week.toISOString()}>
+                          {format(week, "MMM d")} - {format(addDays(week, 6), "MMM d")}
+                        </TableHead>
+                      ))}
+                      <TableHead>Biweekly Meetings</TableHead>
+                      <TableHead>Tutor Referral</TableHead>
+                      <TableHead>Sub Hotline</TableHead>
+                      <TableHead>Other</TableHead>
+                      <TableHead>This Month</TableHead>
+                      <TableHead>All Time</TableHead>
                     </>
                   )}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {allTimeView ? (
+                  ""
+                ) : (
+                  <TableRow key={"total hours"}>
+                    <TableCell>Total</TableCell>
+                    {weeksInMonth.map((week) => {
+                      const hours = totalSessionHours[week.getTime().toString()]
+                        ? totalSessionHours[week.getTime().toString()] || ""
+                        : "";
+
+                      return <TableCell key={week.toString()}>{hours}</TableCell>;
+                    })}
+                    <TableCell>{totalEventHours["Biweekly Meeting"]}</TableCell>
+                    <TableCell>{totalEventHours["Tutor Referral"]}</TableCell>
+                    <TableCell>{totalEventHours["Sub Hotline"]}</TableCell>
+                    <TableCell>{totalEventHours["Other"]}</TableCell>
+                    <TableCell>{totalMonthlyHours}</TableCell>
+                    <TableCell>{totalHours}</TableCell>
+                  </TableRow>
+                )}
+                {filteredTutors.map((tutor) => (
+                  <TableRow key={tutor.id}>
+                    <TableCell className="sticky left-0 z-10 bg-white">
+                      <Link
+                        href={`/dashboard/hours-manager/${tutor.id}`}
+                        className="block text-blue-700 hover:underline"
+                        title="View event history"
+                      >
+                        {tutor.firstName} {tutor.lastName}
+                      </Link>
+                    </TableCell>
+                    {allTimeView ? (
+                      <>
+                        {" "}
+                        <TableCell>{allTimeSessionHours[tutor.id] || ""}</TableCell>
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Biweekly Meeting"] || ""
+                            : ""}
+                        </TableCell>
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Tutor Referral"] || ""
+                            : ""}
+                        </TableCell>
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Sub Hotline"] || ""
+                            : ""}
+                        </TableCell>
+                        <TableCell>
+                          {/* {calculateExtraHours(tutor.id).toFixed(2)}
+                           */}
+                          {eventHoursData[tutor.id] ? eventHoursData[tutor.id]["Other"] || "" : ""}
+                        </TableCell>
+                        <TableCell>{allTimeHours[tutor.id] || ""}</TableCell>
+                      </>
+                    ) : (
+                      <>
+                        {weeksInMonth.map((week) => {
+                          const hours = weeklySessionHours[tutor.id]
+                            ? weeklySessionHours[tutor.id][week.getTime().toString()] || ""
+                            : "";
+
+                          return <TableCell key={week.toString()}>{hours}</TableCell>;
+                        })}
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Biweekly Meetings"]
+                            : ""}
+                        </TableCell>
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Tutor Referral"] || ""
+                            : ""}
+                        </TableCell>
+                        <TableCell>
+                          {eventHoursData[tutor.id]
+                            ? eventHoursData[tutor.id]["Sub Hotline"] || ""
+                            : ""}
+                        </TableCell>
+
+                        <TableCell>
+                          {/* {calculateExtraHours(tutor.id).toFixed(2)}
+                           */}
+                          {eventHoursData[tutor.id] ? eventHoursData[tutor.id]["Other"] || "" : ""}
+                        </TableCell>
+                        <TableCell>{monthlyHours[tutor.id] || ""}</TableCell>
+                        <TableCell>{allTimeHours[tutor.id] || ""}</TableCell>
+                      </>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="md:hidden space-y-4">
+            {!allTimeView && (
+              <MobileCard className="bg-muted/50">
+                <div className="font-semibold text-base">Totals</div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                  <div>Biweekly Meetings</div>
+                  <div>{totalEventHours["Biweekly Meeting"] || ""}</div>
+                  <div>Tutor Referral</div>
+                  <div>{totalEventHours["Tutor Referral"] || ""}</div>
+                  <div>Sub Hotline</div>
+                  <div>{totalEventHours["Sub Hotline"] || ""}</div>
+                  <div>Other</div>
+                  <div>{totalEventHours["Other"] || ""}</div>
+                  <div>This Month</div>
+                  <div>{totalMonthlyHours}</div>
+                  <div>All Time</div>
+                  <div>{totalHours}</div>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pt-1">
+                  {weeksInMonth.map((week) => (
+                    <span
+                      key={week.toISOString()}
+                      className="shrink-0 text-xs bg-white border rounded-md px-2 py-1 whitespace-nowrap"
+                    >
+                      {format(week, "MMM d")}-{format(addDays(week, 6), "MMM d")}:{" "}
+                      {totalSessionHours[week.getTime().toString()] || 0}h
+                    </span>
+                  ))}
+                </div>
+              </MobileCard>
+            )}
+
+            {visibleTutors.map((tutor) => (
+              <MobileCard key={tutor.id}>
+                <div className="font-semibold text-base">
+                  {tutor.firstName} {tutor.lastName}
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                  {allTimeView ? (
+                    <>
+                      <div>All Sessions</div>
+                      <div>{allTimeSessionHours[tutor.id] || ""}</div>
+                      <div>Biweekly Meetings</div>
+                      <div>{eventHoursData[tutor.id]?.["Biweekly Meeting"] || ""}</div>
+                      <div>Tutor Referral</div>
+                      <div>{eventHoursData[tutor.id]?.["Tutor Referral"] || ""}</div>
+                      <div>Sub Hotline</div>
+                      <div>{eventHoursData[tutor.id]?.["Sub Hotline"] || ""}</div>
+                      <div>Other</div>
+                      <div>{eventHoursData[tutor.id]?.["Other"] || ""}</div>
+                      <div>All Time</div>
+                      <div>{allTimeHours[tutor.id] || ""}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div>Biweekly Meetings</div>
+                      <div>{eventHoursData[tutor.id]?.["Biweekly Meetings"] || ""}</div>
+                      <div>Tutor Referral</div>
+                      <div>{eventHoursData[tutor.id]?.["Tutor Referral"] || ""}</div>
+                      <div>Sub Hotline</div>
+                      <div>{eventHoursData[tutor.id]?.["Sub Hotline"] || ""}</div>
+                      <div>Other</div>
+                      <div>{eventHoursData[tutor.id]?.["Other"] || ""}</div>
+                      <div>This Month</div>
+                      <div>{monthlyHours[tutor.id] || ""}</div>
+                      <div>All Time</div>
+                      <div>{allTimeHours[tutor.id] || ""}</div>
+                    </>
+                  )}
+                </div>
+                {!allTimeView && (
+                  <div className="flex gap-2 overflow-x-auto pt-1">
+                    {weeksInMonth.map((week) => (
+                      <span
+                        key={week.toISOString()}
+                        className="shrink-0 text-xs bg-muted rounded-md px-2 py-1 whitespace-nowrap"
+                      >
+                        {format(week, "MMM d")}-{format(addDays(week, 6), "MMM d")}:{" "}
+                        {weeklySessionHours[tutor.id]?.[week.getTime().toString()] || 0}h
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </MobileCard>
+            ))}
+            <LoadMoreButton hasMore={hasMoreTutors} onClick={loadMoreTutors} />
+          </div>
         </div>
       </div>
       <Toaster />

@@ -17,19 +17,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Loader2, Circle, Edit } from "lucide-react";
-import { format, parseISO, areIntervalsOverlapping, addHours } from "date-fns";
-import { checkAvailableMeeting } from "@/lib/actions/meeting.actions";
+import { Loader2, Circle, Edit, RotateCw } from "lucide-react";
+import { addHours, areIntervalsOverlapping, format, isValid, parseISO } from "date-fns";
+import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { fetchDaySessionsFromSchedule } from "@/lib/actions/session.actions";
+import { fetchDaySessionsFromSchedule } from "@/lib/actions/session/client.actions";
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 interface EditSessionFormProps {
   session: Session;
   meetings: Meeting[];
-  handleStatusChange: (session: Session) => Promise<void>;
+  /** Resolves to whether the edit saved; the dialog stays open when it didn't. */
+  handleStatusChange: (session: Session) => Promise<boolean>;
   isDropdownItem?: boolean;
 }
 
@@ -46,10 +47,12 @@ export default function EditSessionForm({
     [key: string]: boolean;
   }>({});
   const [isUpdating, setIsUpdating] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState(false);
 
   const areMeetingsAvailable = async (s: Session) => {
     try {
       setIsChecking(true);
+      setAvailabilityError(false);
       const requestedDate = new Date(s.date);
       const sessionsToSearch = await fetchDaySessionsFromSchedule(requestedDate);
       const updatedAvail: { [key: string]: boolean } = {};
@@ -71,7 +74,7 @@ export default function EditSessionForm({
                     end: existing.date
                       ? addHours(parseISO(existing.date), existing.duration)
                       : new Date(),
-                  }
+                  },
                 )
               );
             })
@@ -80,6 +83,7 @@ export default function EditSessionForm({
       });
       setMeetingAvailability(updatedAvail);
     } catch {
+      setAvailabilityError(true);
       toast.error("Unable to check meeting availability.");
     } finally {
       setIsChecking(false);
@@ -87,6 +91,8 @@ export default function EditSessionForm({
   };
 
   const handleOpenChange = (newOpen: boolean) => {
+    // A pending save's result decides whether the dialog closes.
+    if (!newOpen && isUpdating) return;
     if (newOpen) {
       setEditedSession(session);
       areMeetingsAvailable(session);
@@ -97,16 +103,12 @@ export default function EditSessionForm({
   const onUpdate = async () => {
     setIsUpdating(true);
     try {
-      await handleStatusChange(editedSession);
-      setOpen(false);
-    } catch {
-      // toast is handled in parent
+      // The parent toasts the outcome; keep the dialog and the user's changes on failure.
+      if (await handleStatusChange(editedSession)) setOpen(false);
     } finally {
       setIsUpdating(false);
     }
   };
-
-  const durationOptions = Array.from({ length: 12 }, (_, i) => (i + 1) * 0.25);
 
   const TriggerButton = isDropdownItem ? (
     <DropdownMenuItem
@@ -146,7 +148,13 @@ export default function EditSessionForm({
                 type="datetime-local"
                 value={format(parseISO(editedSession.date), "yyyy-MM-dd'T'HH:mm")}
                 onChange={(e) => {
-                  const updated = { ...editedSession, date: new Date(e.target.value).toISOString() };
+                  const requestedDate = new Date(e.target.value);
+                  if (!isValid(requestedDate)) return;
+
+                  const updated = {
+                    ...editedSession,
+                    date: requestedDate.toISOString(),
+                  };
                   setEditedSession(updated);
                   areMeetingsAvailable(updated);
                 }}
@@ -191,37 +199,20 @@ export default function EditSessionForm({
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label>Duration</Label>
-              <Select
-                value={editedSession.duration.toString()}
-                onValueChange={(value) => {
-                  const updated = {
-                    ...editedSession,
-                    duration: parseFloat(value),
-                  };
-                  setEditedSession(updated);
-                  areMeetingsAvailable(updated);
-                }}
-                disabled={isChecking || isUpdating}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a time duration" />
-                </SelectTrigger>
-                <SelectContent>
-                  {durationOptions.map((duration) => {
-                    const minutes = (duration % 1) * 60;
-                    const hours = Math.floor(duration);
-
-                    return (
-                      <SelectItem key={duration} value={duration.toString()}>
-                        {hours} {hours === 1 ? "hour" : "hours"} {minutes} minutes
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
+            {availabilityError && !isChecking && (
+              <div className="flex items-center justify-between gap-2 text-sm text-destructive">
+                <span>Couldn&apos;t check which meeting links are free.</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => areMeetingsAvailable(editedSession)}
+                  disabled={isUpdating}
+                >
+                  <RotateCw className="mr-2 h-4 w-4" />
+                  Retry
+                </Button>
+              </div>
+            )}
             <Button
               className="w-full"
               disabled={

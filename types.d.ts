@@ -1,4 +1,4 @@
-interface Profile {
+export interface Profile {
   id: string;
   createdAt: string;
   role: "Student" | "Tutor" | "Admin";
@@ -18,14 +18,15 @@ interface Profile {
   parentEmail?: string;
   timeZone: string;
   subjects_of_interest: string[];
-  status: "Active" | "Inactive" | "Deleted";
+  status: "Active" | "Inactive";
   tutorIds: string[];
   studentNumber: string | null;
   settingsId: string;
   languages_spoken: string[];
+  orientationCompletedAt?: string | null;
 }
 
-interface Session {
+export interface Session {
   id: string;
   enrollmentId: string | null;
   createdAt: string;
@@ -34,15 +35,17 @@ interface Session {
   date: string;
   meeting?: Meeting | null;
   duration: number;
-  status: "Active" | "Complete" | "Cancelled" | "Rescheduled";
+  status:
+    "Active" | "Complete" | "Cancelled" | "Rescheduled" | "Unconfirmed" | "Student Did Not Attend";
   session_exit_form: string;
+  subject?: string | null;
   summary: string;
   isQuestionOrConcern: boolean;
   isFirstSession: boolean;
   isStandalone: boolean;
 }
 
-interface Meeting {
+export interface Meeting {
   id: string;
   createdAt: string;
   password: string;
@@ -51,7 +54,7 @@ interface Meeting {
   name: string;
 }
 
-interface Notification {
+export interface Notification {
   createdAt: string;
   id: string;
   summary: string;
@@ -64,18 +67,18 @@ interface Notification {
 }
 
 // Type for Events
-interface Event {
+export interface Event {
   createdAt: string;
   date: string;
   summary: string;
   tutorId: string;
   id: string;
   hours: number;
-  type: string;
+  type: import("@/types/database.types").Database["public"]["Enums"]["event_type"];
 }
 
 // Type for Student s
-interface Enrollment {
+export interface Enrollment {
   id: string;
   createdAt: string;
   student: Profile | null;
@@ -83,23 +86,22 @@ interface Enrollment {
   summary: string;
   startDate: string;
   endDate: string | null;
-  availability: Availability[];
-  day?: string | null;
-  startTime?: string | null;
-  endTime?: string | null;
+  day: string | null;
+  startTime: string | null;
+  endTime: string | null;
   meetingId: string;
   paused: boolean;
   duration: number;
-  frequency: string;
+  frequency: import("@/types/database.types").Database["public"]["Enums"]["session_frequency"];
 }
 
-interface Availability {
+export interface Availability {
   day: string;
   startTime: string;
   endTime: string;
 }
 
-interface CreatedProfileData {
+export interface CreatedProfileData {
   role: "Student" | "Tutor" | "Admin";
   firstName: string;
   lastName: string;

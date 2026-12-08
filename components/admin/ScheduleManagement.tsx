@@ -24,7 +24,7 @@ import {
   getDay,
 } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
-import { cn } from "@/lib/utils";
+import { cn, getEasternWeekBounds } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -50,9 +50,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -60,7 +58,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Circle, Loader2, ChevronDown, Check } from "lucide-react";
 import {
-  updateSession,
   getMeetings,
   getAllProfiles,
   getMeeting,
@@ -70,14 +67,17 @@ import {
 } from "@/lib/actions/admin.actions";
 import {
   addStandaloneSession,
+  getCompletedSessionsCount,
   removeSessionServer,
-} from "@/lib/actions/session.server.actions";
+  updateSession,
+} from "@/lib/actions/session/server.actions";
 import { addHours, areIntervalsOverlapping } from "date-fns";
 
-import { getAllSessions } from "@/lib/actions/session.actions";
-import { addSessions } from "@/lib/actions/session.actions";
-import { getProfileWithProfileId } from "@/lib/actions/user.actions";
+import { getAllSessions } from "@/lib/actions/session/client.actions";
+import { addSessions } from "@/lib/actions/session/client.actions";
+import { getProfileWithProfileId } from "@/lib/actions/user/client.actions";
 import { toast, Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import { Session, Enrollment, Meeting, Profile } from "@/types";
 import { getSessionTimespan } from "@/lib/utils";
 import {
@@ -90,17 +90,16 @@ import {
 } from "lucide-react";
 import { Textarea } from "../ui/textarea";
 import { boolean } from "zod";
-import { checkAvailableMeeting } from "@/lib/actions/meeting.actions";
-import { getAllActiveEnrollments } from "@/lib/actions/enrollment.actions";
+import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
+import { getAllActiveEnrollments } from "@/lib/actions/enrollment/client.actions";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const Schedule = () => {
   const queryClient = useQueryClient();
   const [currentWeek, setCurrentWeek] = useState(new Date());
-  const [calendarView, setCalendarView] = useState<"day" | "week" | "month">(
-    "week",
-  );
+  const [calendarView, setCalendarView] = useState<"day" | "week" | "month">("week");
   const [selectedDay, setSelectedDay] = useState(new Date());
 
   // keep currentWeek in sync when day view crosses week boundary
@@ -108,17 +107,15 @@ const Schedule = () => {
     if (calendarView === "day") setCurrentWeek(selectedDay);
   }, [selectedDay, calendarView]);
 
-  const weekEnd = endOfWeek(currentWeek).toISOString();
-  const weekStart = startOfWeek(currentWeek).toISOString();
+  // Pinned to America/New_York regardless of the admin's own browser timezone.
+  const { weekStart: weekStartDate, weekEnd: weekEndDate } = getEasternWeekBounds(currentWeek);
+  const weekEnd = weekEndDate.toISOString();
+  const weekStart = weekStartDate.toISOString();
   // adapts fetch range to whichever view is active
   const queryStart =
-    calendarView === "month"
-      ? startOfWeek(startOfMonth(currentWeek)).toISOString()
-      : weekStart;
+    calendarView === "month" ? startOfWeek(startOfMonth(currentWeek)).toISOString() : weekStart;
   const queryEnd =
-    calendarView === "month"
-      ? endOfWeek(endOfMonth(currentWeek)).toISOString()
-      : weekEnd;
+    calendarView === "month" ? endOfWeek(endOfMonth(currentWeek)).toISOString() : weekEnd;
   // const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   // const [meetings, setMeetings] = useState<Meeting[]>([]);
   // const [students, setStudents] = useState<Profile[]>([]);
@@ -127,14 +124,12 @@ const Schedule = () => {
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const [isCheckingMeetingAvailability, setIsCheckingMeetingAvailability] =
-    useState(false);
-  const [meetingAvailabilityMap, setMeetingAvailabilityMap] = useState<
-    Record<string, boolean>
-  >({});
+  const [isCheckingMeetingAvailability, setIsCheckingMeetingAvailability] = useState(false);
+  const [meetingAvailabilityMap, setMeetingAvailabilityMap] = useState<Record<string, boolean>>({});
   const [allSessions, setAllSessions] = useState<Session[]>([]);
 
   const initialMount = useRef(true);
+  const [isAddSessionOpen, setIsAddSessionOpen] = useState(false);
   const [openStudentOptions, setOpenStudentOptions] = useState(false);
   const [openTutorOptions, setOpentTutorOptions] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -182,16 +177,43 @@ const Schedule = () => {
     },
     date: new Date().toISOString(),
     summary: "",
+    isFirstSession: false,
   });
 
-  const formatDateForInput = (isoDate: string | undefined): string => {
-    if (!isoDate) return "";
-    try {
-      return format(parseISO(isoDate), "yyyy-MM-dd'T'HH:mm");
-    } catch (e) {
-      console.error("Invalid date:", e);
-      return "";
+  const formatDurationLabel = (hours: number): string => {
+    const totalMinutes = Math.round(hours * 60);
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    if (h === 0) return `${m} min`;
+    if (m === 0) return `${h} ${h === 1 ? "hour" : "hours"}`;
+    return `${h} ${h === 1 ? "hour" : "hours"} ${m} min`;
+  };
+
+  // Add Session dialog: day/start/end time inputs, from which date + duration
+  // are derived (mirrors the day/startTime/endTime pattern in AvailabilityForm).
+  const [newSessionDay, setNewSessionDay] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [newSessionStartTime, setNewSessionStartTime] = useState("");
+  const [newSessionEndTime, setNewSessionEndTime] = useState("");
+
+  const updateSessionDateAndDuration = async (day: string, startTime: string, endTime: string) => {
+    if (!day || !startTime || !endTime) return;
+    const start = new Date(`${day}T${startTime}`);
+    const end = new Date(`${day}T${endTime}`);
+    if (!isValid(start) || !isValid(end)) return;
+    if (end <= start) {
+      toast.error("End time must be after start time");
+      return;
     }
+
+    const durationMinutes = Math.round((end.getTime() - start.getTime()) / (1000 * 60));
+    const duration = Math.round((durationMinutes / 60) * 100) / 100;
+    const updatedSession: Partial<Session> = {
+      ...newSession,
+      date: start.toISOString(),
+      duration,
+    };
+    await checkMeetingAvailabilites(updatedSession as Session);
+    setNewSession(updatedSession);
   };
 
   // useEffect(() => {
@@ -223,12 +245,7 @@ const Schedule = () => {
           const end = new Date(queryEnd);
           while (cursor <= end) {
             fetches.push(
-              getAllSessions(
-                cursor.toISOString(),
-                endOfWeek(cursor).toISOString(),
-                "date",
-                true,
-              ),
+              getAllSessions(cursor.toISOString(), endOfWeek(cursor).toISOString(), "date", true),
             );
             cursor = addWeeks(cursor, 1);
           }
@@ -247,15 +264,24 @@ const Schedule = () => {
         queryKey: ["meetings"],
         queryFn: () => getMeetings(),
       },
+      {
+        // counted in the database rather than derived from `sessions` so the number stays
+        // right even if the session fetch above is ever capped. Keyed under "sessions" so
+        // the existing broad invalidations refresh it too.
+        queryKey: ["sessions", "completed", queryStart, queryEnd],
+        queryFn: () => getCompletedSessionsCount(queryStart, queryEnd),
+      },
     ],
   });
 
-  const [sessionsResult, studentsResult, tutorsResult, meetingsResult] = query;
+  const [sessionsResult, studentsResult, tutorsResult, meetingsResult, completedSessionsResult] =
+    query;
 
   const sessions = sessionsResult.data || [];
   const students = studentsResult.data || [];
   const tutors = tutorsResult.data || [];
   const meetings = meetingsResult.data || [];
+  const completedSessions = completedSessionsResult.data ?? 0;
 
   let isLoading = sessionsResult.isLoading;
 
@@ -408,10 +434,7 @@ const Schedule = () => {
   const checkMeetingAvailabilites = async (session: Session) => {
     try {
       setIsCheckingMeetingAvailability(true);
-      const updatedMeetingAvailability = await checkAvailableMeeting(
-        session,
-        meetings,
-      );
+      const updatedMeetingAvailability = await checkAvailableMeeting(session, meetings);
       setMeetingAvailabilityMap(updatedMeetingAvailability);
     } catch (error) {
       toast.error("Unable to find available meeting links");
@@ -430,9 +453,9 @@ const Schedule = () => {
       toast.success(`${newSessions.length} new sessions added successfully`);
     },
     onError: (error: any, _, context) => {
-      error.digest === "4161161223"
+      error?.digest === "4161161223"
         ? toast.error("Please wait until adding new sessions")
-        : toast.error(`Failed to add sessions. ${error.message}`);
+        : toast.error(getErrorMessage(error, "Failed to add sessions. Please try again."));
     },
     onSettled: () => {},
   });
@@ -464,25 +487,18 @@ const Schedule = () => {
     return map;
   }, [sessions]);
 
-  const getValidSessionsForDay = (day: Date) =>
-    sessionsByDay.get(format(day, "yyyy-MM-dd")) || [];
+  const getValidSessionsForDay = (day: Date) => sessionsByDay.get(format(day, "yyyy-MM-dd")) || [];
 
   const removeSessionMutation = useMutation({
     mutationFn: (sessionId: string) => removeSessionServer(sessionId),
     onMutate: async (sessionId: string) => {
       await queryClient.cancelQueries({ queryKey: ["sessions"] });
-      const prevSessions = queryClient.getQueryData<Session[]>([
-        "sessions",
-        queryStart,
-        queryEnd,
-      ]);
+      const prevSessions = queryClient.getQueryData<Session[]>(["sessions", queryStart, queryEnd]);
 
       queryClient.setQueryData(
         ["sessions", queryStart, queryEnd],
         (sessions: Session[] | undefined) =>
-          sessions
-            ? sessions.filter((session) => session.id !== sessionId)
-            : [],
+          sessions ? sessions.filter((session) => session.id !== sessionId) : [],
       );
 
       return { prevSessions };
@@ -493,10 +509,7 @@ const Schedule = () => {
     },
     onError: (error: any, sessionId, context) => {
       if (context) {
-        queryClient.setQueryData(
-          ["sessions", queryStart, queryEnd],
-          context.prevSessions,
-        );
+        queryClient.setQueryData(["sessions", queryStart, queryEnd], context.prevSessions);
       }
       console.error("Failed to remove session", error);
       toast.error("Failed to remove session");
@@ -515,7 +528,9 @@ const Schedule = () => {
       await updateSession(updatedSession);
       toast.success("Session updated successfully");
       setIsModalOpen(false);
-      fetchSessions(queryStart, queryEnd);
+      // the old call refetched into a discarded promise, so changing a status here never
+      // repainted the grid or the counts. Invalidate instead, like the remove flow does.
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
     } catch (error) {
       console.error("Failed to update session:", error);
       toast.error("Failed to update session");
@@ -523,20 +538,32 @@ const Schedule = () => {
   };
 
   const handleAddSession = async () => {
+    const missingFields: string[] = [];
+    if (!newSession.student?.id) missingFields.push("Student");
+    if (!newSession.tutor?.id) missingFields.push("Tutor");
+    if (!newSession.date || !newSession.duration) missingFields.push("Day/Start/End Time");
+    if (!newSession.meeting?.id) missingFields.push("Meeting Link");
+
+    if (missingFields.length > 0) {
+      toast.error(
+        `Missing required field${missingFields.length > 1 ? "s" : ""}: ${missingFields.join(", ")}`,
+      );
+      return;
+    }
+
     try {
-      if (newSession) {
-        await addStandaloneSession(newSession as Session);
-      }
+      await addStandaloneSession(newSession as Session);
       fetchSessions(weekStart, weekEnd);
       toast.success("Added Session");
+      setIsAddSessionOpen(false);
+      // Don't carry "First Session" over to the next session added from this dialog.
+      setNewSession((prev) => ({ ...prev, isFirstSession: false }));
     } catch (error) {
       toast.error("Unable to add session");
     }
   };
 
-  const handleInputChange = (e: {
-    target: { name: string; value: string };
-  }) => {
+  const handleInputChange = (e: { target: { name: string; value: string } }) => {
     const { name, value } = e.target;
 
     setNewSession((prev) => {
@@ -607,11 +634,12 @@ const Schedule = () => {
   const sessionStats = useMemo(
     () => ({
       totalSessions: sessions.length,
+      completedSessions,
       tutorsInvolved: new Set(sessions.map((s) => s?.tutor?.id)).size,
       studentsThisWeek: new Set(sessions.map((s) => s?.student?.id)).size,
       totalStudents: students.length,
     }),
-    [sessions, students],
+    [sessions, students, completedSessions],
   );
 
   const SessionCard = ({ session }: { session: Session }) => (
@@ -623,29 +651,40 @@ const Schedule = () => {
       className={cn(
         "rounded-md px-2 py-1 text-xs cursor-pointer border-l-2 truncate hover:shadow-md transition-shadow",
         session.status === "Complete"
-          ? "bg-green-50 border-l-green-500 text-green-900"
+          ? "bg-green-100 border-l-4 border-l-green-500 text-green-900"
           : session.status === "Cancelled"
-            ? "bg-red-50 border-l-red-500 text-red-900"
-            : session.isStandalone == true
-              ? "bg-purple-50  border-l-purple-500 text-purple-900"
-              : "bg-blue-50 border-l-blue-500 text-blue-900",
+            ? "bg-red-100 border-l-4 border-l-red-500 text-red-900 line-through opacity-80"
+            : session.status === "Student Did Not Attend"
+              ? "bg-orange-100 border-l-4 border-l-orange-500 text-orange-900"
+              : session.status === "Unconfirmed"
+                ? "bg-amber-100 border-l-4 border-l-amber-500 text-amber-900"
+                : session.isStandalone == true
+                  ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
+                  : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
       )}
     >
-      <p className="font-medium truncate">
-        {session.tutor?.firstName} {session.tutor?.lastName}
-      </p>
+      <div className="flex items-center justify-between gap-1">
+        <p className="font-medium truncate">
+          {session.tutor?.firstName} {session.tutor?.lastName}
+        </p>
+        {session.isFirstSession && (
+          <span
+            title="First Session"
+            className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200"
+          >
+            1st
+          </span>
+        )}
+      </div>
       <p className="truncate text-[11px] opacity-80">
         {session.student?.firstName} {session.student?.lastName}
       </p>
-      <p className="text-[10px] opacity-60">
-        {getSessionTimespan(session.date, session.duration)}
-      </p>
+      <p className="text-[10px] opacity-60">{getSessionTimespan(session.date, session.duration)}</p>
     </div>
   );
 
   const getHeaderText = () => {
-    if (calendarView === "day")
-      return format(selectedDay, "EEEE, MMMM d, yyyy");
+    if (calendarView === "day") return format(selectedDay, "EEEE, MMMM d, yyyy");
     if (calendarView === "month") return format(currentWeek, "MMMM yyyy");
     return `${format(weekDays[0], "MMM d")} - ${format(weekDays[6], "MMM d, yyyy")}`;
   };
@@ -665,11 +704,7 @@ const Schedule = () => {
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-3" align="start">
                   <div className="flex flex-col gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => goToDate(new Date())}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => goToDate(new Date())}>
                       Go to today
                     </Button>
                     <Input
@@ -698,16 +733,22 @@ const Schedule = () => {
                 {[
                   { color: "bg-green-500", label: "Complete" },
                   { color: "bg-red-500", label: "Cancelled" },
+                  { color: "bg-orange-500", label: "No-show" },
+                  { color: "bg-amber-500", label: "Unconfirmed" },
                   { color: "bg-blue-500", label: "Active" },
                   { color: "bg-purple-500", label: "Standalone" },
                 ].map(({ color, label }) => (
                   <span key={label} className="flex items-center gap-1">
-                    <span
-                      className={`inline-block h-2 w-2 rounded-full ${color}`}
-                    />
+                    <span className={`inline-block h-2 w-2 rounded-full ${color}`} />
                     {label}
                   </span>
                 ))}
+                <span className="flex items-center gap-1.5 border-l pl-3">
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                    1st
+                  </span>
+                  First Session
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -744,12 +785,9 @@ const Schedule = () => {
                   )}
                 </Button>
 
-                <Dialog>
+                <Dialog open={isAddSessionOpen} onOpenChange={setIsAddSessionOpen}>
                   <DialogTrigger asChild>
-                    <Button
-                      size="sm"
-                      className="bg-connect-me-blue-4 hover:bg-connect-me-blue-5"
-                    >
+                    <Button size="sm" className="bg-connect-me-blue-4 hover:bg-connect-me-blue-5">
                       Add Session
                     </Button>
                   </DialogTrigger>
@@ -783,80 +821,72 @@ const Schedule = () => {
                           }}
                           placeholder="Select a tutor"
                         />
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="startDate" className="text-right">
-                            Date
-                          </Label>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionDay">Day</Label>
                           <Input
-                            id="startDate"
-                            name="startDate"
-                            type="datetime-local"
-                            defaultValue={formatDateForInput(newSession.date)}
-                            onBlur={async (e) => {
-                              const scheduledDate = new Date(e.target.value);
-                              const updatedSession: Partial<Session> = {
-                                ...newSession,
-                                date: scheduledDate.toISOString(),
-                              };
-                              await checkMeetingAvailabilites(
-                                updatedSession as Session,
+                            id="sessionDay"
+                            name="sessionDay"
+                            type="date"
+                            value={newSessionDay}
+                            onChange={(e) => {
+                              setNewSessionDay(e.target.value);
+                              updateSessionDateAndDuration(
+                                e.target.value,
+                                newSessionStartTime,
+                                newSessionEndTime,
                               );
-                              setNewSession(updatedSession);
                             }}
                             disabled={isCheckingMeetingAvailability}
-                            className="col-span-3"
                           />
                         </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="duration" className="text-right">
-                            Duration
-                          </Label>
-                          <div className="col-span-3">
-                            <Select
-                              onValueChange={(value) => {
-                                const duration = parseFloat(value);
-                                const updatedSession: Partial<Session> = {
-                                  ...newSession,
-                                  duration,
-                                };
-                                checkMeetingAvailabilites(
-                                  updatedSession as Session,
-                                );
-                                setNewSession(updatedSession);
-                              }}
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Select a time duration" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectGroup>
-                                  <SelectLabel>Duration</SelectLabel>
-                                  {Array.from(
-                                    { length: 12 },
-                                    (_, i) => (i + 1) * 0.25,
-                                  ).map((duration) => {
-                                    const minutes = (duration % 1) * 60;
-                                    const hours = Math.floor(duration);
-                                    return (
-                                      <SelectItem
-                                        key={duration}
-                                        value={duration.toString()}
-                                      >
-                                        {hours} {hours > 1 ? "hours" : "hour"}{" "}
-                                        {minutes} minutes
-                                      </SelectItem>
-                                    );
-                                  })}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                          </div>
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionStartTime">Start Time (EST)</Label>
+                          <Input
+                            id="sessionStartTime"
+                            name="sessionStartTime"
+                            type="time"
+                            value={newSessionStartTime}
+                            onChange={(e) => {
+                              setNewSessionStartTime(e.target.value);
+                              updateSessionDateAndDuration(
+                                newSessionDay,
+                                e.target.value,
+                                newSessionEndTime,
+                              );
+                            }}
+                            disabled={isCheckingMeetingAvailability}
+                          />
                         </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label className="text-right">Meeting Link</Label>
-                          <div className="col-span-3">
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionEndTime">End Time (EST)</Label>
+                          <Input
+                            id="sessionEndTime"
+                            name="sessionEndTime"
+                            type="time"
+                            value={newSessionEndTime}
+                            onChange={(e) => {
+                              setNewSessionEndTime(e.target.value);
+                              updateSessionDateAndDuration(
+                                newSessionDay,
+                                newSessionStartTime,
+                                e.target.value,
+                              );
+                            }}
+                            disabled={isCheckingMeetingAvailability}
+                          />
+                        </div>
+                        {newSession.date && newSession.duration ? (
+                          <p className="-mt-2 text-xs text-muted-foreground">
+                            {getSessionTimespan(newSession.date, newSession.duration)} EST (
+                            {formatDurationLabel(newSession.duration)})
+                          </p>
+                        ) : null}
+                        <div className="grid gap-1.5">
+                          <Label>Meeting Link</Label>
+                          <div>
                             <Select
                               value={newSession?.meeting?.id || ""}
+                              disabled={!newSession.duration || isCheckingMeetingAvailability}
                               onValueChange={async (value) => {
                                 setNewSession({
                                   ...newSession,
@@ -866,8 +896,9 @@ const Schedule = () => {
                             >
                               <SelectTrigger>
                                 <SelectValue>
-                                  {newSession?.meeting?.name ||
-                                    "Select a meeting"}
+                                  {!newSession.duration
+                                    ? "Set a start and end time first"
+                                    : newSession?.meeting?.name || "Select a meeting"}
                                 </SelectValue>
                               </SelectTrigger>
                               <SelectContent>
@@ -891,9 +922,33 @@ const Schedule = () => {
                             </Select>
                           </div>
                         </div>
+                        <div className="flex items-center space-x-2 pt-1">
+                          <input
+                            type="checkbox"
+                            id="newIsFirstSession"
+                            checked={Boolean(newSession.isFirstSession)}
+                            onChange={(e) =>
+                              setNewSession({
+                                ...newSession,
+                                isFirstSession: e.target.checked,
+                              })
+                            }
+                            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                          <Label
+                            htmlFor="newIsFirstSession"
+                            className="text-sm font-medium cursor-pointer"
+                          >
+                            First Session
+                          </Label>
+                        </div>
                         <Button
                           onClick={handleAddSession}
-                          disabled={isCheckingMeetingAvailability}
+                          disabled={
+                            isCheckingMeetingAvailability ||
+                            !newSession.duration ||
+                            !newSession.meeting?.id
+                          }
                           className="bg-connect-me-blue-3"
                         >
                           {isCheckingMeetingAvailability ? (
@@ -915,22 +970,20 @@ const Schedule = () => {
 
           <div className="flex items-center gap-6 mt-3 pt-3 border-t text-sm text-gray-500">
             <span>
-              <span className="font-medium text-gray-700">
-                {sessionStats.totalSessions}
-              </span>{" "}
+              <span className="font-medium text-gray-700">{sessionStats.totalSessions}</span>{" "}
               sessions
             </span>
             <span>
-              <span className="font-medium text-gray-700">
-                {sessionStats.tutorsInvolved}
-              </span>{" "}
+              <span className="font-medium text-gray-700">{sessionStats.completedSessions}</span>{" "}
+              completed
+            </span>
+            <span>
+              <span className="font-medium text-gray-700">{sessionStats.tutorsInvolved}</span>{" "}
               tutors
             </span>
             <span>
-              <span className="font-medium text-gray-700">
-                {sessionStats.studentsThisWeek}
-              </span>{" "}
-              / {sessionStats.totalStudents} students
+              <span className="font-medium text-gray-700">{sessionStats.studentsThisWeek}</span> /{" "}
+              {sessionStats.totalStudents} students
             </span>
           </div>
         </div>
@@ -957,15 +1010,11 @@ const Schedule = () => {
                           isToday(day) && "bg-blue-50",
                         )}
                       >
-                        <p className="text-xs uppercase text-gray-500">
-                          {format(day, "EEE")}
-                        </p>
+                        <p className="text-xs uppercase text-gray-500">{format(day, "EEE")}</p>
                         <p
                           className={cn(
                             "mx-auto flex h-8 w-8 items-center justify-center rounded-full text-lg font-semibold",
-                            isToday(day)
-                              ? "bg-blue-600 text-white"
-                              : "text-gray-800",
+                            isToday(day) ? "bg-blue-600 text-white" : "text-gray-800",
                           )}
                         >
                           {format(day, "d")}
@@ -989,9 +1038,9 @@ const Schedule = () => {
                           </span>
                         </div>
                         {weekDays.map((day) => {
-                          const daySessions = getValidSessionsForDay(
-                            day,
-                          ).filter((s) => getSessionHour(s.date) === hour);
+                          const daySessions = getValidSessionsForDay(day).filter(
+                            (s) => getSessionHour(s.date) === hour,
+                          );
                           return (
                             <div
                               key={`${day.toISOString()}-${hour}`}
@@ -1002,10 +1051,7 @@ const Schedule = () => {
                               )}
                             >
                               {daySessions.map((session) => (
-                                <SessionCard
-                                  key={session.id}
-                                  session={session}
-                                />
+                                <SessionCard key={session.id} session={session} />
                               ))}
                             </div>
                           );
@@ -1021,21 +1067,12 @@ const Schedule = () => {
               <div className="bg-white rounded-xl shadow-sm overflow-hidden">
                 <div className="grid grid-cols-[60px_1fr]">
                   <div className="border-r border-b" />
-                  <div
-                    className={cn(
-                      "py-3 px-4 border-b",
-                      isToday(selectedDay) && "bg-blue-50",
-                    )}
-                  >
-                    <p className="text-xs text-gray-500 uppercase">
-                      {format(selectedDay, "EEEE")}
-                    </p>
+                  <div className={cn("py-3 px-4 border-b", isToday(selectedDay) && "bg-blue-50")}>
+                    <p className="text-xs text-gray-500 uppercase">{format(selectedDay, "EEEE")}</p>
                     <p
                       className={cn(
                         "text-2xl font-semibold",
-                        isToday(selectedDay)
-                          ? "text-blue-600"
-                          : "text-gray-800",
+                        isToday(selectedDay) ? "text-blue-600" : "text-gray-800",
                       )}
                     >
                       {format(selectedDay, "d")}
@@ -1044,9 +1081,9 @@ const Schedule = () => {
                 </div>
                 <div className="grid grid-cols-[60px_1fr]">
                   {HOURS.map((hour) => {
-                    const daySessions = getValidSessionsForDay(
-                      selectedDay,
-                    ).filter((s) => getSessionHour(s.date) === hour);
+                    const daySessions = getValidSessionsForDay(selectedDay).filter(
+                      (s) => getSessionHour(s.date) === hour,
+                    );
                     return (
                       <React.Fragment key={hour}>
                         <div className="border-r border-b min-h-[36px] flex items-start justify-end pr-2 pt-1">
@@ -1081,16 +1118,14 @@ const Schedule = () => {
               <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
                 <div className="min-w-[960px] overflow-hidden rounded-xl">
                   <div className="grid grid-cols-7 border-b">
-                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
-                      (d) => (
-                        <div
-                          key={d}
-                          className="border-r py-2 text-center text-xs font-medium uppercase text-gray-500 last:border-r-0"
-                        >
-                          {d}
-                        </div>
-                      ),
-                    )}
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                      <div
+                        key={d}
+                        className="border-r py-2 text-center text-xs font-medium uppercase text-gray-500 last:border-r-0"
+                      >
+                        {d}
+                      </div>
+                    ))}
                   </div>
                   <div className="grid grid-cols-7">
                     {monthDays.map((day) => {
@@ -1100,17 +1135,14 @@ const Schedule = () => {
                           key={day.toISOString()}
                           className={cn(
                             "min-h-[100px] min-w-0 border-r border-b p-1 last:border-r-0",
-                            !isSameMonth(day, currentWeek) &&
-                              "bg-gray-50 opacity-50",
+                            !isSameMonth(day, currentWeek) && "bg-gray-50 opacity-50",
                             isToday(day) && "bg-blue-50",
                           )}
                         >
                           <p
                             className={cn(
                               "mb-1 flex h-5 w-5 items-center justify-center rounded-full text-xs font-medium",
-                              isToday(day)
-                                ? "bg-blue-600 text-white"
-                                : "text-gray-600",
+                              isToday(day) ? "bg-blue-600 text-white" : "text-gray-600",
                             )}
                           >
                             {format(day, "d")}
@@ -1124,18 +1156,31 @@ const Schedule = () => {
                                   setIsModalOpen(true);
                                 }}
                                 className={cn(
-                                  "cursor-pointer truncate rounded px-1 py-0.5 text-[10px]",
+                                  "cursor-pointer truncate rounded px-1 py-0.5 text-[10px] flex items-center justify-between gap-1",
                                   session.status === "Complete"
                                     ? "bg-green-100 text-green-800"
                                     : session.status === "Cancelled"
-                                      ? "bg-red-100 text-red-800"
-                                      : session.isStandalone
-                                        ? "bg-purple-100 text-purple-800"
-                                        : "bg-blue-100 text-blue-800",
+                                      ? "bg-red-100 text-red-800 line-through opacity-80"
+                                      : session.status === "Student Did Not Attend"
+                                        ? "bg-orange-100 text-orange-800 font-medium"
+                                        : session.status === "Unconfirmed"
+                                          ? "bg-amber-100 text-amber-800"
+                                          : session.isStandalone
+                                            ? "bg-purple-100 text-purple-800"
+                                            : "bg-blue-100 text-blue-800",
                                 )}
                               >
-                                {session.tutor?.firstName} /{" "}
-                                {session.student?.firstName}
+                                <span className="truncate">
+                                  {session.tutor?.firstName} / {session.student?.firstName}
+                                </span>
+                                {session.isFirstSession && (
+                                  <span
+                                    title="First Session"
+                                    className="shrink-0 text-[8px] font-bold px-1 rounded bg-indigo-200 text-indigo-800"
+                                  >
+                                    1st
+                                  </span>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1152,7 +1197,15 @@ const Schedule = () => {
         <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Session Details</DialogTitle>
+              {/* pr-8 keeps the badge clear of the dialog's close button */}
+              <div className="flex items-center justify-between pr-8">
+                <DialogTitle>Session Details</DialogTitle>
+                {selectedSession?.isFirstSession && (
+                  <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 hover:bg-indigo-100 text-xs font-semibold">
+                    First Session
+                  </Badge>
+                )}
+              </div>
             </DialogHeader>
             {selectedSession && (
               <div className="space-y-4">
@@ -1161,7 +1214,7 @@ const Schedule = () => {
                   <Select
                     value={selectedSession?.status}
                     onValueChange={(
-                      value: "Active" | "Complete" | "Cancelled",
+                      value: "Active" | "Complete" | "Cancelled" | "Student Did Not Attend",
                     ) => {
                       if (value && selectedSession) {
                         setSelectedSession({
@@ -1172,14 +1225,13 @@ const Schedule = () => {
                     }}
                   >
                     <SelectTrigger>
-                      <SelectValue>
-                        {selectedSession?.status || "Select status"}
-                      </SelectValue>
+                      <SelectValue>{selectedSession?.status || "Select status"}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Active">Active</SelectItem>
                       <SelectItem value="Complete">Complete</SelectItem>
                       <SelectItem value="Cancelled">Cancelled</SelectItem>
+                      <SelectItem value="Student Did Not Attend">Student Did Not Attend</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1188,8 +1240,7 @@ const Schedule = () => {
                   <Select
                     value={selectedSession.tutor?.id}
                     onValueChange={async (value) => {
-                      const selectedTutor =
-                        await getProfileWithProfileId(value);
+                      const selectedTutor = await getProfileWithProfileId(value);
                       if (selectedTutor)
                         setSelectedSession({
                           ...selectedSession,
@@ -1221,8 +1272,7 @@ const Schedule = () => {
                   <Select
                     value={selectedSession.student?.id}
                     onValueChange={async (value) => {
-                      const selectedStudent =
-                        await getProfileWithProfileId(value);
+                      const selectedStudent = await getProfileWithProfileId(value);
                       if (selectedStudent)
                         setSelectedSession({
                           ...selectedSession,
@@ -1253,10 +1303,7 @@ const Schedule = () => {
                   <Label>Date</Label>
                   <Input
                     type="datetime-local"
-                    defaultValue={format(
-                      parseISO(selectedSession.date),
-                      "yyyy-MM-dd'T'HH:mm",
-                    )}
+                    defaultValue={format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")}
                     onBlur={(e) => {
                       const scheduledDate = new Date(e.target.value);
                       setSelectedSession({
@@ -1269,27 +1316,27 @@ const Schedule = () => {
                 </div>
 
                 <div>
-                  <Label>Created At</Label>
+                  <Label htmlFor="session-created-at">Created At</Label>
                   <Input
+                    id="session-created-at"
                     type="text"
                     readOnly
                     disabled
                     value={
-                      selectedSession?.createdAt || selectedSession?.created_at
-                        ? new Date(
-                            selectedSession.createdAt || selectedSession.created_at!
-                          ).toLocaleString("en-US", {
-                            timeZone: "America/New_York",
+                      selectedSession?.createdAt
+                        ? new Date(selectedSession.createdAt).toLocaleString("en-US", {
+                            timeZone: EASTERN_TIMEZONE,
                             year: "numeric",
                             month: "2-digit",
                             day: "2-digit",
                             hour: "2-digit",
                             minute: "2-digit",
                             hour12: true,
-                          }) + " EST"
+                            timeZoneName: "short",
+                          })
                         : "N/A"
                     }
-                    className="bg-gray-100 cursor-not-allowed text-gray-500"
+                    className="cursor-not-allowed bg-muted text-muted-foreground"
                   />
                 </div>
                 <div>
@@ -1318,9 +1365,7 @@ const Schedule = () => {
                           <span>{meeting.name}</span>
                           <Circle
                             className={`w-2 h-2 ml-2 ${
-                              meetingAvailabilityMap[meeting.id]
-                                ? "text-green-500"
-                                : "text-red-500"
+                              meetingAvailabilityMap[meeting.id] ? "text-green-500" : "text-red-500"
                             } fill-current`}
                           />
                         </SelectItem>
@@ -1329,9 +1374,7 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label className="text-right">
-                    Notes (Only viewable Admin Side)
-                  </Label>
+                  <Label className="text-right">Notes (Only viewable Admin Side)</Label>
                   <Textarea
                     value={selectedSession?.summary}
                     onChange={(e) =>
@@ -1342,29 +1385,41 @@ const Schedule = () => {
                     }
                   />
                 </div>
+                <div className="flex items-center space-x-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="isFirstSession"
+                    checked={Boolean(selectedSession?.isFirstSession)}
+                    onChange={(e) =>
+                      setSelectedSession({
+                        ...selectedSession,
+                        isFirstSession: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <Label htmlFor="isFirstSession" className="text-sm font-medium cursor-pointer">
+                    First Session
+                  </Label>
+                </div>
                 {(() => {
                   const rawSef = (selectedSession as any)?.session_exit_form as
-                    | string
-                    | null
-                    | undefined;
+                    string | null | undefined;
                   const sefFlags: string[] = [];
                   if ((selectedSession as any)?.isQuestionOrConcern)
                     sefFlags.push("question/concern");
-                  if ((selectedSession as any)?.isFirstSession)
-                    sefFlags.push("first session");
-                  if (selectedSession.status === "Cancelled")
-                    sefFlags.push("cancelled");
+                  if ((selectedSession as any)?.isFirstSession) sefFlags.push("first session");
+                  if (selectedSession.status === "Cancelled") sefFlags.push("cancelled");
+                  if (selectedSession.status === "Student Did Not Attend")
+                    sefFlags.push("student did not attend");
+                  if (selectedSession.status === "Unconfirmed") sefFlags.push("unconfirmed");
                   let sefReasonText = rawSef ?? "";
                   if (rawSef && rawSef.trim().startsWith("{")) {
                     try {
                       const parsed = JSON.parse(rawSef) as any;
                       sefReasonText =
-                        parsed?.reason ??
-                        parsed?.notes ??
-                        parsed?.exitReason ??
-                        rawSef;
-                      const extraFlags =
-                        parsed?.boxes ?? parsed?.flags ?? parsed?.options;
+                        parsed?.reason ?? parsed?.notes ?? parsed?.exitReason ?? rawSef;
+                      const extraFlags = parsed?.boxes ?? parsed?.flags ?? parsed?.options;
                       if (Array.isArray(extraFlags)) {
                         extraFlags
                           .filter((x) => typeof x === "string")
@@ -1376,6 +1431,9 @@ const Schedule = () => {
                   }
                   return (
                     <div>
+                      {selectedSession.subject && (
+                        <p className="text-sm mb-2">Subject: {selectedSession.subject}</p>
+                      )}
                       <Label>SEF Exit Reason</Label>
                       <Textarea
                         readOnly
@@ -1383,8 +1441,7 @@ const Schedule = () => {
                         placeholder="no session exit form yet"
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        SEF boxes:{" "}
-                        {sefFlags.length ? sefFlags.join(", ") : "none"}
+                        SEF boxes: {sefFlags.length ? sefFlags.join(", ") : "none"}
                       </p>
                     </div>
                   );

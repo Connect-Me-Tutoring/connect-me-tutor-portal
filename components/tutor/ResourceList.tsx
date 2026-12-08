@@ -1,4 +1,6 @@
 "use client";
+
+import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +27,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { MobileCard } from "@/components/ui/mobile-card";
+import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useLoadMore } from "@/hooks/useLoadMore";
 
 interface Resource {
   title: string;
@@ -44,7 +49,7 @@ const ResourceList = () => {
     const filtered = tutorResources.filter(
       (resource) =>
         resource.title.toLowerCase().includes(filterValue.toLowerCase()) ||
-        resource.description.toLowerCase().includes(filterValue.toLowerCase())
+        resource.description.toLowerCase().includes(filterValue.toLowerCase()),
     );
     setFilteredResources(filtered);
     setCurrentPage(1);
@@ -63,8 +68,14 @@ const ResourceList = () => {
 
   const paginatedResources = filteredResources.slice(
     (currentPage - 1) * rowsPerPage,
-    currentPage * rowsPerPage
+    currentPage * rowsPerPage,
   );
+
+  const {
+    visibleItems: visibleResources,
+    hasMore: hasMoreResources,
+    loadMore: loadMoreResources,
+  } = useLoadMore(filteredResources);
 
   return (
     <main className="relative p-8">
@@ -73,7 +84,7 @@ const ResourceList = () => {
       </div>
 
       <h1 className="text-3xl font-bold mb-6">Tutor Resources</h1>
-      <div className="flex space-x-6">
+      <div className="flex flex-col lg:flex-row gap-6">
         <div className="flex-grow bg-white rounded-lg shadow p-6">
           <div className="flex justify-between items-center mb-4">
             <input
@@ -85,108 +96,126 @@ const ResourceList = () => {
             />
           </div>
 
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Link</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Subject</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paginatedResources.map((resource, index) => (
-                <TableRow key={index}>
-                  <TableCell>{resource.title}</TableCell>
-                  <TableCell>{resource.description}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outline"
-                      onClick={() => window.open(resource.link, "_blank")}
-                    >
-                      Open Resource
-                    </Button>
-                  </TableCell>
-                  <TableCell>{resource.type}</TableCell>
-                  <TableCell>{resource.subject}</TableCell>
+          <div className="hidden md:block w-full">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Link</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Subject</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {paginatedResources.map((resource, index) => (
+                  <TableRow key={index}>
+                    <TableCell>{resource.title}</TableCell>
+                    <TableCell>{resource.description}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        onClick={() => window.open(resource.link, "_blank")}
+                      >
+                        Open Resource
+                      </Button>
+                    </TableCell>
+                    <TableCell>{resource.type}</TableCell>
+                    <TableCell>{resource.subject}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
 
-          <div className="mt-4 flex justify-between items-center">
-            <span>{filteredResources.length} resource(s) total.</span>
-            <div className="flex items-center space-x-2">
-              <span>Rows per page</span>
-              <Select
-                value={rowsPerPage.toString()}
-                onValueChange={handleRowsPerPageChange}
-              >
-                <SelectTrigger className="w-[70px]">
-                  <SelectValue placeholder={rowsPerPage.toString()} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="20">20</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                </SelectContent>
-              </Select>
-              <span>
-                Page {currentPage} of {totalPages}
-              </span>
-              <div className="flex space-x-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handlePageChange(1)}
-                  disabled={currentPage === 1}
-                >
-                  «
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                >
-                  ‹
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                >
-                  ›
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => handlePageChange(totalPages)}
-                  disabled={currentPage === totalPages}
-                >
-                  »
-                </Button>
+            <div className="mt-4 hidden md:flex justify-between items-center">
+              <span>{filteredResources.length} resource(s) total.</span>
+              <div className="flex items-center space-x-2">
+                <span>Rows per page</span>
+                <Select value={rowsPerPage.toString()} onValueChange={handleRowsPerPageChange}>
+                  <SelectTrigger className="w-[70px]">
+                    <SelectValue placeholder={rowsPerPage.toString()} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="20">20</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span>
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="flex space-x-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handlePageChange(1)}
+                    disabled={currentPage === 1}
+                  >
+                    «
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                  >
+                    ‹
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                  >
+                    ›
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handlePageChange(totalPages)}
+                    disabled={currentPage === totalPages}
+                  >
+                    »
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
+
+          <div className="md:hidden space-y-4">
+            {visibleResources.map((resource, index) => (
+              <MobileCard key={index}>
+                <div className="font-semibold text-base">{resource.title}</div>
+                <div className="text-sm text-muted-foreground">{resource.description}</div>
+                <div className="text-sm space-y-1">
+                  <div>Type: {resource.type}</div>
+                  <div>Subject: {resource.subject}</div>
+                </div>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => window.open(resource.link, "_blank")}
+                >
+                  Open Resource
+                </Button>
+              </MobileCard>
+            ))}
+            <LoadMoreButton hasMore={hasMoreResources} onClick={loadMoreResources} />
+          </div>
         </div>
 
-        <div className = "space-y-8">
+        <div className="space-y-8">
           {" "}
           <Card className="w-[300px] aspect-square flex flex-col justify-between">
             <CardHeader>
               <CardTitle>Tutor Handbook</CardTitle>
-              <CardDescription>
-                Read before your first tutoring session!
-              </CardDescription>
+              <CardDescription>Read before your first tutoring session!</CardDescription>
             </CardHeader>
 
             <CardContent>
               <p className="mb-4">
-                This handbook covers the expectations, policy, attendance, and
-                other necessary information for the tutors
+                This handbook covers the expectations, policy, attendance, and other necessary
+                information for the tutors
               </p>
             </CardContent>
 
@@ -196,7 +225,7 @@ const ResourceList = () => {
                 onClick={() =>
                   window.open(
                     "https://drive.google.com/file/d/13567c0r06Yp881dGcx5E5LT_miFay9Ep/view?ths=true",
-                    "_blank"
+                    "_blank",
                   )
                 }
               >
@@ -207,26 +236,18 @@ const ResourceList = () => {
           <Card className="w-[300px] aspect-square flex flex-col justify-between">
             <CardHeader>
               <CardTitle>Tutor Manual</CardTitle>
-              <CardDescription>Manual that tutors can refer to</CardDescription>
+              <CardDescription>How to use the tutor portal</CardDescription>
             </CardHeader>
 
             <CardContent>
               <p className="mb-4">
-                This manual contains helpful information for tutors.
+                Step-by-step help with pairing, sessions, exit forms, enrollments, and hours.
               </p>
             </CardContent>
 
             <CardFooter>
-              <Button
-                className="w-full"
-                onClick={() =>
-                  window.open(
-                    "https://docs.google.com/document/d/1Tzc0JA90Ghy76UdBPCRFrUcT27jOxTvqh4yxq1_xVXY/edit?tab=t.0",
-                    "_blank"
-                  )
-                }
-              >
-                Open Tutor Manual
+              <Button className="w-full" asChild>
+                <Link href="/dashboard/manual">Open Tutor Manual</Link>
               </Button>
             </CardFooter>
           </Card>
@@ -237,9 +258,7 @@ const ResourceList = () => {
             </CardHeader>
 
             <CardContent>
-              <p className="mb-4">
-                Find answers to common questions asked by tutors.
-              </p>
+              <p className="mb-4">Find answers to common questions asked by tutors.</p>
             </CardContent>
 
             <CardFooter>
@@ -248,7 +267,7 @@ const ResourceList = () => {
                 onClick={() =>
                   window.open(
                     "https://docs.google.com/document/d/1bCP9wAU75cHdgvlERH7m6kaomt3DkFRg1YqWvOHmHbo/edit?tab=t.0",
-                    "_blank"
+                    "_blank",
                   )
                 }
               >

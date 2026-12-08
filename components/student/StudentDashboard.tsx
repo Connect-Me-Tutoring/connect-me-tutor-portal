@@ -5,19 +5,18 @@ import { Input } from "@/components/ui/input";
 import ActiveSessionsTable from "./components/ActiveSessionsTable";
 import CurrentSessionsTable from "./components/CurrentSessionsTable";
 import CompletedSessionsTable from "./components/CompletedSessionsTable";
-import { getProfile } from "@/lib/actions/user.actions";
-import { updateSession, getMeetings } from "@/lib/actions/admin.actions";
-import {
-  getTutorSessions,
-  recordSessionExitForm,
-} from "@/lib/actions/tutor.actions";
-import { getAllSessions } from "@/lib/actions/session.actions";
+import { getProfile } from "@/lib/actions/user/client.actions";
+import { getMeetings } from "@/lib/actions/admin.actions";
+import { getTutorSessions } from "@/lib/actions/tutor/actions";
+import { getAllSessions } from "@/lib/actions/session/client.actions";
 import {
   rescheduleSession,
   cancelSession,
-} from "@/lib/actions/session.server.actions";
+  updateSession,
+} from "@/lib/actions/session/server.actions";
 import { Session, Profile, Meeting } from "@/types";
 import toast from "react-hot-toast";
+import { submitSessionExitFormFlow, type SessionExitFormOutcome } from "@/lib/session-exit-form";
 import {
   parseISO,
   addHours,
@@ -30,10 +29,11 @@ import {
 } from "date-fns";
 import { SelectSeparator } from "@radix-ui/react-select";
 import { Description } from "@radix-ui/react-dialog";
-import { getStudentSessions } from "@/lib/actions/student.actions";
+import { getStudentSessions } from "@/lib/actions/student/actions";
 import { useProfile } from "@/lib/contexts/profileContext";
 import SkeletonTable, { Skeleton } from "../ui/skeleton";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
+import { useLoadMore } from "@/hooks/useLoadMore";
 
 const StudentDashboard = () => {
   const SC = useDashboardContext();
@@ -45,9 +45,7 @@ const StudentDashboard = () => {
       if (!SC.profile) return;
     } catch (error) {
       console.error("Error fetching user data:", error);
-      SC.setError(
-        error instanceof Error ? error.message : "An unknown error occurred",
-      );
+      SC.setError(error instanceof Error ? error.message : "An unknown error occurred");
     } finally {
       SC.setLoading(false);
     }
@@ -67,15 +65,9 @@ const StudentDashboard = () => {
   const fetchDaySessionsFromSchedule = (session: Session) => {
     if (SC.selectedSessionDate) {
       try {
-        const startDateSearch = addHours(
-          parseISO(SC.selectedSessionDate),
-          -12,
-        ).toISOString();
+        const startDateSearch = addHours(parseISO(SC.selectedSessionDate), -12).toISOString();
 
-        const endDateSearch = addHours(
-          parseISO(SC.selectedSessionDate),
-          12,
-        ).toISOString();
+        const endDateSearch = addHours(parseISO(SC.selectedSessionDate), 12).toISOString();
         getAllSessions(startDateSearch, endDateSearch)
           .then((data) => {
             SC.setAllSessions(data);
@@ -110,9 +102,7 @@ const StudentDashboard = () => {
         session.student?.firstName
           .toLowerCase()
           .includes(SC.filterValuePastSessions.toLowerCase()) ||
-        session.student?.lastName
-          .toLowerCase()
-          .includes(SC.filterValuePastSessions.toLowerCase()),
+        session.student?.lastName.toLowerCase().includes(SC.filterValuePastSessions.toLowerCase()),
     );
     SC.setFilteredPastSessions(filtered);
     SC.setCurrentPagePastSessions(1);
@@ -143,33 +133,21 @@ const StudentDashboard = () => {
     SC.setCurrentPagePastSessions(1);
   };
 
-  const handleReschedule = async (
-    sessionId: string,
-    newDate: string,
-    meetingId: string,
-  ) => {
+  const handleReschedule = async (sessionId: string, newDate: string, meetingId: string) => {
     try {
       if (!SC.profile || !SC.profile.id) {
         console.error("No profile found cannot reschedule");
         return;
       }
 
-      const updatedSession = await rescheduleSession(
-        sessionId,
-        newDate,
-        meetingId,
-      );
+      const updatedSession = await rescheduleSession(sessionId, newDate, meetingId);
 
       if (updatedSession) {
         SC.setCurrentSessions(
-          SC.currentSessions.map((e: Session) =>
-            e.id === updatedSession.id ? updatedSession : e,
-          ),
+          SC.currentSessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
         );
         SC.setSessions(
-          SC.sessions.map((e: Session) =>
-            e.id === updatedSession.id ? updatedSession : e,
-          ),
+          SC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
         );
       }
       getUserData();
@@ -182,7 +160,11 @@ const StudentDashboard = () => {
     }
   };
 
-  const handleStatusChange = async (updatedSession: Session) => {
+  /**
+   * Returns whether the change saved, so the shared cancellation form stays open (keeping the
+   * typed reason) when it fails, as it does on the tutor dashboard.
+   */
+  const handleStatusChange = async (updatedSession: Session): Promise<boolean> => {
     try {
       // Cancellations go through the consolidated server action, which updates
       // the session and notifies the tutor in one round trip.
@@ -192,82 +174,61 @@ const StudentDashboard = () => {
         await updateSession(updatedSession);
       }
       SC.setCurrentSessions(
-        SC.currentSessions.map((e: Session) =>
-          e.id === updatedSession.id ? updatedSession : e,
-        ),
+        SC.currentSessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
       );
       SC.setSessions(
-        SC.sessions.map((e: Session) =>
-          e.id === updatedSession.id ? updatedSession : e,
-        ),
+        SC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
       );
 
-      toast.success("Session updated successfully");
+      toast.success(
+        updatedSession.status === "Cancelled"
+          ? "Session cancelled"
+          : "Session updated successfully",
+      );
+      return true;
     } catch (error) {
       console.error("Failed to update session:", error);
       toast.error("Failed to update session");
+      return false;
     }
   };
 
+  /**
+   * Returns the outcome instead of swallowing it, so the Session Exit Form knows whether to
+   * close. Dashboard state is only updated from the session the server sends back.
+   */
   const handleSessionComplete = async (
-    updatedSession: Session,
+    session: Session,
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
-  ) => {
-    try {
-      await recordSessionExitForm(updatedSession.id, notes);
-      updatedSession.status = "Complete";
-      updatedSession.isQuestionOrConcern = isQuestionOrConcern;
-      updatedSession.isFirstSession = isFirstSession;
-      await updateSession(updatedSession);
-      SC.setCurrentSessions(
-        SC.currentSessions.map((e: Session) =>
-          e.id === updatedSession.id ? updatedSession : e,
-        ),
-      );
-      SC.setSessions(
-        SC.sessions.map((e: Session) =>
-          e.id === updatedSession.id ? updatedSession : e,
-        ),
-      );
-      toast.success("Session Marked Complete");
-      SC.setIsSessionExitFormOpen(false);
-      SC.setNotes("");
-      SC.setNextClassConfirmed(false);
+    subject: string,
+    category?: string,
+  ): Promise<SessionExitFormOutcome> => {
+    const outcome = await submitSessionExitFormFlow({
+      session,
+      notes,
+      isQuestionOrConcern,
+      isFirstSession,
+      subject,
+      category,
+    });
+    if (!outcome.ok) return outcome;
 
-      //API Call to update operation logs
+    const saved = outcome.session;
+    SC.setCurrentSessions(SC.currentSessions.map((e: Session) => (e.id === saved.id ? saved : e)));
+    SC.setSessions(SC.sessions.map((e: Session) => (e.id === saved.id ? saved : e)));
+    SC.setIsSessionExitFormOpen(false);
+    SC.setNotes("");
+    SC.setNextClassConfirmed(false);
 
-      if (isQuestionOrConcern) {
-        const response = await fetch(
-          "/api/session-exit-form/questions-concerns",
-          {
-            headers: {
-              "Content-Type": "application/json",
-            },
-            method: "POST",
-            body: JSON.stringify({
-              tutorFirstName: updatedSession.tutor?.firstName,
-              tutorLastName: updatedSession.tutor?.lastName,
-              studentFirstName: updatedSession.student?.firstName,
-              studentLastName: updatedSession.student?.lastName,
-              formContent: notes,
-              tutorEmail: updatedSession.tutor?.email,
-              studentEmail: updatedSession.student?.email,
-            }),
-          },
-        );
-        const data = await response.json();
-
-        if (!data.success) {
-          toast.error("Unable to record question or concern");
-          throw new Error(data.error);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to record Session Exit Form", error);
-      toast.error("Failed to record Session Exit Form");
+    if (outcome.alreadySubmitted) {
+      toast("This Session Exit Form was already submitted.");
+      return outcome;
     }
+
+    toast.success("Session Marked Complete");
+    return outcome;
   };
 
   const paginatedSessions = SC.filteredSessions.slice(
@@ -280,9 +241,19 @@ const StudentDashboard = () => {
     SC.currentPagePastSessions * SC.rowsPerPagePastSessions,
   );
 
-  const handleInputChange = (e: {
-    target: { name: string; value: string };
-  }) => {
+  const {
+    visibleItems: visibleActiveSessions,
+    hasMore: hasMoreActiveSessions,
+    loadMore: loadMoreActiveSessions,
+  } = useLoadMore(SC.filteredSessions);
+
+  const {
+    visibleItems: visiblePastSessions,
+    hasMore: hasMorePastSessions,
+    loadMore: loadMorePastSessions,
+  } = useLoadMore(SC.filteredPastSessions);
+
+  const handleInputChange = (e: { target: { name: string; value: string } }) => {
     const { name, value } = e.target;
 
     // Helper function to handle nested updates
@@ -303,9 +274,7 @@ const StudentDashboard = () => {
     };
 
     if (SC.selectedSession) {
-      SC.setSelectedSession((prevState) =>
-        handleNestedChange({ ...prevState }, name, value),
-      );
+      SC.setSelectedSession((prevState) => handleNestedChange({ ...prevState }, name, value));
     }
   };
 
@@ -333,9 +302,7 @@ const StudentDashboard = () => {
                   placeholder="Filter sessions..."
                   className="w-64"
                   value={SC.filterValueActiveSessions}
-                  onChange={(e) =>
-                    SC.setFilterValueActiveSessions(e.target.value)
-                  }
+                  onChange={(e) => SC.setFilterValueActiveSessions(e.target.value)}
                 />
               </div>
             </div>
@@ -343,6 +310,9 @@ const StudentDashboard = () => {
               <ActiveSessionsTable
                 paginatedSessions={paginatedSessions}
                 filteredSessions={SC.filteredSessions}
+                visibleSessions={visibleActiveSessions}
+                hasMore={hasMoreActiveSessions}
+                loadMore={loadMoreActiveSessions}
                 totalPages={totalActiveSessionsPages}
                 handleStatusChange={handleStatusChange}
                 handleReschedule={handleReschedule}
@@ -367,9 +337,7 @@ const StudentDashboard = () => {
                   placeholder="Filter sessions..."
                   className="w-64"
                   value={SC.filterValuePastSessions}
-                  onChange={(e) =>
-                    SC.setFilterValuePastSessions(e.target.value)
-                  }
+                  onChange={(e) => SC.setFilterValuePastSessions(e.target.value)}
                 />
               </div>
             </div>
@@ -378,6 +346,9 @@ const StudentDashboard = () => {
               {" "}
               <CompletedSessionsTable
                 paginatedSessions={paginatedPastSessions}
+                visibleSessions={visiblePastSessions}
+                hasMore={hasMorePastSessions}
+                loadMore={loadMorePastSessions}
                 totalPages={totalPastSessionsPages}
                 handlePageChange={handlePastSessionsPageChange}
                 handleRowsPerPageChange={handlePastSessionsRowsPerPageChange}
