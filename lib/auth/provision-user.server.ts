@@ -63,17 +63,26 @@ const normalizeName = (name: string | null | undefined) =>
  * Siblings can share a parent's login, so a second Student profile on one login is
  * normal. The same person with the same role twice is not: it is an admin re-adding
  * someone who already exists, which used to leave duplicates that only deletion fixed.
+ * Tutors never share a login, so any existing Tutor profile counts as the same person.
  */
 const findSamePerson = (profiles: ExistingProfile[], input: CreatedProfileData) =>
   profiles.find(
     (p) =>
       p.role === input.role &&
-      normalizeName(p.first_name) === normalizeName(input.firstName) &&
-      normalizeName(p.last_name) === normalizeName(input.lastName),
+      // A login has at most one Tutor profile: a tutor is one person, and a sibling
+      // profile only makes sense for students. Match any Tutor profile, whatever its
+      // name, so a re-add with a differently typed name ("Sam" for "Samuel")
+      // can't leave a second, empty tutor profile the tutor then lands on.
+      (input.role === "Tutor" ||
+        (normalizeName(p.first_name) === normalizeName(input.firstName) &&
+          normalizeName(p.last_name) === normalizeName(input.lastName))),
   );
 
 const samePersonMessage = (existing: ExistingProfile, input: CreatedProfileData) => {
-  const name = `${input.firstName} ${input.lastName}`.trim();
+  // Name the existing profile: for tutors it can differ from what was typed.
+  const name =
+    `${existing.first_name ?? ""} ${existing.last_name ?? ""}`.trim() ||
+    `${input.firstName} ${input.lastName}`.trim();
   const role = input.role.toLowerCase();
   if (existing.status === "Inactive") {
     return `${name} already has an inactive ${role} profile under ${input.email}. Reactivate that profile instead of adding them again.`;
