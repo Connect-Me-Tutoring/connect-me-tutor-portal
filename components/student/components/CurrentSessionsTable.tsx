@@ -117,8 +117,8 @@ const CurrentSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {SC.currentSessions.map((session, index) => (
-              <TableRow key={index}>
+            {SC.currentSessions.map((session) => (
+              <TableRow key={session.id}>
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
@@ -183,8 +183,8 @@ const CurrentSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {SC.currentSessions.map((session, index) => (
-          <MobileCard key={index}>
+        {SC.currentSessions.map((session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 Tutoring Session with {session.tutor?.firstName} {session.tutor?.lastName}

@@ -6,7 +6,8 @@ import type { CreatedProfileData } from "@/types";
 type Call = { table: string; op: string; args: unknown[] };
 let respond: (call: Call) => unknown;
 const authUsers = new Map<string, string>(); // email -> auth user id
-const inviteUserByEmail = vi.fn();
+const generateLink = vi.fn();
+const sendMail = vi.fn();
 const deleteUser = vi.fn();
 
 function builder(table: string) {
@@ -39,13 +40,14 @@ const client = {
     data: authUsers.has(email) ? { id: authUsers.get(email) } : null,
     error: null,
   })),
-  auth: { admin: { inviteUserByEmail, deleteUser } },
+  auth: { admin: { generateLink, deleteUser } },
 };
 
 vi.mock("@/lib/supabase/server", () => ({ createAdminClient: async () => client }));
 vi.mock("@/lib/posthog", () => ({ logError: vi.fn() }));
+vi.mock("@/lib/email/mailer", () => ({ sendMail }));
 
-const { provisionUser } = await import("./provision-user.server");
+const { provisionUser, ProvisionUserError } = await import("./provision-user.server");
 
 const student = (email: string): CreatedProfileData =>
   ({
@@ -69,17 +71,40 @@ const insertedProfile = (userId: string) => ({
   status: "Active",
 });
 
+type Row = { id?: string; role: string; first_name?: string; last_name?: string; status?: string };
+
 describe("provisionUser", () => {
-  let profilesByUser: Record<string, { role: string }[]>;
+  let profilesByUser: Record<string, Row[]>;
   let inserted: { user_id: string } | null;
+  let lastActiveProfileId: string | null;
+  let settingsUpdates: unknown[];
+  let pairingError: Error | null;
 
   beforeEach(() => {
     authUsers.clear();
-    inviteUserByEmail.mockReset();
+    generateLink.mockReset();
+    sendMail.mockReset();
+    sendMail.mockResolvedValue({ data: { id: "email-1" }, error: null });
     deleteUser.mockReset();
     profilesByUser = {};
     inserted = null;
+    lastActiveProfileId = null;
+    settingsUpdates = [];
+    pairingError = null;
     respond = ({ table, op, args }) => {
+      if (table === "user_settings" && op === "update") {
+        settingsUpdates.push(args[0]);
+        return { data: null, error: null };
+      }
+      if (table === "user_settings") {
+        return {
+          data: lastActiveProfileId ? { last_active_profile_id: lastActiveProfileId } : null,
+          error: null,
+        };
+      }
+      if (table === "pairing_requests" && pairingError) {
+        return { data: null, error: pairingError };
+      }
       if (table === "Profiles" && op === "insert") {
         inserted = args[0] as { user_id: string };
         return { data: insertedProfile(inserted.user_id), error: null };
@@ -98,9 +123,11 @@ describe("provisionUser", () => {
     authUsers.set("parent@x", "existing-user");
     profilesByUser["existing-user"] = [{ role: "Student" }];
 
-    await provisionUser(student("Parent@X "));
+    const result = await provisionUser(student("Parent@X "));
 
-    expect(inviteUserByEmail).not.toHaveBeenCalled();
+    expect(result.invited).toBe(false);
+    expect(generateLink).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
     expect(inserted?.user_id).toBe("existing-user");
   });
@@ -114,20 +141,53 @@ describe("provisionUser", () => {
   });
 
   it("invites a new login when no auth user has the email", async () => {
-    inviteUserByEmail.mockImplementation(async (email: string) => {
+    generateLink.mockImplementation(async ({ email }: { email: string }) => {
       authUsers.set(email, "invited-user");
-      return { data: { user: { id: "invited-user" } }, error: null };
+      return {
+        data: {
+          user: { id: "invited-user" },
+          properties: { hashed_token: "hash123", verification_type: "invite" },
+        },
+        error: null,
+      };
     });
 
-    await provisionUser(student("new@x"));
+    const result = await provisionUser(student("new@x"));
 
-    expect(inviteUserByEmail).toHaveBeenCalledWith("new@x", expect.anything());
+    expect(result.invited).toBe(true);
+    expect(generateLink).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "invite", email: "new@x" }),
+    );
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0] as { to: string; html: string };
+    expect(mail.to).toBe("new@x");
+    expect(mail.html).toContain(
+      "/auth/confirm?token_hash=hash123&amp;type=invite&amp;next=%2Fset-password",
+    );
     expect(inserted?.user_id).toBe("invited-user");
+  });
+
+  it("removes the new login when the invite email fails to send", async () => {
+    generateLink.mockImplementation(async ({ email }: { email: string }) => {
+      authUsers.set(email, "unsent-user");
+      return {
+        data: {
+          user: { id: "unsent-user" },
+          properties: { hashed_token: "hash123", verification_type: "invite" },
+        },
+        error: null,
+      };
+    });
+    sendMail.mockResolvedValue({ data: null, error: { message: "Resend is down" } });
+
+    await expect(provisionUser(student("new@x"))).rejects.toThrow("Resend is down");
+    expect(deleteUser).toHaveBeenCalledWith("unsent-user");
+    expect(inserted).toBeNull();
   });
 
   it("cleans up a half-created invite only when it has no profiles", async () => {
     const failure = new Error("Error sending invite email");
-    inviteUserByEmail.mockImplementation(async (email: string) => {
+    generateLink.mockImplementation(async ({ email }: { email: string }) => {
       authUsers.set(email, "half-created");
       return { data: { user: null }, error: failure };
     });
@@ -137,13 +197,130 @@ describe("provisionUser", () => {
   });
 
   it("keeps a login that gained profiles if the invite then fails", async () => {
-    inviteUserByEmail.mockImplementation(async (email: string) => {
+    generateLink.mockImplementation(async ({ email }: { email: string }) => {
       authUsers.set(email, "raced-user");
       profilesByUser["raced-user"] = [{ role: "Student" }];
       return { data: { user: null }, error: new Error("User already registered") };
     });
 
     await expect(provisionUser(student("new@x"))).rejects.toThrow("already registered");
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  describe("re-adding someone whose email already has a login", () => {
+    beforeEach(() => authUsers.set("parent@x", "existing-user"));
+
+    it("refuses the same person with the same role instead of adding a duplicate", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Student", first_name: " new ", last_name: "STUDENT", status: "Active" },
+      ];
+
+      await expect(provisionUser(student("parent@x"))).rejects.toThrow(
+        "already has a student profile",
+      );
+      expect(inserted).toBeNull();
+      expect(generateLink).not.toHaveBeenCalled();
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it("points the admin at reactivation when that profile is inactive", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Student", first_name: "New", last_name: "Student", status: "Inactive" },
+      ];
+
+      const attempt = provisionUser(student("parent@x"));
+      await expect(attempt).rejects.toBeInstanceOf(ProvisionUserError);
+      await expect(attempt).rejects.toThrow("Reactivate that profile");
+      expect(inserted).toBeNull();
+    });
+
+    it("refuses a second tutor profile even when the name is typed differently", async () => {
+      profilesByUser["existing-user"] = [
+        {
+          id: "old",
+          role: "Tutor",
+          first_name: "Samuel",
+          last_name: "Rivera",
+          status: "Active",
+        },
+      ];
+
+      const attempt = provisionUser({
+        ...student("parent@x"),
+        role: "Tutor",
+        firstName: "Sam",
+        lastName: "Rivera",
+      });
+      await expect(attempt).rejects.toBeInstanceOf(ProvisionUserError);
+      await expect(attempt).rejects.toThrow("Samuel Rivera already has a tutor profile");
+      expect(inserted).toBeNull();
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it("points the admin at reactivating an inactive tutor profile", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Tutor", first_name: "Someone", last_name: "Else", status: "Inactive" },
+      ];
+
+      await expect(provisionUser({ ...student("parent@x"), role: "Tutor" })).rejects.toThrow(
+        "Reactivate that profile",
+      );
+      expect(inserted).toBeNull();
+    });
+
+    it("still adds a tutor profile to a login that only has student profiles", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "kid", role: "Student", first_name: "Kid", last_name: "Student", status: "Active" },
+      ];
+
+      await provisionUser({ ...student("parent@x"), role: "Tutor" });
+
+      expect(inserted?.user_id).toBe("existing-user");
+    });
+
+    it("still adds a sibling who shares the login", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "sib", role: "Student", first_name: "Older", last_name: "Student", status: "Active" },
+      ];
+      lastActiveProfileId = "sib";
+
+      const result = await provisionUser(student("parent@x"));
+
+      expect(inserted?.user_id).toBe("existing-user");
+      expect(result.invited).toBe(false);
+      expect(settingsUpdates).toEqual([]); // the sibling's active profile stays the default
+    });
+
+    it("opens the new profile when the login's last active profile is inactive", async () => {
+      profilesByUser["existing-user"] = [
+        { id: "old", role: "Student", first_name: "Old", last_name: "Profile", status: "Inactive" },
+      ];
+      lastActiveProfileId = "old";
+
+      const result = await provisionUser({ ...student("parent@x"), role: "Tutor" });
+
+      expect(settingsUpdates).toEqual([{ last_active_profile_id: "new-profile" }]);
+      expect(result.warning).toBeUndefined();
+    });
+  });
+
+  it("reports a pairing queue failure as a warning, not a failed add", async () => {
+    generateLink.mockImplementation(async ({ email }: { email: string }) => {
+      authUsers.set(email, "invited-user");
+      return {
+        data: {
+          user: { id: "invited-user" },
+          properties: { hashed_token: "hash123", verification_type: "invite" },
+        },
+        error: null,
+      };
+    });
+    pairingError = new Error("queue unavailable");
+
+    const result = await provisionUser(student("new@x"));
+
+    expect(result.profile.id).toBe("new-profile");
+    expect(result.warning).toMatch(/pairing queue/);
     expect(deleteUser).not.toHaveBeenCalled();
   });
 });

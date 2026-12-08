@@ -104,19 +104,7 @@ const CompletedSessionsTable = ({
                         <DropdownMenuItem onSelect={() => setNotesSession(session)}>
                           View Session Notes
                         </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            if (
-                              session.status === "Complete" ||
-                              session.status === "Student Did Not Attend"
-                            ) {
-                              handleUndoSessionExitForm(session.id);
-                            } else {
-                              TC.setSelectedSession(session);
-                              TC.setIsSessionExitFormOpen(true);
-                            }
-                          }}
-                        >
+                        <DropdownMenuItem onSelect={() => handleUndo(session)}>
                           {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
                         </DropdownMenuItem>
                       </DropdownMenuGroup>
@@ -209,19 +197,7 @@ const CompletedSessionsTable = ({
                     <DropdownMenuItem onSelect={() => setNotesSession(session)}>
                       View Session Notes
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        if (
-                          session.status === "Complete" ||
-                          session.status === "Student Did Not Attend"
-                        ) {
-                          handleUndoSessionExitForm(session.id);
-                        } else {
-                          TC.setSelectedSession(session);
-                          TC.setIsSessionExitFormOpen(true);
-                        }
-                      }}
-                    >
+                    <DropdownMenuItem onSelect={() => handleUndo(session)}>
                       {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>

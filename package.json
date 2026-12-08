@@ -25,7 +25,8 @@
     "dump:rpc": "node scripts/dump-rpc-definitions.mjs --clean --out rpc",
     "dump:best-match-resolution": "node scripts/dump-get-best-match-resolution.mjs",
     "gen:types": "bash scripts/gen-types.sh",
-    "gen:types:dev": "bash scripts/gen-types-dev.sh"
+    "gen:types:dev": "bash scripts/gen-types-dev.sh",
+    "gen:types:write": "bash scripts/gen-types-write.sh"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.83",
@@ -101,6 +102,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.14",
     "@eslint/js": "9.39.4",
     "@swc/cli": "^0.8.0",
     "@swc/core": "^1.7.22",

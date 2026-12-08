@@ -4,10 +4,8 @@
 // lib/student.actions.ts
 import { getSupabase, supabase, supabaseClient } from "@/lib/supabase/client";
 import { Profile, Session, Notification, Event, Enrollment, Meeting } from "@/types";
-import {
-  deleteScheduledEmailBeforeSessions,
-  updateScheduledEmailBeforeSessions,
-} from "./email/server.actions";
+import { updateScheduledEmailBeforeSessions } from "./email/server.actions";
+import { removeSessionServer } from "./session/server.actions";
 import { getProfileWithProfileId, getProfileByEmail } from "./user/client.actions";
 import {
   addDays,
@@ -80,7 +78,8 @@ export async function getAllProfiles(
       languages_spoken,
       status,
       student_number,
-      settings_id
+      settings_id,
+      orientation_completed_at
     `;
 
     // Build query
@@ -407,33 +406,7 @@ async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
 }
 
 export async function removeSession(sessionId: string, updateEmail: boolean = true) {
-  const { error: notificationError } = await supabase
-    .from(Table.Notifications)
-    .delete()
-    .eq("session_id", sessionId);
-
-  if (notificationError) {
-    throw notificationError;
-  }
-
-  const { error: participantEventError } = await supabase
-    .from("zoom_participant_events")
-    .update({ session_id: null })
-    .eq("session_id", sessionId);
-
-  if (participantEventError) {
-    throw participantEventError;
-  }
-
-  const { error: eventError } = await supabase.from(Table.Sessions).delete().eq("id", sessionId);
-
-  if (eventError) {
-    throw eventError;
-  }
-
-  if (updateEmail) {
-    await deleteScheduledEmailBeforeSessions(sessionId);
-  }
+  return removeSessionServer(sessionId, updateEmail);
 }
 
 /* MEETINGS */
@@ -526,24 +499,6 @@ export async function getAllEnrollments(): Promise<Enrollment[] | null> {
   }
 }
 
-export async function pauseEnrollmentOverSummer(enrollment: Enrollment) {
-  try {
-    const { data, error } = await supabase
-      .from(Table.Enrollments)
-      .update({ paused: enrollment.paused })
-      .eq("id", enrollment.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return enrollment;
-  } catch (error) {
-    console.error("Unable to pause/unpause enrollment over summer");
-    throw error;
-  }
-}
-
 export async function getMeeting(id: string): Promise<Meeting | null> {
   try {
     // Fetch meeting details from Supabase
@@ -595,7 +550,8 @@ export async function getEventsWithTutorMonth(
         date,
         summary,
         tutor_id,
-        hours
+        hours,
+        type
       `,
       )
       .eq("tutor_id", tutorId) // Filter by tutor IDs
@@ -663,39 +619,6 @@ export async function createEventsBatch(events: Event[]) {
 
   const { error } = await supabase.from("Events").insert(rows);
   if (error) throw error;
-}
-
-export async function removeEvent(eventId: string): Promise<boolean> {
-  try {
-    // Validate eventId format
-    if (!eventId || typeof eventId !== "string") {
-      console.error("Invalid event ID provided:", eventId);
-      return false;
-    }
-
-    // Attempt to delete the event
-    const { data, error, count } = await supabase
-      .from("Events")
-      .delete()
-      .eq("id", eventId)
-      .select(); // Add this to get back the deleted record
-
-    if (error) {
-      console.error("Error deleting event:", error);
-      throw error;
-    }
-
-    // Check if any records were actually deleted
-    if (!data || data.length === 0) {
-      console.warn(`No event found with ID: ${eventId}`);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error("Failed to remove event:", error);
-    throw error;
-  }
 }
 
 /* NOTIFICATIONS */

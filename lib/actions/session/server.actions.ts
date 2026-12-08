@@ -32,14 +32,19 @@ import {
   sendTutorSessionCancellationEmail,
   updateScheduledEmailBeforeSessions,
 } from "../email/server.actions";
-import { logError, logEvent } from "@/lib/posthog";
+import { logDestructiveActivity, logError, logEvent } from "@/lib/posthog";
 import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import {
+  buildSessionDeletionSnapshot,
+  SESSION_DELETION_AUDIT_SELECT,
+} from "@/lib/audit/deletion-audit";
 
 import { startOfWeek, endOfWeek, subDays, parseISO, format, addDays } from "date-fns"; // Only use date-fns
 
 import * as DateFNS from "date-fns-tz";
 import { ZoomSessionResolution } from "./actions";
 import { assertRoomFreeForSession } from "../meeting/room-conflicts.server";
+import { getErrorMessage } from "@/lib/utils/error";
 const { fromZonedTime } = DateFNS;
 
 async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
@@ -442,7 +447,7 @@ export async function cancelSession(session: Session, actor: "tutor" | "student"
 }
 
 export async function removeSessionServer(sessionId: string, updateEmail: boolean = true) {
-  await requireAdmin();
+  const auth = await requireAdmin();
   const supabase = await createAdminClient();
 
   const { error: notificationError } = await supabase
@@ -459,9 +464,32 @@ export async function removeSessionServer(sessionId: string, updateEmail: boolea
 
   if (participantEventError) throw participantEventError;
 
-  const { error: sessionError } = await supabase.from(Table.Sessions).delete().eq("id", sessionId);
+  const { data: deletedSession, error: sessionError } = await supabase
+    .from(Table.Sessions)
+    .delete()
+    .eq("id", sessionId)
+    .select(SESSION_DELETION_AUDIT_SELECT)
+    .maybeSingle();
 
   if (sessionError) throw sessionError;
+
+  // Already deleted (e.g. another admin got there first): nothing new to audit, but the
+  // scheduled reminder cleanup below is still safe to run.
+  if (deletedSession) {
+    await logDestructiveActivity({
+      actor: {
+        type: "user",
+        userId: auth.user.id,
+        profileId: auth.profile.id,
+        role: auth.profile.role,
+      },
+      source: "removeSessionServer",
+      reason: "manual_session_deletion",
+      resourceType: "session",
+      resourceId: sessionId,
+      deletedObject: buildSessionDeletionSnapshot(deletedSession),
+    });
+  }
 
   if (updateEmail) {
     await deleteScheduledEmailBeforeSessions(sessionId);
@@ -1322,6 +1350,90 @@ export async function rescheduleSession(
     throw error;
   }
 }
+export type EditSessionResult = { ok: true; session: Session } | { ok: false; error: string };
+
+const EDIT_SESSION_FALLBACK_ERROR = "Couldn't update the session. Please try again.";
+
+/**
+ * Tutor edit of a session's date and Zoom link. Writes only those two columns: duration and
+ * participants are admin-only (guard_session_columns), so resending them from a stale client
+ * copy made tutor saves fail. Returns the outcome instead of throwing because Next.js redacts
+ * thrown server-action errors in production, which would hide e.g. the room-taken message.
+ */
+export async function editSession(
+  sessionId: string,
+  date: string,
+  meetingId: string,
+): Promise<EditSessionResult> {
+  try {
+    const requestedDate = new Date(date);
+    if (!date || Number.isNaN(requestedDate.getTime())) {
+      return { ok: false, error: "Please choose a valid date and time." };
+    }
+    if (!meetingId) {
+      return { ok: false, error: "Please choose a Zoom link." };
+    }
+
+    const supabase = await createClient();
+    const { data: existing, error: existingError } = await supabase
+      .from(Table.Sessions)
+      .select("id, tutor_id, enrollment_id, status, duration")
+      .eq("id", sessionId)
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+    if (!existing) return { ok: false, error: "Session not found." };
+
+    // Only the session's tutor (or an admin) may edit it, not its student.
+    await requireSessionAccess({ tutor_id: existing.tutor_id });
+
+    if (existing.status !== "Active") {
+      return { ok: false, error: "Only active sessions can be edited." };
+    }
+
+    await assertRoomFreeForSession(
+      { meetingId, date: requestedDate.toISOString(), durationHours: existing.duration || 1 },
+      { sessionId, enrollmentId: existing.enrollment_id },
+    );
+
+    const { data, error } = await supabase
+      .from(Table.Sessions)
+      .update({ date: requestedDate.toISOString(), meeting_id: meetingId })
+      .eq("id", sessionId)
+      // Repeat the Active check in the write: the session may have been cancelled or completed
+      // (another tab, the SEF) since it was read above.
+      .eq("status", "Active")
+      .select(
+        `*,
+        tutor:Profiles!tutor_id(*),
+        student:Profiles!student_id(*),
+        meeting:Meetings!meeting_id(*)`,
+      )
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return { ok: false, error: "Only active sessions can be edited." };
+
+    const session = tableToInterfaceSessions(data);
+
+    // The edit is saved; a reminder reschedule failure must not report it as failed.
+    try {
+      await updateScheduledEmailBeforeSessions(session.id);
+    } catch (emailError) {
+      console.error("Session edited, but reminder update failed:", emailError);
+      await logError(emailError, { session_id: sessionId }, "email_error").catch(console.error);
+    }
+
+    return { ok: true, session };
+  } catch (error) {
+    console.error("Unable to edit session:", error);
+    await logError(error, { session_id: sessionId, date, meetingId }, "session_error").catch(
+      console.error,
+    );
+    return { ok: false, error: getErrorMessage(error, EDIT_SESSION_FALLBACK_ERROR) };
+  }
+}
+
 export async function addStandaloneSession(
   session: Session,
   scheduleEmail: boolean = true,

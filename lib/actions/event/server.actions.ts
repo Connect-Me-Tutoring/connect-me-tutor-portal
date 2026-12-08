@@ -1,8 +1,10 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { Event } from "@/types";
-import { logEvent, logError } from "@/lib/posthog";
+import { logDestructiveActivity, logEvent, logError } from "@/lib/posthog";
+import { Table } from "@/lib/supabase/tables";
+import { requireAdmin, requireTutorProfileAccess } from "../auth/authz.server";
 
 /* EVENTS */
 export async function getEvents(
@@ -23,7 +25,8 @@ export async function getEvents(
         date,
         summary,
         tutor_id,
-        hours
+        hours,
+        type
       `,
       )
       .eq("tutor_id", tutorId);
@@ -69,4 +72,91 @@ export async function getEvents(
     );
     throw error;
   }
+}
+
+export interface TutorEventHistory {
+  tutor: { id: string; firstName: string; lastName: string; email: string };
+  events: Event[];
+}
+
+/** Every event ever logged for a tutor, newest first. Null when the tutor doesn't exist. */
+export async function getTutorEventHistory(tutorId: string): Promise<TutorEventHistory | null> {
+  await requireTutorProfileAccess(tutorId);
+  const supabase = await createClient();
+
+  const [{ data: tutor, error: tutorError }, { data: events, error: eventsError }] =
+    await Promise.all([
+      supabase
+        .from(Table.Profiles)
+        .select("id, first_name, last_name, email")
+        .eq("id", tutorId)
+        .eq("role", "Tutor")
+        .maybeSingle(),
+      supabase
+        .from(Table.Events)
+        .select("id, created_at, date, summary, tutor_id, hours, type")
+        .eq("tutor_id", tutorId)
+        .order("date", { ascending: false, nullsFirst: false }),
+    ]);
+
+  const error = tutorError ?? eventsError;
+  if (error) {
+    await logError(error, { action: "getTutorEventHistory", tutorId }, "event_error");
+    throw error;
+  }
+  if (!tutor) return null;
+
+  return {
+    tutor: {
+      id: tutor.id,
+      firstName: tutor.first_name ?? "",
+      lastName: tutor.last_name ?? "",
+      email: tutor.email ?? "",
+    },
+    events: (events ?? []).map((event) => ({
+      createdAt: event.created_at,
+      id: event.id,
+      summary: event.summary ?? "",
+      tutorId: event.tutor_id ?? "",
+      date: event.date ?? "",
+      hours: event.hours ?? 0,
+      type: event.type,
+    })),
+  };
+}
+
+export async function removeEvent(eventId: string): Promise<boolean> {
+  if (!eventId || typeof eventId !== "string") return false;
+
+  const auth = await requireAdmin();
+  const supabase = await createAdminClient();
+  const { data, error } = await supabase
+    .from("Events")
+    .delete()
+    .eq("id", eventId)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    await logError(error, { action: "removeEvent", event_id: eventId }, "event_error");
+    throw error;
+  }
+
+  if (!data) return false;
+
+  await logDestructiveActivity({
+    actor: {
+      type: "user",
+      userId: auth.user.id,
+      profileId: auth.profile.id,
+      role: auth.profile.role,
+    },
+    source: "removeEvent",
+    reason: "manual_event_deletion",
+    resourceType: "event",
+    resourceId: eventId,
+    deletedObject: data,
+  });
+
+  return true;
 }

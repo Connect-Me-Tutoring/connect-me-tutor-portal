@@ -3,6 +3,8 @@ import React, { useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Session } from "@/types";
+import { cancelSession } from "@/lib/actions/session/server.actions";
+import { undoCancelSession } from "@/lib/actions/tutor/actions";
 import { DashboardContextProvider, useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { SessionExitFormTrigger } from "../components/SessionExitForm";
 import TutorDashboard from "./TutorDashboard";
@@ -38,9 +40,8 @@ vi.mock("@/lib/actions/email/server.actions", () => ({
   updateScheduledEmailBeforeSessions: vi.fn(),
 }));
 vi.mock("react-hot-toast", () => ({ default: { success: toastSuccess, error: toastError } }));
-vi.mock("../components/CancellationForm", () => ({ default: () => null }));
-// Keep the actual form, trigger, Radix dialog, and context. Represent the four table
-// placements without rendering unrelated rescheduling/cancellation controls.
+vi.mock("../components/EditSessionForm", () => ({ default: () => null }));
+// Represent the two This Week placements while keeping the actual Active Sessions table.
 vi.mock("../components/CurrentSessionsTable", () => ({
   default: function CurrentSessionsTable() {
     const tc = useDashboardContext();
@@ -52,26 +53,19 @@ vi.mock("../components/CurrentSessionsTable", () => ({
     ));
   },
 }));
-vi.mock("../components/ActiveSessionsTable", () => ({
-  default: function ActiveSessionsTable() {
-    const tc = useDashboardContext();
-    return tc.sessions.map((s) => (
-      <React.Fragment key={s.id}>
-        <SessionExitFormTrigger currSession={s} />
-        <SessionExitFormTrigger currSession={s} />
-      </React.Fragment>
-    ));
-  },
-}));
 vi.mock("../components/CompletedSessionsTable", () => ({
-  default: function CompletedSessionsTable({ handleUndoSessionExitForm }: any) {
+  default: function CompletedSessionsTable({ handleUndoSessionExitForm, handleUndoCancel }: any) {
     const tc = useDashboardContext();
     return (
       <div data-testid="past-sessions">
         {tc.pastSessions.map((s) => (
           <div key={s.id}>
             {s.status}: {s.session_exit_form}
-            <button onClick={() => handleUndoSessionExitForm(s.id)}>Undo SEF</button>
+            {s.status === "Cancelled" ? (
+              <button onClick={() => handleUndoCancel(s.id)}>Undo cancellation</button>
+            ) : (
+              <button onClick={() => handleUndoSessionExitForm(s.id)}>Undo SEF</button>
+            )}
           </div>
         ))}
       </div>
@@ -120,13 +114,13 @@ function ObserveContext() {
   return null;
 }
 // Mirrors the dashboard page: only Active sessions are active; everything else is past
-function setup(session = { ...originalSession }) {
+function setup(session = { ...originalSession }, thisWeek = true) {
   const isActive = session.status === "Active";
   render(
     <DashboardContextProvider
       initialProfile={{ id: "tutor-1" } as Profile}
       params={{
-        initialCurrentSessions: [session],
+        initialCurrentSessions: thisWeek ? [session] : [],
         initialActiveSessions: isActive ? [session] : [],
         initialPastSessions: isActive ? [] : [session],
         initialMeetings: [],
@@ -153,6 +147,9 @@ const savedResult = ({ sessionId, notes, subject, isQuestionOrConcern, isFirstSe
 });
 function openAndFill() {
   fireEvent.click(screen.getAllByRole("button", { name: "Submit overdue SEF" })[0]);
+  fillForm();
+}
+function fillForm() {
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "We covered fractions." } });
   fireEvent.change(screen.getByRole("combobox", { name: "Subject" }), {
     target: { value: "Math" },
@@ -173,17 +170,106 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Advance cancellation", () => {
+  it.each([
+    { layout: "desktop", menuIndex: 0, thisWeek: true },
+    { layout: "mobile", menuIndex: 1, thisWeek: false },
+  ])("saves and displays a cancellation from the $layout menu", async ({ menuIndex, thisWeek }) => {
+    const session = setup(
+      {
+        ...originalSession,
+        date: "2100-01-01T12:00:00Z",
+        status: "Active",
+        student: { firstName: "Test", lastName: "Student" } as Profile,
+      },
+      thisWeek,
+    );
+    const cancelled = {
+      ...session,
+      status: "Cancelled" as const,
+      session_exit_form: "Other Reason: Family trip",
+    };
+    vi.mocked(cancelSession).mockResolvedValueOnce(cancelled);
+
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Session actions" })[menuIndex], {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" }));
+    const confirm = await screen.findByRole("button", { name: "Submit" });
+    expect(screen.getByText(/your session with Test Student/)).toBeTruthy();
+    // The session hasn't happened yet, so it can't be recorded as a no-show.
+    expect(screen.queryByRole("radio", { name: "Student Did Not Attend" })).toBeNull();
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+    expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Other cancellation reason"), {
+      target: { value: "  Family trip " },
+    });
+    expect((confirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(context.pastSessions).toEqual([cancelled]));
+    expect(cancelSession).toHaveBeenCalledExactlyOnceWith(cancelled, "tutor");
+    expect(context.currentSessions).toEqual(thisWeek ? [cancelled] : []);
+    expect(context.sessions).toEqual([]);
+    expect(context.filteredSessions).toEqual([]);
+    expect(context.filteredPastSessions).toEqual([cancelled]);
+    expect(screen.getByTestId("past-sessions").textContent).toContain("Cancelled");
+
+    vi.mocked(undoCancelSession).mockResolvedValueOnce({ id: session.id });
+    fireEvent.click(screen.getByRole("button", { name: "Undo cancellation" }));
+
+    await waitFor(() => expect(context.sessions).toEqual([session]));
+    expect(undoCancelSession).toHaveBeenCalledExactlyOnceWith(session.id, "Active");
+    expect(context.pastSessions).toEqual([]);
+    expect(context.currentSessions).toEqual(thisWeek ? [session] : []);
+  });
+
+  it("opens the exit form instead of restoring a cancellation whose time has passed", async () => {
+    setup({ ...originalSession, status: "Cancelled", session_exit_form: "Sick" });
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Undo cancellation" })[0]);
+
+    await waitFor(() => expect(context.isSessionExitFormOpen).toBe(true));
+    expect(undoCancelSession).not.toHaveBeenCalled();
+    expect(context.sessions).toEqual([]);
+    expect(context.pastSessions).toHaveLength(1);
+  });
+});
+
 describe("SEF submission", () => {
-  it("requires a subject even when notes and confirmation are filled", () => {
+  it("requires a subject even when notes and confirmation are filled", async () => {
     setup();
     openAndFill();
     fireEvent.change(screen.getByRole("combobox", { name: "Subject" }), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-    expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    const submit = screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement;
+    // Submit stays clickable so the tutor learns what's missing instead of facing a dead button.
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    expect(await screen.findByText("Please select a subject.")).toBeTruthy();
+    expect(screen.queryByText(/Please describe/)).toBeNull();
+    expect(screen.queryByText(/Please confirm/)).toBeNull();
     expect(submitSessionExitForm).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("explains every missing field when an empty form is submitted", async () => {
+    setup();
+    fireEvent.click(screen.getAllByRole("button", { name: "Submit overdue SEF" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByText("Please select a subject.")).toBeTruthy();
+    expect(screen.getByText("Please describe what you covered in this session.")).toBeTruthy();
+    expect(
+      screen.getByText("Please confirm your student knows about your next class."),
+    ).toBeTruthy();
+
+    // A concern swaps the next-class confirmation for an issue category.
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByText("Please select an issue category.")).toBeTruthy();
+    expect(screen.getByText("Please describe your question or concern.")).toBeTruthy();
+    expect(screen.queryByText(/Please confirm/)).toBeNull();
+    expect(submitSessionExitForm).not.toHaveBeenCalled();
   });
 
   it("opens one dialog across all four table triggers and submits an overdue session", async () => {
@@ -294,7 +380,7 @@ describe("SEF submission", () => {
     }
   });
 
-  it("saves nothing when the concern can't be sent, keeps the fields, then saves on retry", async () => {
+  it("still saves the SEF when the concern can't be sent, and tells the tutor to contact support", async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -307,19 +393,31 @@ describe("SEF submission", () => {
       target: { value: "technical" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("question or concern");
-    expect(submitSessionExitForm).not.toHaveBeenCalled();
-    expect(
-      screen
-        .getByRole("checkbox", { name: "I have a question or a concern" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(
-      (screen.getByRole("combobox", { name: "Issue Category" }) as HTMLSelectElement).value,
-    ).toBe("technical");
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Session Marked Complete"));
+    expect(submitSessionExitForm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ isQuestionOrConcern: true, concernDeliveryFailed: true }),
+    );
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("couldn't send your question or concern"),
+      expect.anything(),
+    );
+    expect(toastError.mock.calls[0][0]).toContain("contact Connect Me support");
+    expect(context.pastSessions[0].isQuestionOrConcern).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not flag a concern that was delivered", async () => {
+    setup();
+    openAndFill();
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
+      target: { value: "technical" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledOnce());
-    expect(context.pastSessions[0].isQuestionOrConcern).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(submitSessionExitForm.mock.calls[0][0]).not.toHaveProperty("concernDeliveryFailed");
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   it.each(["Complete", "Cancelled", "Student Did Not Attend"] as const)(
@@ -337,21 +435,53 @@ describe("SEF submission", () => {
     },
   );
 
-  it("does not submit a cancelled session opened through another dashboard action", async () => {
-    const session = setup({ ...originalSession, status: "Cancelled" });
+  it("submits the SEF for a past cancellation the tutor undid", async () => {
+    setup({ ...originalSession, status: "Cancelled", session_exit_form: "Sick" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Undo cancellation" })[0]);
+    await waitFor(() => expect(context.isSessionExitFormOpen).toBe(true));
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Session Marked Complete"));
+    expect(submitSessionExitForm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ sessionId: originalSession.id, subject: "Math" }),
+    );
+    expect(undoCancelSession).not.toHaveBeenCalled();
+    expect(context.pastSessions).toHaveLength(1);
+    expect(context.pastSessions[0].status).toBe("Complete");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("explains instead of failing silently when an upcoming cancellation's form is submitted", async () => {
+    const session = setup({
+      ...originalSession,
+      date: "2100-01-01T12:00:00Z",
+      status: "Cancelled",
+    });
     await act(async () => {
       context.setSelectedSession(session);
       context.setIsSessionExitFormOpen(true);
-      context.setNotes("We covered fractions.");
-      context.setNextClassConfirmed(true);
     });
-    expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(
-      true,
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "opens once your session has started",
     );
     expect(submitSessionExitForm).not.toHaveBeenCalled();
   });
 
-  it("does not allow a future session or whitespace-only notes", () => {
+  it("explains instead of failing silently when a completed session's form is submitted", async () => {
+    const session = setup({ ...originalSession, status: "Complete" });
+    await act(async () => {
+      context.setSelectedSession(session);
+      context.setIsSessionExitFormOpen(true);
+    });
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("no longer active");
+    expect(submitSessionExitForm).not.toHaveBeenCalled();
+  });
+
+  it("does not allow a future session or whitespace-only notes", async () => {
     setup({ ...originalSession, date: "2100-01-01T12:00:00Z", status: "Active" });
     expect(
       screen
@@ -363,8 +493,10 @@ describe("SEF submission", () => {
     setup();
     openAndFill();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "   " } });
-    expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(
+      await screen.findByText("Please describe what you covered in this session."),
+    ).toBeTruthy();
+    expect(submitSessionExitForm).not.toHaveBeenCalled();
   });
 });
