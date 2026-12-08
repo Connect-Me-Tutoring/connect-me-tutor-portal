@@ -44,7 +44,7 @@ const TutorDashboard = () => {
   useEffect(() => {
     if (!TC.profile?.id) return;
 
-    getTutorEnrollmentsMissingSEF(TC.profile.id, 3)
+    getTutorEnrollmentsMissingSEF(TC.profile.id)
       .then((enrollments) => {
         if (enrollments.length === 0) return;
 
