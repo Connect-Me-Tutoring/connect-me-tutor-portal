@@ -634,13 +634,14 @@ export const sessionTimeFromEnrollment = async (
 };
 
 export async function deleteInactiveEnrollments() {
-  const sixWeeksAgo = subWeeks(new Date(), 6);
+  const fourWeeksAgo = subWeeks(new Date(), 4);
 
   const enrollments = await inactiveEnrollmentsHelper({
-    deadline: sixWeeksAgo,
-    weeksMissing: 6,
+    deadline: fourWeeksAgo,
+    weeksMissing: 4,
     emailFn: sendDeleteEnrollmentEmail,
   });
+
 
   if (enrollments.length === 0) {
     return { success: true, error: undefined, deleted: 0 };
@@ -662,10 +663,10 @@ export async function deleteInactiveEnrollments() {
 }
 
 export async function warnInactiveEnrollments() {
-  const fiveWeeksAgo = subWeeks(new Date(), 5);
+  const threeWeeksAgo = subWeeks(new Date(), 3);
   return await inactiveEnrollmentsHelper({
-    deadline: fiveWeeksAgo,
-    weeksMissing: 5,
+    deadline: threeWeeksAgo,
+    weeksMissing: 3,
     emailFn: sendInactiveEnrollmentWarning,
   });
 }
