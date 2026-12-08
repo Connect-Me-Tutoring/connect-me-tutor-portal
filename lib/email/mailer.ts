@@ -17,6 +17,11 @@ export type SendMailParams = {
   subject: string;
   html?: string;
   react?: ReactElement;
+  /**
+   * Log only the recipient and subject, not the body. For emails that carry a live
+   * login code or sign-in link, which no one reading the email log should be able to use.
+   */
+  omitContentFromLog?: boolean;
 };
 
 export type SendMailResult = { data: { id: string } | null; error: unknown };
@@ -71,14 +76,16 @@ async function sendViaMailpit(params: SendMailParams): Promise<SendMailResult> {
 }
 
 async function sendViaResend(params: SendMailParams): Promise<SendMailResult> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { omitContentFromLog, ...email } = params;
   // Resend's own type requires at least one of html/react, which SendMailParams
   // (deliberately looser, to share a shape with the Mailpit path) can't express.
-  return getResendClient().emails.send(params as Parameters<Resend["emails"]["send"]>[0]);
+  return getResendClient().emails.send(email as Parameters<Resend["emails"]["send"]>[0]);
 }
 
 async function recordSentEmail(params: SendMailParams): Promise<void> {
   try {
-    const html = await resolveHtml(params);
+    const html = params.omitContentFromLog ? null : await resolveHtml(params);
     const recipientEmail = Array.isArray(params.to) ? params.to.join(", ") : params.to;
 
     const supabase = await createAdminClient();
