@@ -3,7 +3,9 @@
 import React from "react";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/actions/auth/authz.server";
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { Table } from "@/lib/supabase/tables";
 import { logError } from "@/lib/posthog";
 import SpotCheckEmail from "@/components/emails/spot-check/spot-check-email";
 import type { SpotCheckEmailType } from "@/lib/spot-check/decide";
@@ -101,4 +103,299 @@ export async function sendSpotCheckPreviewEmails(): Promise<{ sent: number; to: 
     sent += 1;
   }
   return { sent, to };
+}
+
+// ---------------------------------------------------------------------------------------
+// Spot Check tab (Tickets page)
+// ---------------------------------------------------------------------------------------
+
+export type SpotCheckReviewStatus = "open" | "in_progress" | "resolved" | "closed";
+
+export type SpotCheckItem = {
+  id: string;
+  createdAt: string;
+  sessionId: string;
+  sessionDate: string | null;
+  tutorName: string;
+  studentName: string;
+  checkpoint: "zoom" | "revoke" | "cancel";
+  outcome: string;
+  reason: string;
+  details: Record<string, unknown>;
+  emailType: string | null;
+  emailSubject: string | null;
+  emailTo: string[];
+  emailCc: string[];
+  emailSentAt: string | null;
+  emailError: string | null;
+  hourRevoked: boolean;
+  strikeGiven: boolean;
+  strikeRemovedAt: string | null;
+  locked: boolean;
+  reviewStatus: SpotCheckReviewStatus;
+  dryRun: boolean;
+  ticketId: string | null;
+};
+
+type NameRow = { first_name: string | null; last_name: string | null } | null;
+const fullName = (p: NameRow) => `${p?.first_name ?? ""} ${p?.last_name ?? ""}`.trim() || "Unknown";
+
+/** How far back the tab looks. */
+const TAB_WINDOW_DAYS = 90;
+
+/**
+ * Spot checks that need a person: every email sent (or that dry run would send), plus
+ * sessions sent to operations review. Sessions that passed aren't listed. Admin only.
+ */
+export async function getSpotCheckItems(): Promise<SpotCheckItem[]> {
+  await requireAdmin();
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const since = new Date(Date.now() - TAB_WINDOW_DAYS * 86_400_000).toISOString();
+  const { data, error } = await supabase
+    .from("spot_checks")
+    .select(
+      `id, created_at, session_id, checkpoint, outcome, details, email_type, email_subject,
+       email_to, email_cc, email_sent_at, email_error, hour_revoked, strike_given,
+       strike_removed_at, locked, review_status, dry_run, ticket_id,
+       session:Sessions!spot_checks_session_id_fkey(date),
+       tutor:Profiles!spot_checks_tutor_id_fkey(first_name, last_name),
+       student:Profiles!spot_checks_student_id_fkey(first_name, last_name)`,
+    )
+    .or("email_type.not.is.null,outcome.eq.ops_review,ticket_id.not.is.null")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (error) {
+    await logError(error, {}, "spot_check_error");
+    throw new Error("Unable to load spot checks");
+  }
+
+  type RawItem = {
+    id: string;
+    created_at: string;
+    session_id: string;
+    checkpoint: SpotCheckItem["checkpoint"];
+    outcome: string;
+    details: Record<string, unknown> | null;
+    email_type: string | null;
+    email_subject: string | null;
+    email_to: string[] | null;
+    email_cc: string[] | null;
+    email_sent_at: string | null;
+    email_error: string | null;
+    hour_revoked: boolean;
+    strike_given: boolean;
+    strike_removed_at: string | null;
+    locked: boolean;
+    review_status: SpotCheckReviewStatus;
+    dry_run: boolean;
+    ticket_id: string | null;
+    session: { date: string | null } | null;
+    tutor: NameRow;
+    student: NameRow;
+  };
+  return ((data ?? []) as unknown as RawItem[]).map((row) => ({
+    id: row.id,
+    createdAt: row.created_at,
+    sessionId: row.session_id,
+    sessionDate: row.session?.date ?? null,
+    tutorName: fullName(row.tutor),
+    studentName: fullName(row.student),
+    checkpoint: row.checkpoint,
+    outcome: row.outcome,
+    reason: String(row.details?.reason ?? ""),
+    details: row.details ?? {},
+    emailType: row.email_type,
+    emailSubject: row.email_subject,
+    emailTo: row.email_to ?? [],
+    emailCc: row.email_cc ?? [],
+    emailSentAt: row.email_sent_at,
+    emailError: row.email_error,
+    hourRevoked: row.hour_revoked,
+    strikeGiven: row.strike_given,
+    strikeRemovedAt: row.strike_removed_at,
+    locked: row.locked,
+    reviewStatus: row.review_status,
+    dryRun: row.dry_run,
+    ticketId: row.ticket_id,
+  }));
+}
+
+const reviewStatusSchema = z.enum(["open", "in_progress", "resolved", "closed"]);
+
+export async function updateSpotCheckReviewStatus(
+  id: string,
+  status: SpotCheckReviewStatus,
+): Promise<void> {
+  const { profile } = await requireAdmin();
+  const spotCheckId = z.string().uuid().parse(id);
+  const reviewStatus = reviewStatusSchema.parse(status);
+  const done = reviewStatus === "resolved" || reviewStatus === "closed";
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const { error } = await supabase
+    .from("spot_checks")
+    .update({
+      review_status: reviewStatus,
+      resolved_by: done ? profile.id : null,
+      resolved_at: done ? new Date().toISOString() : null,
+    })
+    .eq("id", spotCheckId);
+  if (error) {
+    await logError(error, { spotCheckId }, "spot_check_error");
+    throw new Error("Unable to update the spot check");
+  }
+}
+
+/** Locks every spot-check row for the session so the daily job never acts on it again. */
+async function lockSession(supabase: SupabaseClient, sessionId: string) {
+  const { error } = await supabase
+    .from("spot_checks")
+    .update({ locked: true })
+    .eq("session_id", sessionId);
+  if (error) throw error;
+}
+
+async function loadSpotCheck(supabase: SupabaseClient, id: string) {
+  const { data, error } = await supabase
+    .from("spot_checks")
+    .select("id, session_id, prior_status, hour_revoked, strike_given, strike_removed_at, locked")
+    .eq("id", z.string().uuid().parse(id))
+    .single();
+  if (error || !data) throw new Error("Spot check not found");
+  return data as {
+    id: string;
+    session_id: string;
+    prior_status: string | null;
+    hour_revoked: boolean;
+    strike_given: boolean;
+    strike_removed_at: string | null;
+    locked: boolean;
+  };
+}
+
+/**
+ * Gives back a revoked volunteer hour: the session returns to the status the tutor's exit
+ * form gave it, and the session is locked so the job never revokes it again. Admin only.
+ */
+export async function restoreSpotCheckHour(id: string): Promise<void> {
+  const { profile } = await requireAdmin();
+  const supabase = (await createAdminClient()) as unknown as SupabaseClient;
+  const row = await loadSpotCheck(supabase, id);
+  if (!row.hour_revoked || !row.prior_status || row.locked) {
+    throw new Error("This spot check has no revoked hour to restore");
+  }
+
+  const { data: restored, error } = await supabase
+    .from(Table.Sessions)
+    .update({ status: row.prior_status })
+    .eq("id", row.session_id)
+    .eq("status", "Hour Revoked")
+    .select("id");
+  if (error) {
+    await logError(error, { spotCheckId: row.id }, "spot_check_error");
+    throw new Error("Unable to restore the hour");
+  }
+  if ((restored ?? []).length === 0) {
+    throw new Error("The session's status has changed since. Check it on the Schedule page.");
+  }
+
+  await lockSession(supabase, row.session_id);
+  const { error: resolveError } = await supabase
+    .from("spot_checks")
+    .update({
+      review_status: "resolved",
+      resolved_by: profile.id,
+      resolved_at: new Date().toISOString(),
+    })
+    .eq("id", row.id);
+  if (resolveError) await logError(resolveError, { spotCheckId: row.id }, "spot_check_error");
+}
+
+/** Takes a strike back off a tutor's tally and locks the session. Admin only. */
+export async function removeSpotCheckStrike(id: string): Promise<void> {
+  const { profile } = await requireAdmin();
+  const supabase = (await createAdminClient()) as unknown as SupabaseClient;
+  const row = await loadSpotCheck(supabase, id);
+  if (!row.strike_given || row.strike_removed_at) {
+    throw new Error("This spot check has no strike to remove");
+  }
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("spot_checks")
+    .update({
+      strike_removed_at: now,
+      review_status: "resolved",
+      resolved_by: profile.id,
+      resolved_at: now,
+    })
+    .eq("id", row.id);
+  if (error) {
+    await logError(error, { spotCheckId: row.id }, "spot_check_error");
+    throw new Error("Unable to remove the strike");
+  }
+  await lockSession(supabase, row.session_id);
+}
+
+export type TutorTallyRow = {
+  tutorId: string;
+  name: string;
+  activeStrikes: number;
+  tutorNoShows: number;
+  lateCancelStrikes: number;
+  lateCancelCounter: number;
+  emergencyCounter: number;
+  hoursRemoved: number;
+};
+
+export type StudentTallyRow = {
+  studentId: string;
+  name: string;
+  noShows: number;
+  lateCancels: number;
+  tooShort: number;
+  didNotHappen: number;
+};
+
+/** Strike tally for operations (spot_check_tutor_tally / spot_check_student_tally views). */
+export async function getSpotCheckTally(): Promise<{
+  tutors: TutorTallyRow[];
+  students: StudentTallyRow[];
+}> {
+  await requireAdmin();
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const [tutors, students] = await Promise.all([
+    supabase.from("spot_check_tutor_tally").select("*"),
+    supabase.from("spot_check_student_tally").select("*"),
+  ]);
+  for (const result of [tutors, students]) {
+    if (result.error) {
+      await logError(result.error, {}, "spot_check_error");
+      throw new Error("Unable to load the strike tally");
+    }
+  }
+  type RawTally = Record<string, number | string | null> & {
+    first_name: string | null;
+    last_name: string | null;
+  };
+  const n = (v: unknown) => Number(v ?? 0);
+  return {
+    tutors: ((tutors.data ?? []) as RawTally[]).map((r) => ({
+      tutorId: String(r.tutor_id),
+      name: fullName(r),
+      activeStrikes: n(r.active_strikes),
+      tutorNoShows: n(r.tutor_no_shows),
+      lateCancelStrikes: n(r.late_cancel_strikes),
+      lateCancelCounter: n(r.late_cancel_counter),
+      emergencyCounter: n(r.emergency_counter),
+      hoursRemoved: n(r.hours_removed),
+    })),
+    students: ((students.data ?? []) as RawTally[]).map((r) => ({
+      studentId: String(r.student_id),
+      name: fullName(r),
+      noShows: n(r.no_shows),
+      lateCancels: n(r.late_cancels),
+      tooShort: n(r.too_short),
+      didNotHappen: n(r.did_not_happen),
+    })),
+  };
 }
