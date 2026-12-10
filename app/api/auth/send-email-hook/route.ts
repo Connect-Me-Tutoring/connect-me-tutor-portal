@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendMail } from "@/lib/email/mailer";
 import { logError } from "@/lib/posthog";
 import {
+  type AuthEmail,
   buildAuthEmails,
   sendEmailHookPayloadSchema,
   UnsendableAuthEmailError,
@@ -28,6 +29,26 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.a
 
 /** Hook payloads are a few KB; refuse anything far bigger before reading it. */
 const MAX_BODY_BYTES = 64 * 1024;
+
+/** Sends one email, retrying once on failure. Returns the error, or null once sent. */
+async function sendWithRetry(email: AuthEmail): Promise<unknown> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { error } = await sendMail({
+        from: FROM,
+        ...email,
+        omitContentFromLog: true,
+        deferLog: true,
+      });
+      if (!error) return null;
+      lastError = error;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  return lastError;
+}
 
 function hookError(status: number, message: string) {
   return NextResponse.json({ error: { http_code: status, message } }, { status });
@@ -82,18 +103,31 @@ export async function POST(request: NextRequest) {
     user_id: payload.user.id,
   };
 
+  let emails: AuthEmail[];
   try {
-    const emails = buildAuthEmails(payload, SITE_URL);
-    const results = await Promise.all(
-      emails.map((email) => sendMail({ from: FROM, ...email, omitContentFromLog: true })),
-    );
-    const failed = results.find((result) => result.error);
-    if (failed) throw failed.error;
+    emails = buildAuthEmails(payload, SITE_URL);
   } catch (error) {
     await logError(error, context, "auth_send_email_hook_error");
     if (error instanceof UnsendableAuthEmailError) {
       return hookError(400, "We couldn't send this email.");
     }
+    return hookError(500, "We couldn't send the email right now. Please try again in a minute.");
+  }
+
+  const results = await Promise.all(emails.map(sendWithRetry));
+  const failed = results.flatMap((error, i) => (error ? [{ to: emails[i].to, error }] : []));
+  if (failed.length > 0) {
+    // A secure email change sends two emails. If only one goes out, Auth still fails
+    // the request and discards both tokens, so record who got a now-dead link.
+    await logError(
+      failed[0].error,
+      {
+        ...context,
+        sent_to: emails.filter((_, i) => !results[i]).map((email) => email.to),
+        failed_to: failed.map((f) => f.to),
+      },
+      "auth_send_email_hook_error",
+    );
     return hookError(500, "We couldn't send the email right now. Please try again in a minute.");
   }
 

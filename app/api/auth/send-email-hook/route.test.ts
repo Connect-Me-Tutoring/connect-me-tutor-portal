@@ -57,6 +57,7 @@ describe("POST /api/auth/send-email-hook", () => {
         to: "ada@example.com",
         subject: "Your Verification Code",
         omitContentFromLog: true,
+        deferLog: true,
       }),
     );
   });
@@ -79,14 +80,50 @@ describe("POST /api/auth/send-email-hook", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns Auth's error shape when sending fails, so the person sees a message", async () => {
+  it("retries a failed send once", async () => {
+    sendMail
+      .mockResolvedValueOnce({ data: null, error: new Error("blip") })
+      .mockResolvedValueOnce({ data: { id: "email-1" }, error: null });
+    const res = await POST(hookRequest(JSON.stringify(PAYLOAD)));
+
+    expect(res.status).toBe(200);
+    expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns Auth's error shape when sending keeps failing, so the person sees a message", async () => {
     sendMail.mockResolvedValue({ data: null, error: new Error("Resend is down") });
     const res = await POST(hookRequest(JSON.stringify(PAYLOAD)));
 
     expect(res.status).toBe(500);
+    expect(sendMail).toHaveBeenCalledTimes(2);
     const json = await res.json();
     expect(json.error.http_code).toBe(500);
     expect(json.error.message).toMatch(/couldn't send/);
     expect(logError).toHaveBeenCalled();
+  });
+
+  it("records which address got its email when only one of an email change's two sends", async () => {
+    sendMail.mockImplementation(async ({ to }: { to: string }) =>
+      to === "new@example.com"
+        ? { data: null, error: new Error("bounced") }
+        : { data: { id: "email-1" }, error: null },
+    );
+    const body = JSON.stringify({
+      user: { id: "user-1", email: "old@example.com", new_email: "new@example.com" },
+      email_data: {
+        ...PAYLOAD.email_data,
+        email_action_type: "email_change",
+        token_hash: "for-new",
+        token_hash_new: "for-current",
+      },
+    });
+    const res = await POST(hookRequest(body));
+
+    expect(res.status).toBe(500);
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({ sent_to: ["old@example.com"], failed_to: ["new@example.com"] }),
+      "auth_send_email_hook_error",
+    );
   });
 });
