@@ -18,6 +18,7 @@ export default async function TutorOrientationPage() {
     <OrientationLanding
       previewMode={profile?.role === "Admin"}
       optional={profile?.role === "Tutor" && !isTutorOrientationRequired(profile)}
+      completed={profile?.role === "Tutor" && Boolean(profile?.orientationCompletedAt)}
     />
   );
 }

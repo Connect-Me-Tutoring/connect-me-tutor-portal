@@ -1,5 +1,6 @@
 import {
   BookOpenCheck,
+  CheckCircle2,
   ClipboardCheck,
   MousePointerClick,
   Presentation,
@@ -49,14 +50,32 @@ const MODULES = [
 export function OrientationLanding({
   previewMode = false,
   optional = false,
+  completed = false,
 }: {
   previewMode?: boolean;
   /** Existing tutors aren't required to finish orientation; they can take it at their own pace. */
   optional?: boolean;
+  completed?: boolean;
 }) {
   return (
     <div className="p-8">
       <header className="mb-8">
+        {completed && (
+          <div
+            role="status"
+            className="mb-6 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-green-900"
+          >
+            <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
+
+            <div>
+              <p className="font-semibold">Orientation completed</p>
+              <p className="mt-1 text-sm">
+                You have successfully completed the orientation modules! You can still revisit any
+                module below whenever you need a refresher.
+              </p>
+            </div>
+          </div>
+        )}
         <div className="mb-3 flex items-center gap-2">
           <BookOpenCheck aria-hidden="true" className="h-7 w-7" />
           <h1 className="text-3xl font-bold">New Tutor Orientation</h1>
