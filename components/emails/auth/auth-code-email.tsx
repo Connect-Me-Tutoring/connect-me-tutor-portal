@@ -1,12 +1,11 @@
 import React from "react";
-import { Text } from "@react-email/components";
 import {
   EmailBadge,
+  EmailCode,
   EmailHeading,
   EmailLayout,
   EmailText,
 } from "@/components/emails/layout/components";
-import { emailColors as c } from "@/components/emails/layout/tokens";
 
 export type AuthCodePurpose = "login" | "reauthentication";
 
@@ -50,24 +49,7 @@ export default function AuthCodeEmail({ purpose, code, firstName }: AuthCodeEmai
         {copy.intro}
       </EmailText>
 
-      <Text
-        style={{
-          margin: "0 0 24px",
-          padding: "16px",
-          borderRadius: "8px",
-          backgroundColor: c.tint,
-          border: `1px solid ${c.blue1}`,
-          color: c.blue5,
-          fontFamily: "monospace",
-          fontSize: "32px",
-          lineHeight: "40px",
-          fontWeight: 700,
-          letterSpacing: "8px",
-          textAlign: "center",
-        }}
-      >
-        {code}
-      </Text>
+      <EmailCode>{code}</EmailCode>
 
       <EmailText small muted style={{ margin: 0 }}>
         This code only works for a limited time. Never share it with anyone, including someone

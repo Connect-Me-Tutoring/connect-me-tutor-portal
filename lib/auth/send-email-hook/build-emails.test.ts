@@ -66,6 +66,16 @@ describe("buildAuthEmails", () => {
     expect(await render(email.react)).toContain(confirmLink("hash-a", "email", "/set-password"));
   });
 
+  it("adds the code to a signup email, for the code pages that trigger one", async () => {
+    const body = await html("signup", { token: "246810" });
+    expect(body).toContain("246810");
+    expect(body).toContain(confirmLink("hash-a", "email", "/set-password"));
+  });
+
+  it("keeps the code out of an invite", async () => {
+    expect(await html("invite")).not.toContain("123456");
+  });
+
   it("sends a recovery link that lands on /set-password", async () => {
     const [email] = buildAuthEmails(payload("recovery"), SITE);
     expect(email.subject).toBe("Reset Your Password");
@@ -103,6 +113,14 @@ describe("buildAuthEmails", () => {
         confirmLink("for-new", "email_change", "/dashboard/settings"),
       );
     });
+  });
+
+  it("sends the email-changed notice to the old address too", async () => {
+    const emails = buildAuthEmails(
+      payload("email_changed_notification", { token: "", old_email: "old@example.com" }),
+      SITE,
+    );
+    expect(emails.map((e) => e.to)).toEqual(["old@example.com", "ada@example.com"]);
   });
 
   it("sends security notices", async () => {

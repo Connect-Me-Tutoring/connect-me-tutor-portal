@@ -133,6 +133,10 @@ export function buildAuthEmails(payload: SendEmailHookPayload, siteUrl: string):
             ),
             resetPasswordUrl,
             firstName,
+            // signInWithOtp sends "signup" instead of "magiclink" to an account that
+            // isn't confirmed yet (e.g. an invite never accepted), so the login and
+            // forgot-password pages can land here waiting for a code.
+            code: type === "signup" ? token : null,
           }),
         },
       ];
@@ -189,20 +193,31 @@ export function buildAuthEmails(payload: SendEmailHookPayload, siteUrl: string):
       const notice = SECURITY_NOTICES[type];
       if (notice) {
         const oldEmail = present(data.old_email);
-        return [
-          {
-            to: required(userEmail, "email"),
-            subject: notice.subject,
-            react: React.createElement(AccountSecurityNoticeEmail, {
-              summary: notice.summary,
-              detail:
-                type === "email_changed_notification" && oldEmail && userEmail
-                  ? `It changed from ${oldEmail} to ${userEmail}.`
-                  : null,
-              firstName,
-            }),
-          },
+        // By the time Auth sends email_changed_notification, user.email is already the
+        // new address. The old one must hear about it too, or whoever took over the
+        // account is the only one told.
+        const recipients = [
+          ...new Set(
+            type === "email_changed_notification"
+              ? [oldEmail, userEmail].filter((e): e is string => e !== null)
+              : [required(userEmail, "email")],
+          ),
         ];
+        if (recipients.length === 0) {
+          throw new UnsendableAuthEmailError("Send email hook payload has no email");
+        }
+        return recipients.map((to) => ({
+          to,
+          subject: notice.subject,
+          react: React.createElement(AccountSecurityNoticeEmail, {
+            summary: notice.summary,
+            detail:
+              type === "email_changed_notification" && oldEmail && userEmail
+                ? `It changed from ${oldEmail} to ${userEmail}.`
+                : null,
+            firstName,
+          }),
+        }));
       }
       // A type Auth added after this was written: still deliver its code rather than
       // silently dropping a login.

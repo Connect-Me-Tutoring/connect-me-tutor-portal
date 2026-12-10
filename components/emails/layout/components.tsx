@@ -491,6 +491,30 @@ export function EmailPanel({
   );
 }
 
+/** A one-time code, large and spaced so it's easy to read and type. */
+export function EmailCode({ children }: { children: React.ReactNode }) {
+  return (
+    <Text
+      style={{
+        margin: "0 0 24px",
+        padding: "16px",
+        borderRadius: "8px",
+        backgroundColor: c.tint,
+        border: `1px solid ${c.blue1}`,
+        color: c.blue5,
+        fontFamily: "monospace",
+        fontSize: "32px",
+        lineHeight: "40px",
+        fontWeight: 700,
+        letterSpacing: "8px",
+        textAlign: "center",
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+
 /** A horizontal rule in the border color. */
 export function EmailDivider() {
   return <Hr style={{ borderColor: c.border, margin: "24px 0 16px" }} />;
