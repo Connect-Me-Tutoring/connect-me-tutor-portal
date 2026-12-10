@@ -19,6 +19,10 @@
       "schedule": "0 4 * * *"
     },
     {
+      "path": "/api/cron/spot-checks",
+      "schedule": "0 12 * * *"
+    },
+    {
       "path": "/api/cron/add-sessions",
       "schedule": "0 0 * * 0"
     },
