@@ -1,0 +1,593 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatInTimeZone } from "date-fns-tz";
+import { createAdminClient } from "@/lib/supabase/server";
+import { Table } from "@/lib/supabase/tables";
+import { logError } from "@/lib/posthog";
+import {
+  normalizeZoomParticipationEvents,
+  type RawZoomParticipantEvent,
+} from "@/lib/zoom/participation-normalize";
+import type { Database } from "@/types/database.types";
+import { parseCancelReason } from "./cancel-reason";
+import {
+  decideCancel,
+  decideRevokeRecheck,
+  decideZoom,
+  HOUR_STATUSES,
+  type Decision,
+  type ZoomCheckInput,
+} from "./decide";
+import { sessionDayLabel, sessionTimeLabel, SPOT_CHECK_TIME_ZONE } from "./email-content";
+import { identifyParticipants, type ExpectedPerson, type ParticipantRole } from "./identify";
+import { computeZoomMinutes } from "./overlap";
+import { SPOT_CHECK_RULES as RULES } from "./rules";
+import { sendSpotCheckEmail } from "./send-email";
+
+type SessionStatus = Database["public"]["Enums"]["session_status"];
+type Checkpoint = "zoom" | "revoke" | "cancel";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** How far back the job looks, so a late exit form or a missed run is still caught. */
+const LOOKBACK_DAYS = 14;
+/** A session's Zoom check waits this long after it ends, giving tutors time for the form. */
+const ZOOM_CHECK_DELAY_HOURS = 24;
+/** First-check outcomes that a later exit form can still turn into a revoke. */
+const RECHECKED_OUTCOMES = new Set(["too_short", "did_not_happen", "tutor_no_show"]);
+/** Keeps one run well inside the 60-second function limit; the rest go out the next day. */
+const DEFAULT_MAX_EMAILS = 40;
+
+type SessionRow = {
+  id: string;
+  date: string;
+  duration: number | null;
+  status: SessionStatus;
+  tutor_id: string | null;
+  student_id: string | null;
+  meeting_id: string | null;
+  session_exit_form: string | null;
+  cancelled_at: string | null;
+};
+
+type ProfileRow = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string | null;
+  parent_email: string | null;
+};
+
+type SpotCheckRow = {
+  id: string;
+  created_at: string;
+  session_id: string;
+  tutor_id: string | null;
+  checkpoint: Checkpoint;
+  outcome: string;
+  details: Record<string, unknown> | null;
+  hour_revoked: boolean;
+  strike_given: boolean;
+  strike_removed_at: string | null;
+  locked: boolean;
+  dry_run: boolean;
+};
+
+type ZoomEventRow = RawZoomParticipantEvent & { session_id: string };
+
+/** A tutor's strike and counter history, updated as this run adds to it. */
+type TutorHistory = {
+  strikes: Date[];
+  /** Late cancels since the last late-cancel strike. */
+  lateCancels: { at: Date; sessionDay: string; studentFirstName: string }[];
+  /** Emergency cancels since the last emergency ticket. */
+  emergencies: Date[];
+};
+
+export type SpotCheckRunSummary = {
+  dryRun: boolean;
+  checked: number;
+  outcomes: Record<string, number>;
+  emailsSent: number;
+  emailErrors: number;
+  hoursRevoked: number;
+  strikes: number;
+  tickets: number;
+  /** Sessions left for the next run because this one hit the email limit. */
+  deferred: number;
+};
+
+const chunk = <T>(items: T[], size: number) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, i * size + size),
+  );
+
+const etDate = (date: Date) => formatInTimeZone(date, SPOT_CHECK_TIME_ZONE, "yyyy-MM-dd");
+
+async function selectIn<T>(
+  supabase: SupabaseClient,
+  table: string,
+  columns: string,
+  column: string,
+  values: string[],
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (const part of chunk([...new Set(values)], 100)) {
+    if (part.length === 0) continue;
+    const { data, error } = await supabase.from(table).select(columns).in(column, part);
+    if (error) throw error;
+    rows.push(...((data ?? []) as T[]));
+  }
+  return rows;
+}
+
+function buildHistory(rows: SpotCheckRow[]): Map<string, TutorHistory> {
+  const byTutor = new Map<string, TutorHistory>();
+  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  for (const row of sorted) {
+    if (!row.tutor_id) continue;
+    const h = byTutor.get(row.tutor_id) ?? emptyHistory();
+    byTutor.set(row.tutor_id, h);
+    const at = new Date(row.created_at);
+    if (row.strike_given && !row.strike_removed_at) h.strikes.push(at);
+    if (row.outcome === "late_cancel_warning") {
+      h.lateCancels.push({
+        at,
+        sessionDay: String(row.details?.sessionDay ?? ""),
+        studentFirstName: String(row.details?.studentFirstName ?? ""),
+      });
+    }
+    if (row.outcome === "late_cancel_strike") h.lateCancels = [];
+    if (row.outcome === "emergency") h.emergencies.push(at);
+    if (row.outcome === "emergency_ticket") h.emergencies = [];
+  }
+  return byTutor;
+}
+
+const emptyHistory = (): TutorHistory => ({ strikes: [], lateCancels: [], emergencies: [] });
+
+function activeStrikes(h: TutorHistory, now: Date): number {
+  const since = new Date(now);
+  since.setMonth(since.getMonth() - RULES.strikeMonths);
+  return h.strikes.filter((d) => d > since).length;
+}
+
+const withinCounterWindow = (d: Date, now: Date) =>
+  now.getTime() - d.getTime() <= RULES.counterWindowDays * DAY;
+
+/**
+ * Runs every automated spot check that's due. Safe to run more than once a day: every
+ * step is claimed with a unique spot_checks row before it emails or changes a session.
+ *
+ * In dry run it decides and logs everything (dry_run rows) but sends no email, changes no
+ * session and opens no ticket.
+ */
+export async function runSpotChecks(options: {
+  dryRun: boolean;
+  now?: Date;
+  maxEmails?: number;
+}): Promise<SpotCheckRunSummary> {
+  const { dryRun } = options;
+  const now = options.now ?? new Date();
+  const maxEmails = options.maxEmails ?? DEFAULT_MAX_EMAILS;
+  const supabase = (await createAdminClient()) as unknown as SupabaseClient;
+
+  const summary: SpotCheckRunSummary = {
+    dryRun,
+    checked: 0,
+    outcomes: {},
+    emailsSent: 0,
+    emailErrors: 0,
+    hoursRevoked: 0,
+    strikes: 0,
+    tickets: 0,
+    deferred: 0,
+  };
+
+  // 1. Sessions in the lookback window.
+  const { data: sessionData, error: sessionError } = await supabase
+    .from(Table.Sessions)
+    .select(
+      "id, date, duration, status, tutor_id, student_id, meeting_id, session_exit_form, cancelled_at",
+    )
+    .gte("date", new Date(now.getTime() - LOOKBACK_DAYS * DAY).toISOString())
+    .lte("date", now.toISOString())
+    .order("date", { ascending: true });
+  if (sessionError) throw sessionError;
+  const sessions = ((sessionData ?? []) as SessionRow[]).filter((s) => s.tutor_id && s.student_id);
+  if (sessions.length === 0) return summary;
+  const sessionIds = sessions.map((s) => s.id);
+
+  // 2. What's already been checked, and locked sessions (operations undid a decision).
+  const existing = await selectIn<SpotCheckRow>(
+    supabase,
+    "spot_checks",
+    "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
+    "session_id",
+    sessionIds,
+  );
+  const locked = new Set(existing.filter((r) => r.locked).map((r) => r.session_id));
+  const done = new Map<string, SpotCheckRow>();
+  for (const row of existing) {
+    if (row.dry_run === dryRun) done.set(`${row.session_id}:${row.checkpoint}`, row);
+  }
+
+  // 3. People, their known Zoom accounts, and each tutor's strike history.
+  const personIds = sessions.flatMap((s) => [s.tutor_id!, s.student_id!]);
+  const profiles = new Map(
+    (
+      await selectIn<ProfileRow>(
+        supabase,
+        Table.Profiles,
+        "id, first_name, last_name, email, parent_email",
+        "id",
+        personIds,
+      )
+    ).map((p) => [p.id, p]),
+  );
+  const identities = await selectIn<{ profile_id: string; zoom_email: string }>(
+    supabase,
+    "zoom_identities",
+    "profile_id, zoom_email",
+    "profile_id",
+    personIds,
+  );
+  const knownIdentities = new Map(identities.map((i) => [i.zoom_email, i.profile_id]));
+
+  const tutorIds = [...new Set(sessions.map((s) => s.tutor_id!))];
+  const historyRows = (
+    await selectIn<SpotCheckRow>(
+      supabase,
+      "spot_checks",
+      "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
+      "tutor_id",
+      tutorIds,
+    )
+  ).filter((r) => r.dry_run === dryRun);
+  const history = buildHistory(historyRows);
+  const historyFor = (tutorId: string) => {
+    if (!history.has(tutorId)) history.set(tutorId, emptyHistory());
+    return history.get(tutorId)!;
+  };
+
+  // 4. Zoom attendance, and which days Zoom was recording at all.
+  const zoomEvents = await selectIn<ZoomEventRow>(
+    supabase,
+    "zoom_participant_events",
+    "id, participant_id, name, email, action, timestamp, session_id",
+    "session_id",
+    sessionIds,
+  );
+  const eventsBySession = new Map<string, ZoomEventRow[]>();
+  for (const event of zoomEvents) {
+    eventsBySession.set(event.session_id, [
+      ...(eventsBySession.get(event.session_id) ?? []),
+      event,
+    ]);
+  }
+  const daysWithZoom = new Map<string, Set<string>>();
+  for (const s of sessions) {
+    if (!eventsBySession.has(s.id)) continue;
+    const day = etDate(new Date(s.date));
+    daysWithZoom.set(day, new Set([...(daysWithZoom.get(day) ?? []), s.id]));
+  }
+
+  const person = (p: ProfileRow): ExpectedPerson => ({
+    profileId: p.id,
+    firstName: p.first_name,
+    lastName: p.last_name,
+    email: p.email,
+  });
+
+  function zoomInput(s: SessionRow, tutor: ProfileRow, student: ProfileRow, strikes: number) {
+    const start = new Date(s.date);
+    const end = new Date(start.getTime() + (s.duration || 1) * HOUR);
+    const rows = eventsBySession.get(s.id) ?? [];
+    const { events, participantSummaries } = normalizeZoomParticipationEvents(rows, {
+      sessionStart: start,
+      sessionEnd: end,
+      now,
+    });
+    const matches = identifyParticipants(
+      { tutor: person(tutor), student: person(student) },
+      participantSummaries.map((p) => ({ id: p.id, name: p.name, email: p.email })),
+      knownIdentities,
+    );
+    const roles = new Map<string, ParticipantRole>(matches.map((m) => [m.id, m.role]));
+    const minutes = computeZoomMinutes(events, roles, { start, end });
+    const otherSessionsThatDay = [...(daysWithZoom.get(etDate(start)) ?? [])].filter(
+      (id) => id !== s.id,
+    );
+    const input: ZoomCheckInput = {
+      status: s.status,
+      hasZoomData: rows.length > 0,
+      meetingLinked: Boolean(s.meeting_id),
+      zoomWorkingThatDay: otherSessionsThatDay.length > 0,
+      ...minutes,
+      activeStrikes: strikes,
+    };
+    const participants = participantSummaries.map((p) => ({
+      name: p.name,
+      email: p.email || null,
+      role: roles.get(p.id),
+      matchedBy: matches.find((m) => m.id === p.id)?.matchedBy ?? null,
+    }));
+    const learn = matches
+      .filter((m) => m.learnEmail)
+      .map((m) => ({
+        email: m.learnEmail!,
+        profileId: m.role === "tutor" ? tutor.id : student.id,
+      }));
+    return { input, participants, learn };
+  }
+
+  async function apply(params: {
+    session: SessionRow;
+    tutor: ProfileRow;
+    student: ProfileRow;
+    checkpoint: Checkpoint;
+    decision: Decision<string>;
+    details: Record<string, unknown>;
+    emailExtras?: { minutesTogether?: number; earlierLateCancel?: string };
+    learn?: { email: string; profileId: string }[];
+  }) {
+    const { session, tutor, student, checkpoint, decision } = params;
+    const start = new Date(session.date);
+    const h = historyFor(tutor.id);
+    const strikesAfter = activeStrikes(h, now) + (decision.strike ? 1 : 0);
+
+    // Claim first: if another run already did this step, the unique key stops us here.
+    const { data: claimed, error: claimError } = await supabase
+      .from("spot_checks")
+      .insert({
+        session_id: session.id,
+        tutor_id: tutor.id,
+        student_id: student.id,
+        checkpoint,
+        dry_run: dryRun,
+        outcome: decision.outcome,
+        details: { ...params.details, reason: params.details.reason ?? decision.reason },
+        email_type: decision.email,
+        prior_status: decision.revokeHour ? session.status : null,
+        strike_given: decision.strike,
+      })
+      .select("id")
+      .single();
+    if (claimError) {
+      if ((claimError as { code?: string }).code === "23505") return;
+      throw claimError;
+    }
+    const rowId = (claimed as { id: string }).id;
+    summary.checked += 1;
+    summary.outcomes[decision.outcome] = (summary.outcomes[decision.outcome] ?? 0) + 1;
+    const update: Record<string, unknown> = {};
+
+    if (decision.strike) {
+      h.strikes.push(now);
+      summary.strikes += 1;
+    }
+
+    if (decision.revokeHour && !dryRun) {
+      // Only revoke if the exit form hasn't changed since we read it.
+      const { data: revoked, error } = await supabase
+        .from(Table.Sessions)
+        .update({ status: "Hour Revoked" })
+        .eq("id", session.id)
+        .eq("status", session.status)
+        .select("id");
+      if (error) throw error;
+      if ((revoked ?? []).length > 0) {
+        update.hour_revoked = true;
+        summary.hoursRevoked += 1;
+      }
+    }
+
+    if (decision.ticket && !dryRun) {
+      const name = `${tutor.first_name} ${tutor.last_name}`.trim();
+      const strikesTicket = decision.ticket === "strikes";
+      const { data: ticket, error } = await supabase
+        .from(Table.Tickets)
+        .insert({
+          source: "system",
+          user_id: null,
+          profile_id: tutor.id,
+          category: "sessions",
+          urgency: strikesTicket ? "high" : "medium",
+          contact_email: tutor.email,
+          subject: strikesTicket
+            ? `${name} has ${strikesAfter} active strikes`
+            : `Repeated emergency cancellations: ${name}`,
+          description: strikesTicket
+            ? `${name} reached ${strikesAfter} active spot-check strikes. Latest: ${decision.reason} (${sessionDayLabel(start)}). Please check in with them about probation.`
+            : `${name} has cancelled ${RULES.emergenciesForTicket} sessions as last-minute emergencies within ${RULES.counterWindowDays} days. Latest: ${sessionDayLabel(start)}. Please check in with them.`,
+        })
+        .select("id")
+        .single();
+      if (error) throw error;
+      update.ticket_id = (ticket as { id: string }).id;
+      summary.tickets += 1;
+    }
+
+    if (decision.email) {
+      const to =
+        decision.recipients === "tutor_and_student"
+          ? [tutor.email, student.email || student.parent_email]
+          : [tutor.email];
+      if (dryRun) {
+        update.email_to = to.filter(Boolean);
+      } else {
+        const result = await sendSpotCheckEmail({
+          supabase,
+          type: decision.email,
+          to,
+          sessionStart: start,
+          content: {
+            tutorFirstName: tutor.first_name,
+            studentFirstName: student.first_name,
+            sessionDay: sessionDayLabel(start),
+            sessionTime: sessionTimeLabel(start),
+            activeStrikes: strikesAfter,
+            ...params.emailExtras,
+          },
+        });
+        update.email_to = result.to;
+        update.email_cc = result.cc;
+        update.email_subject = result.subject;
+        if (result.error) {
+          update.email_error = String(
+            result.error instanceof Error ? result.error.message : JSON.stringify(result.error),
+          );
+          summary.emailErrors += 1;
+        } else {
+          update.email_message_id = result.messageId;
+          update.email_sent_at = new Date().toISOString();
+          summary.emailsSent += 1;
+        }
+      }
+    }
+
+    if (!dryRun && params.learn?.length) {
+      const { error } = await supabase.from("zoom_identities").upsert(
+        params.learn.map((l) => ({
+          zoom_email: l.email,
+          profile_id: l.profileId,
+          source: "email_match",
+        })),
+        { onConflict: "zoom_email", ignoreDuplicates: true },
+      );
+      if (error) await logError(error, { sessionId: session.id }, "spot_check_error");
+    }
+
+    if (Object.keys(update).length > 0) {
+      const { error } = await supabase.from("spot_checks").update(update).eq("id", rowId);
+      if (error) throw error;
+    }
+  }
+
+  // 5. Each session, oldest first so counters build up in order.
+  for (const session of sessions) {
+    if (locked.has(session.id)) continue;
+    if (summary.emailsSent + summary.emailErrors >= maxEmails) {
+      summary.deferred += 1;
+      continue;
+    }
+    const tutor = profiles.get(session.tutor_id!);
+    const student = profiles.get(session.student_id!);
+    if (!tutor || !student) continue;
+    const start = new Date(session.date);
+    const end = start.getTime() + (session.duration || 1) * HOUR;
+    const h = historyFor(tutor.id);
+
+    try {
+      // Cancellation check.
+      if (
+        session.status === "Cancelled" &&
+        session.cancelled_at &&
+        !done.has(`${session.id}:cancel`)
+      ) {
+        const reason = parseCancelReason(session.session_exit_form);
+        const decision = decideCancel({
+          reason,
+          cancelledAt: new Date(session.cancelled_at),
+          sessionStart: start,
+          lateCancels: h.lateCancels.filter((l) => withinCounterWindow(l.at, now)).length,
+          emergencies: h.emergencies.filter((d) => withinCounterWindow(d, now)).length,
+          activeStrikes: activeStrikes(h, now),
+        });
+        if (decision.outcome !== "not_checked" && decision.outcome !== "cancel_on_time") {
+          const earlier = h.lateCancels.filter((l) => withinCounterWindow(l.at, now)).at(-1);
+          const sessionDay = sessionDayLabel(start);
+          await apply({
+            session,
+            tutor,
+            student,
+            checkpoint: "cancel",
+            decision,
+            details: {
+              reason,
+              cancelledAt: session.cancelled_at,
+              sessionDay,
+              studentFirstName: student.first_name,
+            },
+            emailExtras: earlier
+              ? { earlierLateCancel: `${earlier.sessionDay} with ${earlier.studentFirstName}` }
+              : undefined,
+          });
+          if (decision.outcome === "late_cancel_warning") {
+            h.lateCancels.push({ at: now, sessionDay, studentFirstName: student.first_name });
+          } else if (decision.outcome === "late_cancel_strike") {
+            h.lateCancels = [];
+          } else if (decision.outcome === "emergency") {
+            h.emergencies.push(now);
+          } else if (decision.outcome === "emergency_ticket") {
+            h.emergencies = [];
+          }
+        }
+        continue;
+      }
+
+      if (end > now.getTime() - ZOOM_CHECK_DELAY_HOURS * HOUR) continue;
+
+      const firstCheck = done.get(`${session.id}:zoom`);
+      if (!firstCheck) {
+        const zoom = zoomInput(session, tutor, student, activeStrikes(h, now));
+        const decision = decideZoom(zoom.input);
+        if (decision.outcome === "skipped") continue;
+        await apply({
+          session,
+          tutor,
+          student,
+          checkpoint: "zoom",
+          decision,
+          details: {
+            ...minutesOf(zoom.input),
+            participants: zoom.participants,
+            status: session.status,
+          },
+          emailExtras: { minutesTogether: zoom.input.togetherMinutes },
+          learn: zoom.learn,
+        });
+        continue;
+      }
+
+      // A later exit form on a session that failed its first check.
+      if (
+        RECHECKED_OUTCOMES.has(firstCheck.outcome) &&
+        !firstCheck.hour_revoked &&
+        HOUR_STATUSES.includes(session.status) &&
+        !done.has(`${session.id}:revoke`)
+      ) {
+        const zoom = zoomInput(session, tutor, student, activeStrikes(h, now));
+        const decision = decideRevokeRecheck(zoom.input);
+        await apply({
+          session,
+          tutor,
+          student,
+          checkpoint: "revoke",
+          decision,
+          details: {
+            ...minutesOf(zoom.input),
+            participants: zoom.participants,
+            status: session.status,
+          },
+        });
+      }
+    } catch (error) {
+      // One bad session must not stop the rest; it's retried on the next run.
+      await logError(error, { sessionId: session.id, dryRun }, "spot_check_error");
+    }
+  }
+
+  return summary;
+}
+
+const minutesOf = (input: ZoomCheckInput) => ({
+  hasZoomData: input.hasZoomData,
+  meetingLinked: input.meetingLinked,
+  zoomWorkingThatDay: input.zoomWorkingThatDay,
+  tutorMinutes: input.tutorMinutes,
+  studentMinutes: input.studentMinutes,
+  togetherMinutes: input.togetherMinutes,
+  tutorJoined: input.tutorJoined,
+  unknownPresent: input.unknownPresent,
+});

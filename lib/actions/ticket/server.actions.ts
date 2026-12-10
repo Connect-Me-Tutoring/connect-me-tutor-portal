@@ -114,7 +114,7 @@ export async function getTickets(): Promise<Ticket[]> {
   const { data, error } = await supabase
     .from(Table.Tickets)
     .select(
-      `id, created_at, category, urgency, subject, description, page_url, contact_email, status,
+      `id, created_at, category, urgency, subject, description, page_url, contact_email, status, source,
        submitter:Profiles!tickets_profile_id_fkey(first_name, last_name, role)`,
     )
     .order("created_at", { ascending: false });
@@ -135,6 +135,7 @@ export async function getTickets(): Promise<Ticket[]> {
     pageUrl: row.page_url,
     contactEmail: row.contact_email,
     status: row.status as TicketStatus,
+    source: row.source === "system" ? "system" : "user",
     submitter: row.submitter
       ? {
           firstName: row.submitter.first_name,
