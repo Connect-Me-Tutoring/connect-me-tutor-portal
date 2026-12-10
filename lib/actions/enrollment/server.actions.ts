@@ -753,7 +753,13 @@ const isOnWeeklySlot = (sessionDate: string, slot: Availability | null) => {
 };
 
 /**
- * Distinct America/New_York weeks that have an Unconfirmed session. The thresholds are in
+ * Session statuses that count as a missed week: no exit form at all, or an exit form a
+ * spot check found didn't match Zoom (its hour was revoked).
+ */
+const MISSED_SESSION_STATUSES = ["Unconfirmed", "Hour Revoked"];
+
+/**
+ * Distinct America/New_York weeks that have a missed session. The thresholds are in
  * weeks, so a moved or duplicated session in the same week must not count twice.
  */
 const countMissedWeeks = (sessions: { date: string | null }[]) =>
@@ -779,10 +785,11 @@ export const getEnrollmentsWithMissingSEF = async (timeProvided: Date, weeksMiss
         )
         `,
       )
-      // Unconfirmed is exactly "the tutor never submitted an exit form", so it is the only
-      // status that counts toward inactivity. Cancelled means the session was called off
-      // deliberately and must not push an enrollment toward deletion.
-      .in("sessions.status", ["Unconfirmed"])
+      // Unconfirmed is exactly "the tutor never submitted an exit form", and Hour Revoked
+      // means a spot check found the exit form didn't match Zoom, so both count toward
+      // inactivity. Cancelled means the session was called off deliberately and must not
+      // push an enrollment toward deletion.
+      .in("sessions.status", MISSED_SESSION_STATUSES)
       .gte("sessions.date", timeProvided.toISOString())
       .lte("sessions.date", now)
       .throwOnError();
@@ -826,7 +833,7 @@ export const getTutorEnrollmentsMissingSEF = async (
         `,
       )
       .eq("tutor_id", tutorId)
-      .in("sessions.status", ["Unconfirmed"])
+      .in("sessions.status", MISSED_SESSION_STATUSES)
       .gte("sessions.date", deadline.toISOString())
       .lte("sessions.date", now)
       .throwOnError();
