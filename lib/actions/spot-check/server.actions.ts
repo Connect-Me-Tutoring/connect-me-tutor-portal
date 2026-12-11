@@ -4,12 +4,11 @@ import React from "react";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/actions/auth/authz.server";
 import { createClient } from "@/lib/supabase/server";
-import { sendMail } from "@/lib/email/mailer";
 import { logError } from "@/lib/posthog";
 import SpotCheckEmail from "@/components/emails/spot-check/spot-check-email";
 import type { SpotCheckEmailType } from "@/lib/spot-check/decide";
 import { spotCheckSubject } from "@/lib/spot-check/email-content";
-import { SPOT_CHECK_FROM } from "@/lib/spot-check/send-email";
+import { SPOT_CHECK_FROM, sendMailWithRetry } from "@/lib/spot-check/send-email";
 
 export type SpotCheckCcRow = { weekday: number; emails: string[] };
 
@@ -79,7 +78,7 @@ export async function sendSpotCheckPreviewEmails(): Promise<{ sent: number; to: 
   const sessionStart = new Date("2026-12-01T21:00:00.000Z");
   let sent = 0;
   for (const type of PREVIEW_TYPES) {
-    const { error } = await sendMail({
+    const { error } = await sendMailWithRetry({
       from: SPOT_CHECK_FROM,
       to,
       subject: `[Preview] ${spotCheckSubject(type, sessionStart)}`,
@@ -90,6 +89,7 @@ export async function sendSpotCheckPreviewEmails(): Promise<{ sent: number; to: 
         sessionDay: "Tuesday, 12/01",
         sessionTime: "4:00 PM ET",
         minutesTogether: 18,
+        minutesNeeded: 30,
         activeStrikes: 1,
         earlierLateCancel: "Tuesday, 11/17 with Jamie",
       }),
