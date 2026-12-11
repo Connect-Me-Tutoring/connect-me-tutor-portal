@@ -29,6 +29,11 @@ export type SendMailParams = {
    * Only for calls made while handling a request.
    */
   deferLog?: boolean;
+  /**
+   * Resend drops a second send with the same key (kept 24 h), so a retry can't
+   * deliver the email twice. Ignored by Mailpit.
+   */
+  idempotencyKey?: string;
 };
 
 export type SendMailResult = { data: { id: string } | null; error: unknown };
@@ -84,10 +89,13 @@ async function sendViaMailpit(params: SendMailParams): Promise<SendMailResult> {
 
 async function sendViaResend(params: SendMailParams): Promise<SendMailResult> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { omitContentFromLog, deferLog, ...email } = params;
+  const { omitContentFromLog, deferLog, idempotencyKey, ...email } = params;
   // Resend's own type requires at least one of html/react, which SendMailParams
   // (deliberately looser, to share a shape with the Mailpit path) can't express.
-  return getResendClient().emails.send(email as Parameters<Resend["emails"]["send"]>[0]);
+  return getResendClient().emails.send(
+    email as Parameters<Resend["emails"]["send"]>[0],
+    idempotencyKey ? { idempotencyKey } : undefined,
+  );
 }
 
 async function recordSentEmail(params: SendMailParams): Promise<void> {

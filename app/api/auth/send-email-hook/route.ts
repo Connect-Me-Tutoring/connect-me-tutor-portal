@@ -30,17 +30,49 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.a
 /** Hook payloads are a few KB; refuse anything far bigger before reading it. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** Sends one email, retrying once on failure. Returns the error, or null once sent. */
-async function sendWithRetry(email: AuthEmail): Promise<unknown> {
+/** Each send attempt gets this long before it counts as failed. */
+const ATTEMPT_TIMEOUT_MS = 2_000;
+/**
+ * No retry starts after this much of the request has passed. Auth gives up after
+ * about 5 s and drops the token, so a later email could only carry a dead code.
+ */
+const RETRY_CUTOFF_MS = 3_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Email send timed out after ${ms} ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Sends one email, retrying once on failure if there's still time. Returns the
+ * error, or null once sent. The idempotency key ties every attempt (and any retry
+ * of the whole hook by Auth, which reuses webhook-id) to one email per recipient,
+ * so a send whose response was lost isn't delivered twice.
+ */
+async function sendWithRetry(
+  email: AuthEmail,
+  webhookId: string,
+  startedAt: number,
+): Promise<unknown> {
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0 && Date.now() - startedAt > RETRY_CUTOFF_MS) break;
     try {
-      const { error } = await sendMail({
-        from: FROM,
-        ...email,
-        omitContentFromLog: true,
-        deferLog: true,
-      });
+      const { error } = await withTimeout(
+        sendMail({
+          from: FROM,
+          ...email,
+          omitContentFromLog: true,
+          deferLog: true,
+          idempotencyKey: `auth-hook:${webhookId}:${email.to}`,
+        }),
+        ATTEMPT_TIMEOUT_MS,
+      );
       if (!error) return null;
       lastError = error;
     } catch (error) {
@@ -55,6 +87,7 @@ function hookError(status: number, message: string) {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now();
   const secret = process.env.SEND_EMAIL_HOOK_SECRET;
   if (!secret) {
     await logError(
@@ -114,7 +147,11 @@ export async function POST(request: NextRequest) {
     return hookError(500, "We couldn't send the email right now. Please try again in a minute.");
   }
 
-  const results = await Promise.all(emails.map(sendWithRetry));
+  // Signature verification above guarantees webhook-id is present.
+  const webhookId = request.headers.get("webhook-id")!;
+  const results = await Promise.all(
+    emails.map((email) => sendWithRetry(email, webhookId, startedAt)),
+  );
   const failed = results.flatMap((error, i) => (error ? [{ to: emails[i].to, error }] : []));
   if (failed.length > 0) {
     // A secure email change sends two emails. If only one goes out, Auth still fails

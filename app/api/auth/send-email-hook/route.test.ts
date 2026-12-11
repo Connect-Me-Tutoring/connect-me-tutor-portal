@@ -58,6 +58,7 @@ describe("POST /api/auth/send-email-hook", () => {
         subject: "Your Verification Code",
         omitContentFromLog: true,
         deferLog: true,
+        idempotencyKey: "auth-hook:msg_1:ada@example.com",
       }),
     );
   });
@@ -88,6 +89,54 @@ describe("POST /api/auth/send-email-hook", () => {
 
     expect(res.status).toBe(200);
     expect(sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the same idempotency key for the retry, so Resend can drop a duplicate", async () => {
+    sendMail
+      .mockResolvedValueOnce({ data: null, error: new Error("blip") })
+      .mockResolvedValueOnce({ data: { id: "email-1" }, error: null });
+    await POST(hookRequest(JSON.stringify(PAYLOAD)));
+
+    const keys = sendMail.mock.calls.map(([params]) => params.idempotencyKey);
+    expect(keys).toEqual(["auth-hook:msg_1:ada@example.com", "auth-hook:msg_1:ada@example.com"]);
+  });
+
+  it("gives up on an attempt that hangs and doesn't retry past the cutoff", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      sendMail.mockImplementation(() => new Promise(() => {}));
+      const pending = POST(hookRequest(JSON.stringify(PAYLOAD)));
+      // First attempt times out at 2 s; the retry starts then and times out at 4 s.
+      await vi.advanceTimersByTimeAsync(4_100);
+      const res = await pending;
+
+      expect(res.status).toBe(500);
+      expect(sendMail).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips the retry once too much of Auth's window has passed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      sendMail.mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ data: null, error: new Error("slow fail") }), 1_900),
+          ),
+      );
+      // Push the clock past the cutoff before the first attempt settles.
+      const pending = POST(hookRequest(JSON.stringify(PAYLOAD)));
+      vi.setSystemTime(Date.now() + 1_500);
+      await vi.advanceTimersByTimeAsync(2_000);
+      const res = await pending;
+
+      expect(res.status).toBe(500);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns Auth's error shape when sending keeps failing, so the person sees a message", async () => {
