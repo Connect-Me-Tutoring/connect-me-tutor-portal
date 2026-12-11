@@ -5,6 +5,11 @@
 export const SPOT_CHECK_RULES = {
   /** Minutes the tutor and student must be in Zoom together for a session to count. */
   heldMinutes: 30,
+  /**
+   * For sessions shorter than an hour, the share of the scheduled time that counts instead
+   * (a 30-minute session needs 15 together), so a short session can still pass.
+   */
+  heldShareOfShortSession: 0.5,
   /** Fewer minutes together than this means the session didn't happen at all. */
   tooShortMinutes: 5,
   /** Minutes a tutor must wait, from the scheduled start, for a student no-show to count. */

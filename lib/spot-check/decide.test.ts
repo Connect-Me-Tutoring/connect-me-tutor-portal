@@ -3,6 +3,7 @@ import {
   decideCancel,
   decideRevokeRecheck,
   decideZoom,
+  heldMinutesFor,
   type CancelCheckInput,
   type ZoomCheckInput,
 } from "./decide";
@@ -19,6 +20,47 @@ const zoom = (over: Partial<ZoomCheckInput> = {}): ZoomCheckInput => ({
   unknownPresent: false,
   activeStrikes: 0,
   ...over,
+});
+
+describe("heldMinutesFor: what counts as held for the session's length", () => {
+  it.each([
+    [60, 30],
+    [90, 30],
+    [45, 23],
+    [30, 15],
+    [5, 5],
+    [0, 30],
+  ])("a %i-minute session needs %i minutes together", (scheduled, needed) =>
+    expect(heldMinutesFor(scheduled)).toBe(needed),
+  );
+
+  it("a 30-minute session with 25 minutes together is held, not too short", () => {
+    const d = decideZoom(
+      zoom({
+        status: "Complete",
+        scheduledMinutes: 30,
+        togetherMinutes: 25,
+        tutorMinutes: 28,
+        studentMinutes: 25,
+        tutorJoined: true,
+      }),
+    );
+    expect(d.outcome).toBe("held");
+  });
+
+  it("an hour-long session still needs 30 minutes", () => {
+    const d = decideZoom(
+      zoom({
+        status: "Complete",
+        scheduledMinutes: 60,
+        togetherMinutes: 25,
+        tutorMinutes: 28,
+        studentMinutes: 25,
+        tutorJoined: true,
+      }),
+    );
+    expect(d.outcome).toBe("too_short");
+  });
 });
 
 describe("decideZoom: one test per row of the Zoom tree", () => {
