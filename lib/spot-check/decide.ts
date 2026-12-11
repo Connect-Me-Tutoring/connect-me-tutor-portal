@@ -57,6 +57,18 @@ const none = <O extends string>(outcome: O, reason: string): Decision<O> => ({
   ticket: null,
 });
 
+/**
+ * Minutes together a session needs to count: 30, or half the scheduled time for sessions
+ * shorter than an hour (enrollments can be 30 or 45 minutes).
+ */
+export function heldMinutesFor(scheduledMinutes: number): number {
+  if (!(scheduledMinutes > 0)) return RULES.heldMinutes;
+  return Math.min(
+    RULES.heldMinutes,
+    Math.max(RULES.tooShortMinutes, Math.round(scheduledMinutes * RULES.heldShareOfShortSession)),
+  );
+}
+
 /** Exit-form statuses that give the tutor a volunteer hour. */
 export const HOUR_STATUSES: readonly SessionStatus[] = ["Complete", "Student Did Not Attend"];
 
@@ -85,6 +97,8 @@ export type ZoomCheckInput = {
   unknownPresent: boolean;
   /** The tutor's active strikes before this session. */
   activeStrikes: number;
+  /** Scheduled length of the session in minutes (60 when unknown). */
+  scheduledMinutes?: number;
 };
 
 /** The Zoom decision tree (Logic Spec, "Time together in Zoom decides the outcome"). */
@@ -108,8 +122,9 @@ export function decideZoom(input: ZoomCheckInput): Decision<ZoomOutcome> {
     ? input
     : { ...input, tutorMinutes: 0, studentMinutes: 0, togetherMinutes: 0, tutorJoined: false };
   const claimsHour = HOUR_STATUSES.includes(status);
+  const heldMinutes = heldMinutesFor(input.scheduledMinutes ?? 60);
 
-  if (zoom.togetherMinutes >= RULES.heldMinutes) {
+  if (zoom.togetherMinutes >= heldMinutes) {
     return none("held", `Together ${zoom.togetherMinutes} minutes.`);
   }
 
@@ -125,7 +140,7 @@ export function decideZoom(input: ZoomCheckInput): Decision<ZoomOutcome> {
   if (zoom.togetherMinutes >= RULES.tooShortMinutes) {
     return {
       outcome: "too_short",
-      reason: `Together only ${zoom.togetherMinutes} minutes; sessions need ${RULES.heldMinutes}.`,
+      reason: `Together only ${zoom.togetherMinutes} minutes; this session needed ${heldMinutes}.`,
       email: "too_short",
       recipients: "tutor_and_student",
       revokeHour: claimsHour,
