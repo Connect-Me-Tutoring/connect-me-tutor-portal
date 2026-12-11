@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
-import toast, { Toaster } from "react-hot-toast";
+import toast from "react-hot-toast";
 import {
   ArrowDown,
   ArrowUp,
@@ -67,12 +67,9 @@ function FilterSelect(props: {
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="w-full sm:w-44">
-      <label htmlFor={props.id} className="mb-1 block text-xs font-medium text-muted-foreground">
-        {props.label}
-      </label>
+    <div className="w-full sm:w-[160px]">
       <Select value={props.value} onValueChange={props.onChange}>
-        <SelectTrigger id={props.id} className="h-9">
+        <SelectTrigger id={props.id} aria-label={props.label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -129,6 +126,7 @@ export default function SpotCheckTab() {
           : i.reviewStatus === status)),
   );
   const hasDryRun = items.some((i) => i.dryRun);
+  const ongoingCount = items.filter((i) => ["open", "in_progress"].includes(i.reviewStatus)).length;
 
   const patch = (id: string, changes: Partial<SpotCheckItem>) =>
     setItems((current) => current.map((i) => (i.id === id ? { ...i, ...changes } : i)));
@@ -164,70 +162,79 @@ export default function SpotCheckTab() {
 
   return (
     <div className="space-y-4">
-      <Toaster />
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <FilterSelect
-            id="sc-day"
-            label="Day"
-            value={day}
-            onChange={setDay}
-            options={[
-              { value: ALL, label: "All days" },
-              ...WEEKDAYS.map((d) => ({ value: d, label: d })),
-            ]}
-          />
-          <FilterSelect
-            id="sc-date"
-            label="Date"
-            value={date}
-            onChange={setDate}
-            options={[
-              { value: ALL, label: "All dates" },
-              ...dates.map((d) => ({
-                value: d,
-                label: `${shortDate(d)} (${etDay(`${d}T16:00:00Z`).slice(0, 3)})`,
-              })),
-            ]}
-          />
-          <FilterSelect
-            id="sc-type"
-            label="Email"
-            value={outcome}
-            onChange={setOutcome}
-            options={[
-              { value: ALL, label: "All types" },
-              ...outcomes.map((o) => ({ value: o, label: spotCheckOutcomeLabel(o) })),
-            ]}
-          />
-          <FilterSelect
-            id="sc-status"
-            label="Status"
-            value={status}
-            onChange={setStatus}
-            options={[
-              { value: ONGOING, label: "Ongoing" },
-              { value: ALL, label: "Any status" },
-              ...TICKET_STATUSES.map((s) => ({ value: s, label: TICKET_STATUS_LABELS[s] })),
-            ]}
-          />
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">{ongoingCount} ongoing · last 90 days</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => setCcOpen(true)}>
-            <Mail className="mr-1.5 h-4 w-4" /> CC settings
+          <Button variant="outline" onClick={() => setCcOpen(true)}>
+            <Mail className="mr-2 h-4 w-4" /> CC settings
           </Button>
           <Button
-            variant={tallyOpen ? "default" : "outline"}
-            size="sm"
+            variant="outline"
+            className={cn(
+              tallyOpen &&
+                "border-connect-me-blue-3 bg-connect-me-blue-3 text-white hover:bg-connect-me-blue-4 hover:text-white",
+            )}
             aria-expanded={tallyOpen}
             onClick={() => setTallyOpen((o) => !o)}
           >
-            <Users className="mr-1.5 h-4 w-4" /> Strike tally
+            <Users className="mr-2 h-4 w-4" /> Strike tally
           </Button>
-          <Button variant="ghost" size="sm" onClick={load} disabled={loading} aria-label="Refresh">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={load}
+            disabled={loading}
+            aria-label="Refresh"
+          >
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
         </div>
+      </div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <FilterSelect
+          id="sc-day"
+          label="Day"
+          value={day}
+          onChange={setDay}
+          options={[
+            { value: ALL, label: "All days" },
+            ...WEEKDAYS.map((d) => ({ value: d, label: d })),
+          ]}
+        />
+        <FilterSelect
+          id="sc-date"
+          label="Date"
+          value={date}
+          onChange={setDate}
+          options={[
+            { value: ALL, label: "All dates" },
+            ...dates.map((d) => ({
+              value: d,
+              label: `${shortDate(d)} (${etDay(`${d}T16:00:00Z`).slice(0, 3)})`,
+            })),
+          ]}
+        />
+        <FilterSelect
+          id="sc-type"
+          label="Email"
+          value={outcome}
+          onChange={setOutcome}
+          options={[
+            { value: ALL, label: "All types" },
+            ...outcomes.map((o) => ({ value: o, label: spotCheckOutcomeLabel(o) })),
+          ]}
+        />
+        <FilterSelect
+          id="sc-status"
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: ONGOING, label: "Ongoing" },
+            { value: ALL, label: "All statuses" },
+            ...TICKET_STATUSES.map((s) => ({ value: s, label: TICKET_STATUS_LABELS[s] })),
+          ]}
+        />
       </div>
 
       {tallyOpen && <StrikeTally />}
@@ -249,7 +256,7 @@ export default function SpotCheckTab() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8" />
-                <TableHead>Day</TableHead>
+                <TableHead className="hidden md:table-cell">Day</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Tutor</TableHead>
                 <TableHead className="hidden md:table-cell">Student</TableHead>
@@ -281,10 +288,11 @@ export default function SpotCheckTab() {
                             <ChevronRight className="h-4 w-4" />
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell className="hidden whitespace-nowrap md:table-cell">
                           {etDay(item.sessionDate).slice(0, 3)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
+                          <span className="md:hidden">{etDay(item.sessionDate).slice(0, 3)} </span>
                           {shortDate(etDate(item.sessionDate))}
                         </TableCell>
                         <TableCell className="whitespace-nowrap">{item.tutorName}</TableCell>
@@ -295,7 +303,7 @@ export default function SpotCheckTab() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge
                               className={cn(
-                                "whitespace-nowrap",
+                                "lg:whitespace-nowrap",
                                 SPOT_CHECK_OUTCOME_STYLES[item.outcome],
                               )}
                             >
@@ -310,7 +318,7 @@ export default function SpotCheckTab() {
                             value={item.reviewStatus}
                             onValueChange={(v) => changeStatus(item, v as SpotCheckReviewStatus)}
                           >
-                            <SelectTrigger className="h-8 w-[130px]" aria-label="Status">
+                            <SelectTrigger className="h-8 w-[140px]" aria-label="Status">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -336,9 +344,6 @@ export default function SpotCheckTab() {
               )}
             </TableBody>
           </Table>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {visible.length} of {items.length} shown · last 90 days
-          </p>
         </div>
       )}
 
@@ -466,24 +471,30 @@ function SortHead<T>({
   sort,
   toggle,
   numeric = true,
+  className,
 }: {
   label: string;
   k: keyof T;
   sort: SortKey<T>;
   toggle: (k: keyof T) => void;
   numeric?: boolean;
+  className?: string;
 }) {
   const active = sort.key === k;
   return (
     <TableHead
-      className={cn("whitespace-nowrap border border-border bg-muted p-0", numeric && "text-right")}
+      className={cn(
+        "h-auto border border-border bg-muted p-0 align-bottom",
+        numeric && "text-right",
+        className,
+      )}
       aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
     >
       <button
         type="button"
         className={cn(
-          "flex w-full items-center gap-1 px-3 py-2 font-medium",
-          numeric && "justify-end",
+          "flex w-full items-end gap-1 px-2 py-2 text-left font-medium leading-tight",
+          numeric && "justify-end text-right",
         )}
         onClick={() => toggle(k)}
       >
@@ -495,7 +506,7 @@ function SortHead<T>({
   );
 }
 
-const cell = "border border-border px-3 py-1.5";
+const cell = "border border-border px-2 py-1.5";
 const num = (v: number, limit?: number) => (
   <TableCell
     className={cn(
@@ -558,13 +569,14 @@ function StrikeTally() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <Table className="border-collapse text-sm">
+          <Table className="table-fixed border-collapse text-sm">
             <TableHeader>
               <TableRow>
                 <SortHead<TutorTallyRow>
                   label="Tutor"
                   k="name"
                   numeric={false}
+                  className="w-[22%]"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
@@ -618,7 +630,7 @@ function StrikeTally() {
               ) : (
                 tutors.sorted.map((t) => (
                   <TableRow key={t.tutorId}>
-                    <TableCell className={cn(cell, "whitespace-nowrap")}>{t.name}</TableCell>
+                    <TableCell className={cn(cell, "break-words")}>{t.name}</TableCell>
                     {num(t.activeStrikes, SPOT_CHECK_RULES.strikesForTicket)}
                     {num(t.tutorNoShows)}
                     {num(t.lateCancelStrikes)}
@@ -635,13 +647,14 @@ function StrikeTally() {
       <div>
         <h3 className="mb-2 font-semibold">Students</h3>
         <div className="overflow-x-auto">
-          <Table className="border-collapse text-sm">
+          <Table className="table-fixed border-collapse text-sm">
             <TableHeader>
               <TableRow>
                 <SortHead<StudentTallyRow>
                   label="Student"
                   k="name"
                   numeric={false}
+                  className="w-[26%]"
                   sort={students.sort}
                   toggle={students.toggle}
                 />
@@ -681,7 +694,7 @@ function StrikeTally() {
               ) : (
                 students.sorted.map((s) => (
                   <TableRow key={s.studentId}>
-                    <TableCell className={cn(cell, "whitespace-nowrap")}>{s.name}</TableCell>
+                    <TableCell className={cn(cell, "break-words")}>{s.name}</TableCell>
                     {num(s.noShows)}
                     {num(s.lateCancels)}
                     {num(s.tooShort)}
