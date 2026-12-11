@@ -280,7 +280,7 @@ max_frequency = "5s"
 # MAILPIT_SMTP_PORT=54325 (so mail lands in this Mailpit, not Resend), and
 # NEXT_PUBLIC_SITE_URL=http://localhost:3000; export the same secret in your shell
 # (or put it in supabase/.env); run `npm run dev`; uncomment this block (don't
-# commit it); then `supabase stop && supabase start`.
+# commit it); then `supabase stop && supabase start`. Full guide: docs/local-email.md.
 # [auth.hook.send_email]
 # enabled = true
 # uri = "http://host.docker.internal:3000/api/auth/send-email-hook"
