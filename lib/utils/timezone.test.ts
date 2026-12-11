@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getEasternWeekBounds, isInEasternWeek } from "./timezone";
+import { formatSessionDate, getEasternWeekBounds, isInEasternWeek } from "./timezone";
 
 // The result must not depend on the timezone the code runs in (UTC on Vercel, local in browsers).
 describe.each(["UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"])(
@@ -89,3 +89,19 @@ describe.each(["UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"])(
     });
   },
 );
+
+describe("formatSessionDate", () => {
+  // Mon Dec 14 2026, 3:00 PM in New York.
+  const date = "2026-12-14T20:00:00Z";
+
+  it("defaults to Eastern time", () => {
+    expect(formatSessionDate(date)).toMatch(/December 14, 2026.*3:00\sPM EST/);
+  });
+
+  it("shows the given zone, including a change of day", () => {
+    expect(formatSessionDate(date, "Europe/London")).toMatch(/December 14, 2026.*8:00\sPM GMT/);
+    expect(formatSessionDate(date, "Asia/Kolkata")).toMatch(
+      /December 15, 2026.*1:30\sAM GMT\+5:30/,
+    );
+  });
+});

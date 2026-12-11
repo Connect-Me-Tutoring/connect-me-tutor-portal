@@ -59,7 +59,12 @@ export function computeSessionDateForSchedule(
   return fromZonedTime(dateString, EASTERN_TIMEZONE).toISOString();
 }
 
-export function formatSessionDate(dateString: string): string {
+/**
+ * Formats a session's start for display, with the zone name (e.g. "December 15, 2026 at
+ * 3:00 PM EST"). Defaults to Eastern; pass the viewer's zone (see useSessionTimeZone) to
+ * show it in their local time.
+ */
+export function formatSessionDate(dateString: string, timeZone: string = EASTERN_TIMEZONE): string {
   // Create a new Date object
   const date: Date = new Date(dateString);
   // Define options for formatting
@@ -70,7 +75,7 @@ export function formatSessionDate(dateString: string): string {
     hour: "numeric",
     minute: "numeric",
     // second: "numeric",
-    timeZone: EASTERN_TIMEZONE,
+    timeZone,
     timeZoneName: "short", // To include time zone information
   };
 

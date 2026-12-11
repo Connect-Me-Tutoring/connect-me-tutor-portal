@@ -55,6 +55,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface SessionsTableProps {
   paginatedSessions: Session[];
@@ -101,6 +102,7 @@ const ActiveSessionsTable = ({
   handlePageChange,
   handleRowsPerPageChange,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
 
   return (
@@ -125,7 +127,7 @@ const ActiveSessionsTable = ({
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.student?.firstName} {session.student?.lastName}
                 </TableCell>
@@ -266,7 +268,9 @@ const ActiveSessionsTable = ({
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm space-y-1">
               <div>Duration: {formatSessionDuration(session.duration)}</div>
               <div>
