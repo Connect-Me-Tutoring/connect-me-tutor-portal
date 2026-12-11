@@ -112,7 +112,8 @@ describe("SpotCheckTab", () => {
     render(<SpotCheckTab />);
     expect(await screen.findByText("Sam Lee")).toBeTruthy();
     const samRow = screen.getByText("Sam Lee").closest("tr")!;
-    expect(within(samRow).getByText("Tue")).toBeTruthy();
+    // Day column on wide screens, plus a "Tue" prefix in the Date cell on narrow ones.
+    expect(within(samRow).getAllByText("Tue")).toHaveLength(2);
     expect(within(samRow).getByText("12/01")).toBeTruthy();
     expect(within(samRow).getByText("Hour removed: no session")).toBeTruthy();
     expect(screen.getByText("Tutor no-show (strike)")).toBeTruthy();
