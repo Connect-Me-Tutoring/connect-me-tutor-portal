@@ -2,12 +2,18 @@
 
 The portal sends two kinds of email:
 
-- **Auth emails** (login codes, invites, signup confirmations, password resets, email
-  changes) are triggered by Supabase Auth. In dev and prod, Auth hands them to the app's
-  Send Email Hook (`app/api/auth/send-email-hook`), which renders the React Email
-  templates in `components/emails/auth` and sends them through Resend.
-- **App emails** (reminders, notifications, enrollment emails, …) are sent by the app
-  through `sendMail` in `lib/email/mailer.ts`, which uses Resend by default.
+- **Auth emails** are triggered by Supabase Auth: login codes (the login and
+  forgot-password pages), signup confirmations, and invites or password resets started
+  from the Supabase dashboard. In dev and prod, Auth hands them to the app's Send Email
+  Hook (`app/api/auth/send-email-hook`), which renders the React Email templates in
+  `components/emails/auth` and sends them through Resend.
+- **App emails** are sent by the app itself through `sendMail` in `lib/email/mailer.ts`,
+  which uses Resend by default. Besides reminders, notifications and enrollment emails,
+  this includes two account emails that never pass through Auth: invites for accounts
+  created in the portal (`lib/auth/provision-user.server.ts`) and email-change
+  confirmations (`requestEmailChange`). Both make their links with `generateLink`, which
+  sends nothing, and mail the React Email template themselves. Locally they follow the
+  app-email rules below, so look for them where app emails go.
 
 Locally you usually want both to land in [Mailpit](https://mailpit.axllent.org), a fake
 inbox, instead of real inboxes.
@@ -33,6 +39,9 @@ needs Docker running for `supabase start`.
 
    Auth emails go to the Mailpit it runs, at http://127.0.0.1:54324, using the HTML
    templates in `supabase/templates/` (the hook is off locally by default; see below).
+   Those templates cover invites, login codes and signup confirmations; anything else
+   Auth sends locally, such as a dashboard password reset, uses Supabase's built-in
+   template.
 
 2. Send app emails to the same inbox. In `.env.local`:
 
@@ -70,7 +79,8 @@ http://localhost:8025. On Windows or Linux, download Mailpit from its GitHub rel
 
 ## Trying the Send Email Hook locally (optional)
 
-Locally the hook is off, so auth emails use the HTML templates in `supabase/templates/`.
+Locally the hook is off, so auth emails use the HTML templates in `supabase/templates/`
+(or Supabase's built-in ones for types those don't cover).
 To test the React Email templates and the hook route end to end:
 
 1. Generate a secret:
