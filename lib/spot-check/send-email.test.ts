@@ -36,6 +36,44 @@ describe("spot-check email sending", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it("retries a rate-limited send and records the eventual success", async () => {
+    sendMail
+      .mockResolvedValueOnce({
+        data: null,
+        error: { name: "rate_limit_exceeded", statusCode: 429 },
+      })
+      .mockResolvedValueOnce({ data: { id: "msg-2" }, error: null });
+    const { client } = fakeSupabase([]);
+    const result = await sendSpotCheckEmail({
+      supabase: client,
+      type: "too_short",
+      to: ["sam@x.org"],
+      sessionStart: start,
+      content,
+      retryDelayMs: 0,
+    });
+    expect(sendMail).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ messageId: "msg-2", error: null });
+  });
+
+  it("doesn't retry other errors", async () => {
+    sendMail.mockResolvedValue({
+      data: null,
+      error: { name: "validation_error", statusCode: 422 },
+    });
+    const { client } = fakeSupabase([]);
+    const result = await sendSpotCheckEmail({
+      supabase: client,
+      type: "too_short",
+      to: ["sam@x.org"],
+      sessionStart: start,
+      content,
+      retryDelayMs: 0,
+    });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(result.error).toMatchObject({ statusCode: 422 });
+  });
+
   it("CCs operations plus the session weekday's spot checkers", async () => {
     const { client, asked } = fakeSupabase(["Tuesday.Checker@connectmego.org"]);
     expect(await spotCheckCc(client, start)).toEqual([

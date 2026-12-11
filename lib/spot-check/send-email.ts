@@ -25,6 +25,32 @@ export async function spotCheckCc(supabase: SupabaseClient, sessionStart: Date):
   return clean([process.env.OPERATIONS_EMAIL, ...((data?.emails as string[] | null) ?? [])]);
 }
 
+const RATE_LIMIT_RETRIES = 3;
+
+/** Resend allows a few requests a second; a 429 is worth waiting out, anything else isn't. */
+function isRateLimited(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { name?: string; statusCode?: number; status?: number };
+  return e.name === "rate_limit_exceeded" || e.statusCode === 429 || e.status === 429;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * sendMail, retried with a short backoff when Resend rate-limits us. A daily run sends dozens
+ * of emails back to back, and other crons send at the same time.
+ */
+export async function sendMailWithRetry(
+  params: Parameters<typeof sendMail>[0],
+  retryDelayMs = 1000,
+): ReturnType<typeof sendMail> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await sendMail(params);
+    if (!isRateLimited(result.error) || attempt >= RATE_LIMIT_RETRIES) return result;
+    await wait(retryDelayMs * (attempt + 1));
+  }
+}
+
 export type SpotCheckSendResult = {
   subject: string;
   to: string[];
@@ -44,6 +70,8 @@ export async function sendSpotCheckEmail(params: {
   to: (string | null | undefined)[];
   sessionStart: Date;
   content: Omit<SpotCheckEmailProps, "type" | "isPreview">;
+  /** Test hook: how long to wait before retrying a rate-limited send. */
+  retryDelayMs?: number;
 }): Promise<SpotCheckSendResult> {
   const subject = spotCheckSubject(params.type, params.sessionStart);
   const to = clean(params.to);
@@ -54,14 +82,17 @@ export async function sendSpotCheckEmail(params: {
     return { subject, to, cc, messageId: null, error: new Error("No recipient email address") };
   }
   try {
-    const { data, error } = await sendMail({
-      from: SPOT_CHECK_FROM,
-      to,
-      cc: cc.length ? cc : undefined,
-      replyTo: process.env.OPERATIONS_EMAIL || undefined,
-      subject,
-      react: React.createElement(SpotCheckEmail, { type: params.type, ...params.content }),
-    });
+    const { data, error } = await sendMailWithRetry(
+      {
+        from: SPOT_CHECK_FROM,
+        to,
+        cc: cc.length ? cc : undefined,
+        replyTo: process.env.OPERATIONS_EMAIL || undefined,
+        subject,
+        react: React.createElement(SpotCheckEmail, { type: params.type, ...params.content }),
+      },
+      params.retryDelayMs,
+    );
     return { subject, to, cc, messageId: data?.id ?? null, error: error ?? null };
   } catch (error) {
     return { subject, to, cc, messageId: null, error };
