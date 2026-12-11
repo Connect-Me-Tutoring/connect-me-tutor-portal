@@ -60,6 +60,7 @@ beforeEach(() => {
         checkpoint: "zoom",
         prior_status: "Complete",
         hour_revoked: true,
+        hour_restored_at: null,
         strike_given: true,
         strike_removed_at: null,
         locked: false,
@@ -75,7 +76,18 @@ describe("restoreSpotCheckHour", () => {
     await restoreSpotCheckHour(ROW);
     expect(db.Sessions[0].status).toBe("Complete");
     expect(db.spot_checks.every((r) => r.locked)).toBe(true);
-    expect(db.spot_checks[0]).toMatchObject({ review_status: "resolved", resolved_by: "admin-1" });
+    expect(db.spot_checks[0]).toMatchObject({
+      review_status: "resolved",
+      resolved_by: "admin-1",
+      hour_restored_at: expect.any(String),
+    });
+  });
+
+  it("still works after the strike on the same session was removed (which locks it)", async () => {
+    await removeSpotCheckStrike(ROW);
+    expect(db.spot_checks[0].locked).toBe(true);
+    await restoreSpotCheckHour(ROW);
+    expect(db.Sessions[0].status).toBe("Complete");
   });
 
   it("refuses when the session's status changed since the revoke", async () => {
@@ -90,8 +102,8 @@ describe("restoreSpotCheckHour", () => {
     await expect(restoreSpotCheckHour(ROW)).rejects.toThrow("no revoked hour");
   });
 
-  it("refuses an already-restored (locked) check", async () => {
-    db.spot_checks[0].locked = true;
+  it("refuses an hour that was already restored", async () => {
+    db.spot_checks[0].hour_restored_at = "2026-12-05T00:00:00.000Z";
     await expect(restoreSpotCheckHour(ROW)).rejects.toThrow("no revoked hour");
   });
 
