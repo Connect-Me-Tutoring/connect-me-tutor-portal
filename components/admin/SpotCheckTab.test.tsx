@@ -22,6 +22,7 @@ const item = (over: Partial<SpotCheckItem>): SpotCheckItem => ({
   emailSentAt: "2026-12-03T12:00:05.000Z",
   emailError: null,
   hourRevoked: true,
+  hourRestoredAt: null,
   strikeGiven: false,
   strikeRemovedAt: null,
   locked: false,
