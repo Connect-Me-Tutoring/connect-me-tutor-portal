@@ -275,9 +275,12 @@ max_frequency = "5s"
 # Auth emails in dev and prod go through app/api/auth/send-email-hook (React Email
 # templates in components/emails/auth), not the templates above. Locally it's off, so
 # `supabase start` keeps sending the templates above to Mailpit. To try the hook
-# locally: run the app (`npm run dev`), export SEND_EMAIL_HOOK_SECRET with the same
-# "v1,whsec_<base64>" value as in .env.local, uncomment this block, then
-# `supabase stop && supabase start`.
+# locally: in .env.local set SEND_EMAIL_HOOK_SECRET (generate one with
+# echo "v1,whsec_$(openssl rand -base64 32)"), EMAIL_PROVIDER=mailpit and
+# MAILPIT_SMTP_PORT=54325 (so mail lands in this Mailpit, not Resend), and
+# NEXT_PUBLIC_SITE_URL=http://localhost:3000; export the same secret in your shell
+# (or put it in supabase/.env); run `npm run dev`; uncomment this block (don't
+# commit it); then `supabase stop && supabase start`.
 # [auth.hook.send_email]
 # enabled = true
 # uri = "http://host.docker.internal:3000/api/auth/send-email-hook"
