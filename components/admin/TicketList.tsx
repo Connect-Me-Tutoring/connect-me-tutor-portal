@@ -57,8 +57,10 @@ const STATUS_STYLES: Record<TicketStatus, string> = {
 const URGENCY_RANK: Record<TicketUrgency, number> = { high: 0, medium: 1, low: 2 };
 
 function submitterName(ticket: Ticket) {
-  if (!ticket.submitter) return "Unknown user";
-  return `${ticket.submitter.firstName} ${ticket.submitter.lastName}`.trim();
+  if (!ticket.submitter) return ticket.source === "system" ? "Spot check" : "Unknown user";
+  const name = `${ticket.submitter.firstName} ${ticket.submitter.lastName}`.trim();
+  // The spot-check job opens these about a tutor; nobody submitted them.
+  return ticket.source === "system" ? `Spot check: ${name}` : name;
 }
 
 export default function TicketList({ initialTickets }: { initialTickets: Ticket[] }) {

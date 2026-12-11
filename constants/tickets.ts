@@ -82,4 +82,6 @@ export interface Ticket {
   contactEmail: string | null;
   status: TicketStatus;
   submitter: { firstName: string; lastName: string; role: string } | null;
+  /** "system" for tickets the spot-check job opens; their submitter is the tutor concerned. */
+  source: "user" | "system";
 }
