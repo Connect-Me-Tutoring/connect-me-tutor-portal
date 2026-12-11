@@ -21,6 +21,8 @@ export interface SpotCheckEmailProps {
   sessionTime: string;
   /** too_short: minutes the tutor and student were in Zoom together. */
   minutesTogether?: number;
+  /** too_short: minutes together this session needed (shorter sessions need fewer). */
+  minutesNeeded?: number;
   /** tutor_no_show and late_cancel_strike: the tutor's active strikes, this one included. */
   activeStrikes?: number;
   /** late_cancel_strike: the earlier late cancel, e.g. "Tuesday, 11/17 with Jamie". */
@@ -95,8 +97,9 @@ export default function SpotCheckEmail(props: SpotCheckEmailProps) {
           </EmailText>
           <EmailText>
             Your tutoring session on <strong>{when}</strong> lasted about{" "}
-            {props.minutesTogether ?? 0} minutes in Zoom. Sessions need to run at least{" "}
-            {RULES.heldMinutes} minutes to count, so no volunteer hour will be given for this one.
+            {props.minutesTogether ?? 0} minutes in Zoom. This session needed at least{" "}
+            {props.minutesNeeded ?? RULES.heldMinutes} minutes to count, so no volunteer hour will
+            be given for this one.
           </EmailText>
           <EmailText>
             If something cut the session short (a tech issue, an emergency), reply to this email and
