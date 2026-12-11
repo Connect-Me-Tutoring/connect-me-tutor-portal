@@ -101,35 +101,52 @@ describe("POST /api/auth/send-email-hook", () => {
     expect(keys).toEqual(["auth-hook:msg_1:ada@example.com", "auth-hook:msg_1:ada@example.com"]);
   });
 
-  it("gives up on an attempt that hangs and doesn't retry past the cutoff", async () => {
+  it("doesn't retry an attempt that timed out, since its request may still be in flight", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     try {
       sendMail.mockImplementation(() => new Promise(() => {}));
       const pending = POST(hookRequest(JSON.stringify(PAYLOAD)));
-      // First attempt times out at 2 s; the retry starts then and times out at 4 s.
-      await vi.advanceTimersByTimeAsync(4_100);
+      await vi.advanceTimersByTimeAsync(4_600);
       const res = await pending;
 
       expect(res.status).toBe(500);
-      expect(sendMail).toHaveBeenCalledTimes(2);
+      expect(sendMail).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("skips the retry once too much of Auth's window has passed", async () => {
+  it("gives a slow first attempt the whole budget instead of cutting it off at 2 s", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
     try {
       sendMail.mockImplementationOnce(
         () =>
           new Promise((resolve) =>
-            setTimeout(() => resolve({ data: null, error: new Error("slow fail") }), 1_900),
+            setTimeout(() => resolve({ data: { id: "email-1" }, error: null }), 3_500),
           ),
       );
-      // Push the clock past the cutoff before the first attempt settles.
       const pending = POST(hookRequest(JSON.stringify(PAYLOAD)));
-      vi.setSystemTime(Date.now() + 1_500);
-      await vi.advanceTimersByTimeAsync(2_000);
+      await vi.advanceTimersByTimeAsync(3_600);
+      const res = await pending;
+
+      expect(res.status).toBe(200);
+      expect(sendMail).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips the retry when the first attempt failed too late", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      sendMail.mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ data: null, error: new Error("slow fail") }), 3_200),
+          ),
+      );
+      const pending = POST(hookRequest(JSON.stringify(PAYLOAD)));
+      await vi.advanceTimersByTimeAsync(3_300);
       const res = await pending;
 
       expect(res.status).toBe(500);

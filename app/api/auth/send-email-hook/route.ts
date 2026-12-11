@@ -30,29 +30,38 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.a
 /** Hook payloads are a few KB; refuse anything far bigger before reading it. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** Each send attempt gets this long before it counts as failed. */
-const ATTEMPT_TIMEOUT_MS = 2_000;
 /**
- * No retry starts after this much of the request has passed. Auth gives up after
+ * All sending must finish within this much of the request. Auth gives up after
  * about 5 s and drops the token, so a later email could only carry a dead code.
  */
+const SEND_BUDGET_MS = 4_500;
+/** A retry only starts this early in the request, so it still has time to finish. */
 const RETRY_CUTOFF_MS = 3_000;
+
+class SendTimeoutError extends Error {}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Email send timed out after ${ms} ms`)), ms);
+      timer = setTimeout(
+        () => reject(new SendTimeoutError(`Email send timed out after ${ms} ms`)),
+        Math.max(ms, 0),
+      );
     }),
   ]).finally(() => clearTimeout(timer));
 }
 
 /**
- * Sends one email, retrying once on failure if there's still time. Returns the
+ * Sends one email, retrying once if the first attempt failed quickly. Returns the
  * error, or null once sent. The idempotency key ties every attempt (and any retry
  * of the whole hook by Auth, which reuses webhook-id) to one email per recipient,
  * so a send whose response was lost isn't delivered twice.
+ *
+ * A timed-out attempt is never retried: its request to Resend is still in flight,
+ * and a second request with the same key would be refused (409
+ * concurrent_idempotent_requests) while it may still deliver.
  */
 async function sendWithRetry(
   email: AuthEmail,
@@ -61,7 +70,8 @@ async function sendWithRetry(
 ): Promise<unknown> {
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0 && Date.now() - startedAt > RETRY_CUTOFF_MS) break;
+    const elapsed = Date.now() - startedAt;
+    if (attempt > 0 && elapsed > RETRY_CUTOFF_MS) break;
     try {
       const { error } = await withTimeout(
         sendMail({
@@ -71,12 +81,13 @@ async function sendWithRetry(
           deferLog: true,
           idempotencyKey: `auth-hook:${webhookId}:${email.to}`,
         }),
-        ATTEMPT_TIMEOUT_MS,
+        SEND_BUDGET_MS - elapsed,
       );
       if (!error) return null;
       lastError = error;
     } catch (error) {
       lastError = error;
+      if (error instanceof SendTimeoutError) break;
     }
   }
   return lastError;
