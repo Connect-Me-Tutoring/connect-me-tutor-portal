@@ -129,6 +129,7 @@ export type SpotCheckItem = {
   emailSentAt: string | null;
   emailError: string | null;
   hourRevoked: boolean;
+  hourRestoredAt: string | null;
   strikeGiven: boolean;
   strikeRemovedAt: string | null;
   locked: boolean;
@@ -142,30 +143,55 @@ const fullName = (p: NameRow) => `${p?.first_name ?? ""} ${p?.last_name ?? ""}`.
 
 /** How far back the tab looks. */
 const TAB_WINDOW_DAYS = 90;
+/** Supabase returns at most 1,000 rows per request. */
+const PAGE_SIZE = 1000;
+
+/** Every row of a query, a page at a time (order by a unique column). */
+async function fetchAllRows<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ;) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) return rows;
+    rows.push(...(data as T[]));
+    from += data.length;
+  }
+}
 
 /**
- * Spot checks that need a person: every email sent (or that dry run would send), plus
- * sessions sent to operations review. Sessions that passed aren't listed. Admin only.
+ * Spot checks that need a person: every email sent (or that dry run would send), every
+ * removed hour (including ones removed later, when an exit form came in after the first
+ * check), and sessions sent to operations review. Sessions that passed aren't listed.
+ * Admin only.
  */
 export async function getSpotCheckItems(): Promise<SpotCheckItem[]> {
   await requireAdmin();
   const supabase = (await createClient()) as unknown as SupabaseClient;
   const since = new Date(Date.now() - TAB_WINDOW_DAYS * 86_400_000).toISOString();
-  const { data, error } = await supabase
-    .from("spot_checks")
-    .select(
-      `id, created_at, session_id, checkpoint, outcome, details, email_type, email_subject,
-       email_to, email_cc, email_sent_at, email_error, hour_revoked, strike_given,
-       strike_removed_at, locked, review_status, dry_run, ticket_id,
-       session:Sessions!spot_checks_session_id_fkey(date),
-       tutor:Profiles!spot_checks_tutor_id_fkey(first_name, last_name),
-       student:Profiles!spot_checks_student_id_fkey(first_name, last_name)`,
-    )
-    .or("email_type.not.is.null,outcome.eq.ops_review,ticket_id.not.is.null")
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(2000);
-  if (error) {
+  let data: unknown[];
+  try {
+    data = await fetchAllRows((from, to) =>
+      supabase
+        .from("spot_checks")
+        .select(
+          `id, created_at, session_id, checkpoint, outcome, details, email_type, email_subject,
+           email_to, email_cc, email_sent_at, email_error, hour_revoked, hour_restored_at,
+           strike_given, strike_removed_at, locked, review_status, dry_run, ticket_id,
+           session:Sessions!spot_checks_session_id_fkey(date),
+           tutor:Profiles!spot_checks_tutor_id_fkey(first_name, last_name),
+           student:Profiles!spot_checks_student_id_fkey(first_name, last_name)`,
+        )
+        .or(
+          "email_type.not.is.null,hour_revoked.eq.true,outcome.eq.ops_review,ticket_id.not.is.null",
+        )
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+  } catch (error) {
     await logError(error, {}, "spot_check_error");
     throw new Error("Unable to load spot checks");
   }
@@ -184,6 +210,7 @@ export async function getSpotCheckItems(): Promise<SpotCheckItem[]> {
     email_sent_at: string | null;
     email_error: string | null;
     hour_revoked: boolean;
+    hour_restored_at: string | null;
     strike_given: boolean;
     strike_removed_at: string | null;
     locked: boolean;
@@ -194,7 +221,7 @@ export async function getSpotCheckItems(): Promise<SpotCheckItem[]> {
     tutor: NameRow;
     student: NameRow;
   };
-  return ((data ?? []) as unknown as RawItem[]).map((row) => ({
+  return (data as RawItem[]).map((row) => ({
     id: row.id,
     createdAt: row.created_at,
     sessionId: row.session_id,
@@ -212,6 +239,7 @@ export async function getSpotCheckItems(): Promise<SpotCheckItem[]> {
     emailSentAt: row.email_sent_at,
     emailError: row.email_error,
     hourRevoked: row.hour_revoked,
+    hourRestoredAt: row.hour_restored_at,
     strikeGiven: row.strike_given,
     strikeRemovedAt: row.strike_removed_at,
     locked: row.locked,
@@ -258,7 +286,9 @@ async function lockSession(supabase: SupabaseClient, sessionId: string) {
 async function loadSpotCheck(supabase: SupabaseClient, id: string) {
   const { data, error } = await supabase
     .from("spot_checks")
-    .select("id, session_id, prior_status, hour_revoked, strike_given, strike_removed_at, locked")
+    .select(
+      "id, session_id, prior_status, hour_revoked, hour_restored_at, strike_given, strike_removed_at, locked",
+    )
     .eq("id", z.string().uuid().parse(id))
     .single();
   if (error || !data) throw new Error("Spot check not found");
@@ -267,6 +297,7 @@ async function loadSpotCheck(supabase: SupabaseClient, id: string) {
     session_id: string;
     prior_status: string | null;
     hour_revoked: boolean;
+    hour_restored_at: string | null;
     strike_given: boolean;
     strike_removed_at: string | null;
     locked: boolean;
@@ -275,13 +306,14 @@ async function loadSpotCheck(supabase: SupabaseClient, id: string) {
 
 /**
  * Gives back a revoked volunteer hour: the session returns to the status the tutor's exit
- * form gave it, and the session is locked so the job never revokes it again. Admin only.
+ * form gave it, and the session is locked so the job never revokes it again. Works on a
+ * session that's already locked (its strike was removed first). Admin only.
  */
 export async function restoreSpotCheckHour(id: string): Promise<void> {
   const { profile } = await requireAdmin();
   const supabase = (await createAdminClient()) as unknown as SupabaseClient;
   const row = await loadSpotCheck(supabase, id);
-  if (!row.hour_revoked || !row.prior_status || row.locked) {
+  if (!row.hour_revoked || !row.prior_status || row.hour_restored_at) {
     throw new Error("This spot check has no revoked hour to restore");
   }
 
@@ -300,12 +332,14 @@ export async function restoreSpotCheckHour(id: string): Promise<void> {
   }
 
   await lockSession(supabase, row.session_id);
+  const now = new Date().toISOString();
   const { error: resolveError } = await supabase
     .from("spot_checks")
     .update({
+      hour_restored_at: now,
       review_status: "resolved",
       resolved_by: profile.id,
-      resolved_at: new Date().toISOString(),
+      resolved_at: now,
     })
     .eq("id", row.id);
   if (resolveError) await logError(resolveError, { spotCheckId: row.id }, "spot_check_error");
@@ -363,23 +397,29 @@ export async function getSpotCheckTally(): Promise<{
 }> {
   await requireAdmin();
   const supabase = (await createClient()) as unknown as SupabaseClient;
-  const [tutors, students] = await Promise.all([
-    supabase.from("spot_check_tutor_tally").select("*"),
-    supabase.from("spot_check_student_tally").select("*"),
-  ]);
-  for (const result of [tutors, students]) {
-    if (result.error) {
-      await logError(result.error, {}, "spot_check_error");
-      throw new Error("Unable to load the strike tally");
-    }
-  }
   type RawTally = Record<string, number | string | null> & {
     first_name: string | null;
     last_name: string | null;
   };
+  let tutors: RawTally[];
+  let students: RawTally[];
+  try {
+    // Every tutor and student with a checked session has a row, so these pass 1,000 rows.
+    [tutors, students] = await Promise.all([
+      fetchAllRows<RawTally>((from, to) =>
+        supabase.from("spot_check_tutor_tally").select("*").order("tutor_id").range(from, to),
+      ),
+      fetchAllRows<RawTally>((from, to) =>
+        supabase.from("spot_check_student_tally").select("*").order("student_id").range(from, to),
+      ),
+    ]);
+  } catch (error) {
+    await logError(error, {}, "spot_check_error");
+    throw new Error("Unable to load the strike tally");
+  }
   const n = (v: unknown) => Number(v ?? 0);
   return {
-    tutors: ((tutors.data ?? []) as RawTally[]).map((r) => ({
+    tutors: tutors.map((r) => ({
       tutorId: String(r.tutor_id),
       name: fullName(r),
       activeStrikes: n(r.active_strikes),
@@ -389,7 +429,7 @@ export async function getSpotCheckTally(): Promise<{
       emergencyCounter: n(r.emergency_counter),
       hoursRemoved: n(r.hours_removed),
     })),
-    students: ((students.data ?? []) as RawTally[]).map((r) => ({
+    students: students.map((r) => ({
       studentId: String(r.student_id),
       name: fullName(r),
       noShows: n(r.no_shows),

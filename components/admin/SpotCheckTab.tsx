@@ -310,6 +310,9 @@ export default function SpotCheckTab() {
                               {spotCheckOutcomeLabel(item.outcome)}
                             </Badge>
                             {item.dryRun && <Badge variant="outline">Dry run</Badge>}
+                            {item.checkpoint === "revoke" && (
+                              <Badge variant="outline">Later exit form</Badge>
+                            )}
                             {item.locked && <Badge variant="outline">Locked</Badge>}
                           </div>
                         </TableCell>
@@ -373,7 +376,8 @@ function SpotCheckDetails({
     typeof d.togetherMinutes === "number"
       ? `Together ${d.togetherMinutes} min · tutor ${d.tutorMinutes} min · student ${d.studentMinutes} min`
       : null;
-  const canRestore = item.hourRevoked && !item.locked && !item.dryRun;
+  // Independent of the lock: removing a strike locks the session but leaves its hour removed.
+  const canRestore = item.hourRevoked && !item.hourRestoredAt && !item.dryRun;
   const canUnstrike = item.strikeGiven && !item.strikeRemovedAt && !item.dryRun;
 
   return (
@@ -383,7 +387,11 @@ function SpotCheckDetails({
         {item.reason || spotCheckOutcomeLabel(item.outcome)}
       </p>
       {minutes && <p className="text-muted-foreground">{minutes} (from the scheduled start)</p>}
-      {(canRestore || canUnstrike || item.locked || item.strikeRemovedAt) && (
+      {(canRestore ||
+        canUnstrike ||
+        item.locked ||
+        item.strikeRemovedAt ||
+        item.hourRestoredAt) && (
         <div className="flex flex-wrap items-center gap-2">
           {canRestore && (
             <Button
@@ -405,6 +413,7 @@ function SpotCheckDetails({
               Remove strike
             </Button>
           )}
+          {item.hourRestoredAt && <span className="text-green-700">Hour restored.</span>}
           {item.strikeRemovedAt && <span className="text-green-700">Strike removed.</span>}
           {item.locked && (
             <span className="text-green-700">
@@ -439,7 +448,9 @@ function SpotCheckDetails({
         </div>
       ) : (
         <p className="text-muted-foreground">
-          No email goes out for this one; it needs a person to check.
+          {item.checkpoint === "revoke"
+            ? "The exit form came in after the first check. No new email: the first one already told the tutor this session doesn't earn an hour."
+            : "No email goes out for this one; it needs a person to check."}
         </p>
       )}
     </div>
