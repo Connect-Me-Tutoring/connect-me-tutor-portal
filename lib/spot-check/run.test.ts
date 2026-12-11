@@ -8,10 +8,18 @@ type Row = Record<string, unknown>;
 let db: Record<string, Row[]>;
 let clock: Date;
 let ids = 0;
+/** Like Supabase's max_rows: a select returns at most this many rows. */
+let maxRows = 1000;
+/** Hook to change the database between the job reading a session and updating it. */
+let beforeUpdate: ((table: string, patch: Row) => void) | null = null;
+/** Inserts into this table fail the way Supabase reports errors. */
+let failInsertInto: string | null = null;
 
 function query(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
-  let op: "select" | "insert" | "update" | "upsert" = "select";
+  let op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
+  const orders: { col: string; asc: boolean }[] = [];
+  let range: [number, number] | null = null;
   let payload: Row[] = [];
   let patch: Row = {};
   let upsertOpts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
@@ -21,6 +29,7 @@ function query(table: string) {
 
   const run = () => {
     if (op === "insert") {
+      if (table === failInsertInto) return { data: null, error: { message: `${table} down` } };
       const inserted: Row[] = [];
       for (const r of payload) {
         if (
@@ -49,26 +58,54 @@ function query(table: string) {
       return { data: single ? inserted[0] : inserted, error: null };
     }
     if (op === "upsert") {
-      const key = upsertOpts.onConflict ?? "id";
+      const keys = (upsertOpts.onConflict ?? "id").split(",");
       for (const r of payload) {
-        const found = rows().find((x) => x[key] === r[key]);
+        const found = rows().find((x) => keys.every((k) => x[k] === r[k]));
         if (found && !upsertOpts.ignoreDuplicates) Object.assign(found, r);
-        if (!found) rows().push({ id: `id-${++ids}`, ...r });
+        if (!found) {
+          rows().push({
+            id: `id-${++ids}`,
+            created_at: clock.toISOString(),
+            hour_revoked: false,
+            strike_removed_at: null,
+            locked: false,
+            ...r,
+          });
+        }
       }
       return { data: null, error: null };
     }
+    if (op === "update") beforeUpdate?.(table, patch);
     const matched = rows().filter((r) => filters.every((f) => f(r)));
     if (op === "update") {
       matched.forEach((r) => Object.assign(r, patch));
       return { data: matched.map((r) => ({ id: r.id })), error: null };
     }
+    if (op === "delete") {
+      db[table] = rows().filter((r) => !matched.includes(r));
+      return { data: null, error: null };
+    }
     if (single || maybe) return { data: matched[0] ?? null, error: null };
-    return { data: matched, error: null };
+    const sorted = [...matched].sort((a, b) => {
+      for (const { col, asc } of orders) {
+        const x = String(a[col] ?? "");
+        const y = String(b[col] ?? "");
+        if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1);
+      }
+      return 0;
+    });
+    const page = range ? sorted.slice(range[0], range[1] + 1) : sorted;
+    return { data: page.slice(0, maxRows), error: null };
   };
 
   const b: Record<string, unknown> = {
     select: () => b,
-    order: () => b,
+    order: (col: string, o: { ascending?: boolean } = {}) => (
+      orders.push({ col, asc: o.ascending !== false }),
+      b
+    ),
+    range: (from: number, to: number) => ((range = [from, to]), b),
+    delete: () => ((op = "delete"), b),
     eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), b),
     in: (col: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[col])), b),
     gte: (col: string, v: string) => (filters.push((r) => String(r[col]) >= v), b),
@@ -432,5 +469,97 @@ describe("runSpotChecks", () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(summary.deferred).toBeGreaterThan(0);
     expect(rowFor("c")).toBeUndefined();
+  });
+  it("reads past Supabase's row cap instead of silently dropping rows", async () => {
+    maxRows = 2;
+    try {
+      // 4 sessions and 16 Zoom events: every list is longer than one capped page.
+      seed(
+        ["a", "b", "c", "d"].map((id) => session(id, { status: "Complete" })),
+        ["a", "b", "c", "d"].flatMap((id) => [
+          ...zoom(id, "tutor", 0, 60),
+          ...zoom(id, "student", 0, 60),
+        ]),
+      );
+      const summary = await runSpotChecks({ dryRun: false, now: NOW });
+      // Without paging, only the first 2 sessions would have been read.
+      expect(summary.outcomes.held).toBe(4);
+      expect(sendMail).not.toHaveBeenCalled();
+    } finally {
+      maxRows = 1000;
+    }
+  });
+
+  it("doesn't email about a removed hour when the exit form changed mid-run", async () => {
+    seed([session("moving", { status: "Complete" })], zoom("moving", "tutor", 0, 5));
+    // The tutor changes the exit form just before the job revokes.
+    beforeUpdate = (table, patch) => {
+      if (table === "Sessions" && patch.status === "Hour Revoked") {
+        db.Sessions.find((x) => x.id === "moving")!.status = "Student Did Not Attend";
+      }
+    };
+    try {
+      await runSpotChecks({ dryRun: false, now: NOW });
+    } finally {
+      beforeUpdate = null;
+    }
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(rowFor("moving")).toBeUndefined(); // claim given back
+    expect(statusOf("moving")).toBe("Student Did Not Attend");
+
+    // The next run decides from the new status.
+    await runSpotChecks({ dryRun: false, now: NOW });
+    expect(rowFor("moving")).toMatchObject({ outcome: "revoke_no_wait", hour_revoked: true });
+  });
+
+  it("stops starting sessions when the time budget runs out", async () => {
+    seed([session("a"), session("b")]);
+    const summary = await runSpotChecks({ dryRun: false, now: NOW, timeBudgetMs: -1 });
+    expect(summary.deferred).toBeGreaterThan(0);
+    expect(db.spot_checks).toEqual([]);
+  });
+
+  it("skips sessions from before the go-live date", async () => {
+    seed([session("before-go-live")]);
+    await runSpotChecks({ dryRun: false, now: NOW, since: new Date("2026-12-02T00:00:00Z") });
+    expect(rowFor("before-go-live")).toBeUndefined();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("holds a 30-minute session to 15 minutes together, not 30", async () => {
+    seed(
+      [session("short", { status: "Complete", duration: 0.5 })],
+      [...zoom("short", "tutor", 0, 30), ...zoom("short", "student", 8, 30)],
+    );
+    await runSpotChecks({ dryRun: false, now: NOW });
+    expect(rowFor("short")).toMatchObject({ outcome: "held" });
+    expect(statusOf("short")).toBe("Complete");
+  });
+
+  it("still emails when opening the operations ticket fails", async () => {
+    const strike = (id: string) => ({
+      id,
+      session_id: `old-${id}`,
+      tutor_id: tutor.id,
+      checkpoint: "zoom",
+      dry_run: false,
+      outcome: "tutor_no_show",
+      strike_given: true,
+      strike_removed_at: null,
+      created_at: "2026-11-20T12:00:00.000Z",
+    });
+    seed([session("third")], zoom("third", "student", 0, 20), {
+      spot_checks: [strike("s1"), strike("s2")],
+    });
+    failInsertInto = "tickets";
+    try {
+      await runSpotChecks({ dryRun: false, now: NOW });
+    } finally {
+      failInsertInto = null;
+    }
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(rowFor("third")).toMatchObject({ outcome: "tutor_no_show" });
+    expect(rowFor("third")?.ticket_id).toBeUndefined();
+    expect(db.tickets).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ import {
   decideCancel,
   decideRevokeRecheck,
   decideZoom,
+  heldMinutesFor,
   HOUR_STATUSES,
   type Decision,
   type ZoomCheckInput,
@@ -35,8 +36,20 @@ const LOOKBACK_DAYS = 14;
 const ZOOM_CHECK_DELAY_HOURS = 24;
 /** First-check outcomes that a later exit form can still turn into a revoke. */
 const RECHECKED_OUTCOMES = new Set(["too_short", "did_not_happen", "tutor_no_show"]);
-/** Keeps one run well inside the 60-second function limit; the rest go out the next day. */
+/** Caps one run's emails; the rest go out the next day. */
 const DEFAULT_MAX_EMAILS = 40;
+/**
+ * Stops starting new sessions after this long, so the function is never killed partway
+ * through a session (after its row is claimed but before its email goes out). What's left
+ * is picked up by the next run.
+ */
+const DEFAULT_TIME_BUDGET_MS = 45_000;
+/** Supabase returns at most 1,000 rows per request (max_rows); every read pages past it. */
+const PAGE_SIZE = 1000;
+/** Strikes last 3 months and counters 60 days, so older history never changes a decision. */
+const HISTORY_DAYS = 100;
+/** Decisions with nothing to send or change are written in batches of this many. */
+const QUIET_BATCH = 200;
 
 type SessionRow = {
   id: string;
@@ -104,19 +117,41 @@ const chunk = <T>(items: T[], size: number) =>
 
 const etDate = (date: Date) => formatInTimeZone(date, SPOT_CHECK_TIME_ZONE, "yyyy-MM-dd");
 
+type Page = PromiseLike<{ data: unknown[] | null; error: unknown }>;
+
+/**
+ * Every row of a query, a page at a time. `page` must order by a unique column. Pages until
+ * one comes back empty, so a server cap below PAGE_SIZE can't silently cut the list short.
+ */
+async function fetchAll<T>(page: (from: number, to: number) => Page): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ;) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) return rows;
+    rows.push(...(data as T[]));
+    from += data.length;
+  }
+}
+
 async function selectIn<T>(
   supabase: SupabaseClient,
   table: string,
   columns: string,
   column: string,
   values: string[],
+  options: { orderBy: string; since?: { column: string; value: string } },
 ): Promise<T[]> {
   const rows: T[] = [];
   for (const part of chunk([...new Set(values)], 100)) {
     if (part.length === 0) continue;
-    const { data, error } = await supabase.from(table).select(columns).in(column, part);
-    if (error) throw error;
-    rows.push(...((data ?? []) as T[]));
+    rows.push(
+      ...(await fetchAll<T>((from, to) => {
+        let q = supabase.from(table).select(columns).in(column, part);
+        if (options.since) q = q.gte(options.since.column, options.since.value);
+        return q.order(options.orderBy).range(from, to);
+      })),
+    );
   }
   return rows;
 }
@@ -166,10 +201,20 @@ export async function runSpotChecks(options: {
   dryRun: boolean;
   now?: Date;
   maxEmails?: number;
+  /** Sessions that started before this are never checked (the go-live date). */
+  since?: Date | null;
+  timeBudgetMs?: number;
 }): Promise<SpotCheckRunSummary> {
   const { dryRun } = options;
   const now = options.now ?? new Date();
   const maxEmails = options.maxEmails ?? DEFAULT_MAX_EMAILS;
+  const startedAt = Date.now();
+  const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_TIME_BUDGET_MS;
+  const lookbackStart = new Date(now.getTime() - LOOKBACK_DAYS * DAY);
+  const from =
+    options.since && options.since.getTime() > lookbackStart.getTime()
+      ? options.since
+      : lookbackStart;
   const supabase = (await createAdminClient()) as unknown as SupabaseClient;
 
   const summary: SpotCheckRunSummary = {
@@ -185,16 +230,19 @@ export async function runSpotChecks(options: {
   };
 
   // 1. Sessions in the lookback window.
-  const { data: sessionData, error: sessionError } = await supabase
-    .from(Table.Sessions)
-    .select(
-      "id, date, duration, status, tutor_id, student_id, meeting_id, session_exit_form, cancelled_at",
-    )
-    .gte("date", new Date(now.getTime() - LOOKBACK_DAYS * DAY).toISOString())
-    .lte("date", now.toISOString())
-    .order("date", { ascending: true });
-  if (sessionError) throw sessionError;
-  const sessions = ((sessionData ?? []) as SessionRow[]).filter((s) => s.tutor_id && s.student_id);
+  const sessionRows = await fetchAll<SessionRow>((rangeFrom, rangeTo) =>
+    supabase
+      .from(Table.Sessions)
+      .select(
+        "id, date, duration, status, tutor_id, student_id, meeting_id, session_exit_form, cancelled_at",
+      )
+      .gte("date", from.toISOString())
+      .lte("date", now.toISOString())
+      .order("date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(rangeFrom, rangeTo),
+  );
+  const sessions = sessionRows.filter((s) => s.tutor_id && s.student_id);
   if (sessions.length === 0) return summary;
   const sessionIds = sessions.map((s) => s.id);
 
@@ -205,6 +253,7 @@ export async function runSpotChecks(options: {
     "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
     "session_id",
     sessionIds,
+    { orderBy: "id" },
   );
   const locked = new Set(existing.filter((r) => r.locked).map((r) => r.session_id));
   const done = new Map<string, SpotCheckRow>();
@@ -222,6 +271,7 @@ export async function runSpotChecks(options: {
         "id, first_name, last_name, email, parent_email",
         "id",
         personIds,
+        { orderBy: "id" },
       )
     ).map((p) => [p.id, p]),
   );
@@ -231,6 +281,7 @@ export async function runSpotChecks(options: {
     "profile_id, zoom_email",
     "profile_id",
     personIds,
+    { orderBy: "zoom_email" },
   );
   const knownIdentities = new Map(identities.map((i) => [i.zoom_email, i.profile_id]));
 
@@ -242,6 +293,13 @@ export async function runSpotChecks(options: {
       "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
       "tutor_id",
       tutorIds,
+      {
+        orderBy: "id",
+        since: {
+          column: "created_at",
+          value: new Date(now.getTime() - HISTORY_DAYS * DAY).toISOString(),
+        },
+      },
     )
   ).filter((r) => r.dry_run === dryRun);
   const history = buildHistory(historyRows);
@@ -257,6 +315,7 @@ export async function runSpotChecks(options: {
     "id, participant_id, name, email, action, timestamp, session_id",
     "session_id",
     sessionIds,
+    { orderBy: "id" },
   );
   const eventsBySession = new Map<string, ZoomEventRow[]>();
   for (const event of zoomEvents) {
@@ -305,6 +364,7 @@ export async function runSpotChecks(options: {
       zoomWorkingThatDay: otherSessionsThatDay.length > 0,
       ...minutes,
       activeStrikes: strikes,
+      scheduledMinutes: Math.round((s.duration || 1) * 60),
     };
     const participants = participantSummaries.map((p) => ({
       name: p.name,
@@ -321,6 +381,32 @@ export async function runSpotChecks(options: {
     return { input, participants, learn };
   }
 
+  // Decisions with nothing to send or change, and Zoom emails to learn, written in batches.
+  const quietRows: Record<string, unknown>[] = [];
+  const pendingLearn = new Map<string, string>();
+
+  async function flushQuiet() {
+    if (quietRows.length > 0) {
+      const batch = quietRows.splice(0);
+      const { error } = await supabase
+        .from("spot_checks")
+        .upsert(batch, { onConflict: "session_id,checkpoint,dry_run", ignoreDuplicates: true });
+      if (error) throw error;
+    }
+    if (pendingLearn.size > 0) {
+      const learned = [...pendingLearn].map(([zoom_email, profile_id]) => ({
+        zoom_email,
+        profile_id,
+        source: "email_match",
+      }));
+      pendingLearn.clear();
+      const { error } = await supabase
+        .from("zoom_identities")
+        .upsert(learned, { onConflict: "zoom_email", ignoreDuplicates: true });
+      if (error) await logError(error, {}, "spot_check_error");
+    }
+  }
+
   async function apply(params: {
     session: SessionRow;
     tutor: ProfileRow;
@@ -328,29 +414,40 @@ export async function runSpotChecks(options: {
     checkpoint: Checkpoint;
     decision: Decision<string>;
     details: Record<string, unknown>;
-    emailExtras?: { minutesTogether?: number; earlierLateCancel?: string };
+    emailExtras?: { minutesTogether?: number; minutesNeeded?: number; earlierLateCancel?: string };
     learn?: { email: string; profileId: string }[];
   }) {
     const { session, tutor, student, checkpoint, decision } = params;
     const start = new Date(session.date);
     const h = historyFor(tutor.id);
-    const strikesAfter = activeStrikes(h, now) + (decision.strike ? 1 : 0);
+    const row = {
+      session_id: session.id,
+      tutor_id: tutor.id,
+      student_id: student.id,
+      checkpoint,
+      dry_run: dryRun,
+      outcome: decision.outcome,
+      details: { ...params.details, reason: params.details.reason ?? decision.reason },
+      email_type: decision.email,
+      prior_status: decision.revokeHour ? session.status : null,
+      strike_given: decision.strike,
+    };
+    if (!dryRun) for (const l of params.learn ?? []) pendingLearn.set(l.email, l.profileId);
+
+    const acts = decision.email || decision.revokeHour || decision.strike || decision.ticket;
+    if (!acts) {
+      // Nothing to send or change: logged in a batch, which also skips rows already there.
+      quietRows.push(row);
+      summary.checked += 1;
+      summary.outcomes[decision.outcome] = (summary.outcomes[decision.outcome] ?? 0) + 1;
+      if (quietRows.length >= QUIET_BATCH) await flushQuiet();
+      return;
+    }
 
     // Claim first: if another run already did this step, the unique key stops us here.
     const { data: claimed, error: claimError } = await supabase
       .from("spot_checks")
-      .insert({
-        session_id: session.id,
-        tutor_id: tutor.id,
-        student_id: student.id,
-        checkpoint,
-        dry_run: dryRun,
-        outcome: decision.outcome,
-        details: { ...params.details, reason: params.details.reason ?? decision.reason },
-        email_type: decision.email,
-        prior_status: decision.revokeHour ? session.status : null,
-        strike_given: decision.strike,
-      })
+      .insert(row)
       .select("id")
       .single();
     if (claimError) {
@@ -358,15 +455,12 @@ export async function runSpotChecks(options: {
       throw claimError;
     }
     const rowId = (claimed as { id: string }).id;
-    summary.checked += 1;
-    summary.outcomes[decision.outcome] = (summary.outcomes[decision.outcome] ?? 0) + 1;
+    const unclaim = async () => {
+      const { error } = await supabase.from("spot_checks").delete().eq("id", rowId);
+      if (error) await logError(error, { sessionId: session.id }, "spot_check_error");
+    };
+
     const update: Record<string, unknown> = {};
-
-    if (decision.strike) {
-      h.strikes.push(now);
-      summary.strikes += 1;
-    }
-
     if (decision.revokeHour && !dryRun) {
       // Only revoke if the exit form hasn't changed since we read it.
       const { data: revoked, error } = await supabase
@@ -375,11 +469,23 @@ export async function runSpotChecks(options: {
         .eq("id", session.id)
         .eq("status", session.status)
         .select("id");
-      if (error) throw error;
-      if ((revoked ?? []).length > 0) {
-        update.hour_revoked = true;
-        summary.hoursRevoked += 1;
+      if (error || (revoked ?? []).length === 0) {
+        // Nothing has happened yet, so give the claim back: the next run decides again from
+        // the session's new status instead of emailing about an hour that wasn't removed.
+        await unclaim();
+        if (error) throw error;
+        return;
       }
+      update.hour_revoked = true;
+      summary.hoursRevoked += 1;
+    }
+
+    summary.checked += 1;
+    summary.outcomes[decision.outcome] = (summary.outcomes[decision.outcome] ?? 0) + 1;
+    const strikesAfter = activeStrikes(h, now) + (decision.strike ? 1 : 0);
+    if (decision.strike) {
+      h.strikes.push(now);
+      summary.strikes += 1;
     }
 
     if (decision.ticket && !dryRun) {
@@ -403,9 +509,12 @@ export async function runSpotChecks(options: {
         })
         .select("id")
         .single();
-      if (error) throw error;
-      update.ticket_id = (ticket as { id: string }).id;
-      summary.tickets += 1;
+      // A missing ticket must not stop the tutor's email; the row still shows in the tab.
+      if (error) await logError(error, { sessionId: session.id }, "spot_check_error");
+      else {
+        update.ticket_id = (ticket as { id: string }).id;
+        summary.tickets += 1;
+      }
     }
 
     if (decision.email) {
@@ -446,28 +555,19 @@ export async function runSpotChecks(options: {
       }
     }
 
-    if (!dryRun && params.learn?.length) {
-      const { error } = await supabase.from("zoom_identities").upsert(
-        params.learn.map((l) => ({
-          zoom_email: l.email,
-          profile_id: l.profileId,
-          source: "email_match",
-        })),
-        { onConflict: "zoom_email", ignoreDuplicates: true },
-      );
-      if (error) await logError(error, { sessionId: session.id }, "spot_check_error");
-    }
-
     if (Object.keys(update).length > 0) {
       const { error } = await supabase.from("spot_checks").update(update).eq("id", rowId);
-      if (error) throw error;
+      if (error) await logError(error, { sessionId: session.id, update }, "spot_check_error");
     }
   }
 
   // 5. Each session, oldest first so counters build up in order.
   for (const session of sessions) {
     if (locked.has(session.id)) continue;
-    if (summary.emailsSent + summary.emailErrors >= maxEmails) {
+    if (
+      summary.emailsSent + summary.emailErrors >= maxEmails ||
+      Date.now() - startedAt > timeBudgetMs
+    ) {
       summary.deferred += 1;
       continue;
     }
@@ -544,7 +644,10 @@ export async function runSpotChecks(options: {
             participants: zoom.participants,
             status: session.status,
           },
-          emailExtras: { minutesTogether: zoom.input.togetherMinutes },
+          emailExtras: {
+            minutesTogether: zoom.input.togetherMinutes,
+            minutesNeeded: heldMinutesFor(zoom.input.scheduledMinutes ?? 60),
+          },
           learn: zoom.learn,
         });
         continue;
@@ -578,10 +681,12 @@ export async function runSpotChecks(options: {
     }
   }
 
+  await flushQuiet();
   return summary;
 }
 
 const minutesOf = (input: ZoomCheckInput) => ({
+  scheduledMinutes: input.scheduledMinutes,
   hasZoomData: input.hasZoomData,
   meetingLinked: input.meetingLinked,
   zoomWorkingThatDay: input.zoomWorkingThatDay,
