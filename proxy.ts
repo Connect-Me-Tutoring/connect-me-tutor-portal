@@ -13,7 +13,11 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/parental-consent",
 ];
-const SELF_VERIFYING_API_PATHS = ["/api/zoom", "/api/session-exit-form"];
+const SELF_VERIFYING_API_PATHS = [
+  "/api/zoom",
+  "/api/session-exit-form",
+  "/api/auth/send-email-hook",
+];
 const ORIENTATION_PATHS = ["/orientation", "/api/orientation"];
 
 function isPublicPath(path: string) {
