@@ -104,9 +104,12 @@ const CompletedSessionsTable = ({
                         <DropdownMenuItem onSelect={() => setNotesSession(session)}>
                           View Session Notes
                         </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => handleUndo(session)}>
-                          {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
-                        </DropdownMenuItem>
+                        {/* A removed hour is only given back by operations (Spot Check tab). */}
+                        {session.status !== "Hour Revoked" && (
+                          <DropdownMenuItem onSelect={() => handleUndo(session)}>
+                            {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
+                          </DropdownMenuItem>
+                        )}
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -197,9 +200,11 @@ const CompletedSessionsTable = ({
                     <DropdownMenuItem onSelect={() => setNotesSession(session)}>
                       View Session Notes
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => handleUndo(session)}>
-                      {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
-                    </DropdownMenuItem>
+                    {session.status !== "Hour Revoked" && (
+                      <DropdownMenuItem onSelect={() => handleUndo(session)}>
+                        {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
