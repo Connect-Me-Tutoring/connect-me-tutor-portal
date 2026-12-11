@@ -45,6 +45,7 @@ import * as DateFNS from "date-fns-tz";
 import { ZoomSessionResolution } from "./actions";
 import { assertRoomFreeForSession } from "../meeting/room-conflicts.server";
 import { getErrorMessage } from "@/lib/utils/error";
+import { getEasternWeekDays } from "@/lib/utils/timezone";
 const { fromZonedTime } = DateFNS;
 
 async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
@@ -158,24 +159,10 @@ export async function addSessionsForCron(
       }
 
       const startDate_asDate = new Date(startDate);
-      let currentDate = new Date(weekStart);
       const dayLower = day.toLowerCase();
 
-      while (currentDate <= weekEnd) {
-        const currentDay = format(currentDate, "EEEE").toLowerCase();
-
-        if (currentDay !== dayLower) {
-          currentDate = addDays(currentDate, 1);
-          continue;
-        }
-
-        if (currentDate < weekStart) {
-          currentDate = addDays(currentDate, 7);
-        }
-
-        if (currentDate > weekEnd) {
-          currentDate = addDays(currentDate, -7);
-        }
+      for (const { date: sessionDay, day: weekday } of getEasternWeekDays(weekStart)) {
+        if (weekday !== dayLower) continue;
 
         try {
           const [startHour, startMinute] = startTime.split(":").map(Number);
@@ -185,18 +172,16 @@ export async function addSessionsForCron(
             throw new Error(`Invalid time format: start=${startTime}, end=${endTime}`);
           }
 
-          if (!isEnrollmentSessionDate(enrollment, format(currentDate, "yyyy-MM-dd"))) {
-            currentDate = addDays(currentDate, 1);
+          if (!isEnrollmentSessionDate(enrollment, sessionDay)) {
             continue;
           }
 
-          const dateString = `${format(currentDate, "yyyy-MM-dd")}T${startTime}:00`;
+          const dateString = `${sessionDay}T${startTime}:00`;
           const sessionStartTime = fromZonedTime(dateString, "America/New_York");
 
           // Never backfill: a session created after its slot has passed is flipped to
           // Unconfirmed by markUnconfirmedSEFCron and counts as a missed exit form.
           if (sessionStartTime < now) {
-            currentDate = addDays(currentDate, 1);
             continue;
           }
 
@@ -227,8 +212,6 @@ export async function addSessionsForCron(
           console.error("Error processing time for %s %s-%s:", day, startTime, endTime, err);
           await logError(err, { enrollment_id: id, day, startTime, endTime }, "session_error");
         }
-
-        currentDate = addDays(currentDate, 1);
       }
     }
 
