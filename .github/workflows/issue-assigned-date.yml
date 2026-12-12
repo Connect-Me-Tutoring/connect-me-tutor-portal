@@ -104,7 +104,7 @@ jobs:
               return;
             }
             const set = after.find((v) => v.issue_field_id === fieldId);
-            if (set?.value !== today) {
+            if (String(set?.value ?? "").slice(0, 10) !== today) {
               core.setFailed(`${fieldName} on #${issueNumber} reads ${set?.value ?? "empty"} after the write.`);
               return;
             }
