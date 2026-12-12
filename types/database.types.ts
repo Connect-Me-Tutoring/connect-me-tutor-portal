@@ -2182,6 +2182,15 @@ export type Database = {
         Args: { p_request_id: string };
         Returns: Json;
       };
+      save_enrollment_with_sessions: {
+        Args: {
+          enrollment_id: string;
+          next: Json;
+          previous: Json;
+          session_updates: Json;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       day_of_the_week:

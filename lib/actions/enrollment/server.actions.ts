@@ -1,5 +1,6 @@
 "use server";
 import { Availability, Enrollment, Profile, Session } from "@/types";
+import type { Database } from "@/types/database.types";
 import { createAdminClient, createClient } from "../../supabase/server";
 import {
   DestructiveActivityContext,
@@ -18,13 +19,14 @@ import { handleCalculateDuration, isValidUUID } from "../../utils";
 import { addDays, format, subDays, subWeeks } from "date-fns";
 import { addStandaloneSession } from "../session/server.actions";
 import { getMeeting } from "../meeting/server.actions";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { fromZonedTime } from "date-fns-tz";
+import { getEasternWeekBounds } from "../../utils/timezone";
+import { getEnrollmentSessionUpdates } from "../meeting/enrollment-sessions.server";
 import {
-  EASTERN_TIMEZONE,
-  computeSessionDateForSchedule,
-  getEasternWeekBounds,
-} from "../../utils/timezone";
-import { ROOM_TAKEN_MESSAGE, assertRoomFreeForEnrollment } from "../meeting/room-conflicts.server";
+  ROOM_TAKEN_MESSAGE,
+  assertRoomFreeForEnrollment,
+  assertRoomFreeForSession,
+} from "../meeting/room-conflicts.server";
 import { sendMail } from "@/lib/email/mailer";
 import InactiveEnrollmentWarning from "@/components/emails/enrollments/inactve-enrollment-warning";
 import InactiveEnrollmentEarlyWarning from "@/components/emails/enrollments/inactive-enrollment-early-warning";
@@ -33,6 +35,7 @@ import TutorProbationEmail from "@/components/emails/tutor-probation-email";
 import { getEnrollmentSchedule } from "../../enrollment-schedule";
 import {
   requireAdmin,
+  isActiveAdmin,
   requireAuthenticatedProfile,
   requireEnrollmentAccess,
   requireTutorProfileAccess,
@@ -501,7 +504,7 @@ const duplicateSlotError = (error: { code?: string }) =>
   error.code === "23505" ? new Error(DUPLICATE_ENROLLMENT_MESSAGE) : error;
 
 export const updateEnrollment = async (enrollment: Enrollment) => {
-  await requireEnrollmentAccess(enrollment.id);
+  const { profile } = await requireEnrollmentAccess(enrollment.id);
   const supabase = await createClient();
   try {
     const schedule = getEnrollmentSchedule(enrollment);
@@ -528,21 +531,34 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
     // guard existed.
     const { data: current } = await supabase
       .from(Table.Enrollments)
-      .select("meetingId, day, start_time, end_time")
+      .select(
+        "meetingId, day, start_time, end_time, start_date, end_date, paused, frequency, student_id, tutor_id, summary, duration",
+      )
       .eq("id", enrollment.id)
       .maybeSingle()
       .throwOnError();
+    if (!current) throw new Error("Enrollment not found");
+    if (
+      !isActiveAdmin(profile) &&
+      ((enrollment.student?.id && enrollment.student.id !== current.student_id) ||
+        (enrollment.tutor?.id && enrollment.tutor.id !== current.tutor_id))
+    )
+      throw new Error("Only an admin can reassign an enrollment");
     const currentSchedule = getEnrollmentSchedule({
       day: current?.day,
       startTime: current?.start_time,
       endTime: current?.end_time,
     });
+    const sameInstant = (a?: string | null, b?: string | null) =>
+      (a ? +new Date(a) : null) === (b ? +new Date(b) : null);
     const bookingChanged =
-      !current ||
-      current.meetingId !== enrollment.meetingId ||
+      (current.meetingId || null) !== (enrollment.meetingId || null) ||
       currentSchedule.day !== schedule.day ||
       currentSchedule.startTime !== schedule.startTime ||
-      currentSchedule.endTime !== schedule.endTime;
+      currentSchedule.endTime !== schedule.endTime ||
+      !sameInstant(current.start_date, enrollment.startDate) ||
+      !sameInstant(current.end_date, enrollment.endDate) ||
+      current.frequency !== enrollment.frequency;
 
     if (enrollment.meetingId && bookingChanged) {
       await assertRoomFreeForEnrollment(
@@ -560,25 +576,30 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
     }
 
     enrollment.duration = await handleCalculateDuration(schedule.startTime, schedule.endTime);
+    const sessionUpdates = await getEnrollmentSessionUpdates(enrollment.id, enrollment);
 
-    const { data: updateEnrollmentData, error: updateEnrollmentError } = await supabase
-      .from(Table.Enrollments)
-      .update({
-        student_id: enrollment.student?.id,
-        tutor_id: enrollment.tutor?.id,
-        summary: enrollment.summary,
-        start_date: enrollment.startDate,
-        end_date: enrollment.endDate,
-        day: schedule.day,
-        start_time: schedule.startTime,
-        end_time: schedule.endTime,
-        meetingId: enrollment.meetingId,
-        duration: enrollment.duration,
-        frequency: enrollment.frequency,
-      })
-      .eq("id", enrollment.id)
-      .select("*")
-      .single();
+    const admin = await createAdminClient();
+    const { data: updateEnrollmentData, error: updateEnrollmentError } = await admin.rpc(
+      "save_enrollment_with_sessions",
+      {
+        enrollment_id: enrollment.id,
+        previous: current,
+        next: {
+          student_id: enrollment.student?.id ?? current.student_id,
+          tutor_id: enrollment.tutor?.id ?? current.tutor_id,
+          summary: enrollment.summary ?? current.summary,
+          start_date: enrollment.startDate || null,
+          end_date: enrollment.endDate || null,
+          day: schedule.day,
+          start_time: schedule.startTime,
+          end_time: schedule.endTime,
+          meetingId: enrollment.meetingId || null,
+          duration: enrollment.duration,
+          frequency: enrollment.frequency ?? current.frequency,
+        },
+        session_updates: sessionUpdates,
+      },
+    );
 
     if (updateEnrollmentError) {
       console.error("Error updating enrollment: ", updateEnrollmentError);
@@ -590,8 +611,7 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
       throw duplicateSlotError(updateEnrollmentError);
     }
 
-    await updateFutureSessions(enrollment, current ? currentSchedule : null);
-    return updateEnrollmentData;
+    return updateEnrollmentData as Database["public"]["Tables"]["Enrollments"]["Row"];
   } catch (error) {
     console.error("Unable to update Enrollment", error);
     await logError(
@@ -602,6 +622,9 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
     throw error;
   }
 };
+
+const RESUME_ROOM_TAKEN_ERROR =
+  "Can't resume: its Zoom link is now booked at this time. Edit the enrollment to choose another link, then resume.";
 
 /**
  * Admin pause/resume for an enrollment. Paused enrollments get no new sessions, and the
@@ -654,10 +677,7 @@ export async function setEnrollmentPaused(
           );
         } catch (error) {
           if (error instanceof Error && error.message === ROOM_TAKEN_MESSAGE) {
-            return {
-              error:
-                "Can't resume: its Zoom link is now booked at this time. Edit the enrollment to choose another link, then resume.",
-            };
+            return { error: RESUME_ROOM_TAKEN_ERROR };
           }
           throw error;
         }
@@ -673,6 +693,8 @@ export async function setEnrollmentPaused(
       .throwOnError();
     return { error: null };
   } catch (error) {
+    // The database guard caught a booking made after the check above.
+    if ((error as { code?: string })?.code === "23P01") return { error: RESUME_ROOM_TAKEN_ERROR };
     console.error("Unable to pause/resume enrollment", error);
     await logError(
       error,
@@ -682,75 +704,6 @@ export async function setEnrollmentPaused(
     throw error;
   }
 }
-
-/**
- * Carries an enrollment edit over to its upcoming sessions. Sessions still on the previous
- * weekly slot follow the enrollment to its new day, time, room and length. Sessions that
- * were rescheduled off that slot keep their own date, room and length: re-anchoring them
- * would silently undo the reschedule (on any edit, even an unrelated one) and could drop
- * them onto a time or room that is now taken.
- */
-const updateFutureSessions = async (
-  enrollment: Enrollment,
-  previousSchedule: Availability | null,
-) => {
-  const now = new Date().toISOString();
-  const supabase = await createAdminClient();
-
-  const schedule = getEnrollmentSchedule(enrollment);
-  if (!schedule.day || !schedule.startTime) {
-    throw new Error("Please add an enrollment schedule");
-  }
-
-  const { data: futureSessions, error: fetchError } = await supabase
-    .from(Table.Sessions)
-    .select("id, date, meeting_id, duration")
-    .eq("enrollment_id", enrollment.id)
-    .gte("date", now)
-    .not("status", "in", '(Cancelled,Rescheduled,"Student Did Not Attend")');
-
-  if (fetchError) throw fetchError;
-  if (!futureSessions || futureSessions.length === 0) return;
-
-  const rows = futureSessions
-    .filter((session): session is typeof session & { date: string } => Boolean(session.date))
-    .map((session) => {
-      const base = {
-        id: session.id,
-        student_id: enrollment.student?.id,
-        tutor_id: enrollment.tutor?.id,
-      };
-      // Every row carries every column: a bulk upsert writes the union of keys, so an
-      // omitted column would be nulled rather than left alone.
-      if (!isOnWeeklySlot(session.date, previousSchedule)) {
-        return {
-          ...base,
-          meeting_id: session.meeting_id,
-          duration: session.duration,
-          date: session.date,
-        };
-      }
-      return {
-        ...base,
-        meeting_id: enrollment.meetingId,
-        duration: enrollment.duration,
-        date: computeSessionDateForSchedule(session.date, schedule.day!, schedule.startTime!),
-      };
-    });
-
-  const { error: updateError } = await supabase.from(Table.Sessions).upsert(rows);
-  if (updateError) throw updateError;
-};
-
-/** Whether a session starts on the given weekly slot (Eastern). No slot means "assume yes". */
-const isOnWeeklySlot = (sessionDate: string, slot: Availability | null) => {
-  if (!slot?.day || !slot.startTime) return true;
-  const zoned = toZonedTime(new Date(sessionDate), EASTERN_TIMEZONE);
-  return (
-    format(zoned, "EEEE").toLowerCase() === slot.day.toLowerCase() &&
-    format(zoned, "HH:mm") === slot.startTime
-  );
-};
 
 /**
  * Distinct America/New_York weeks that have an Unconfirmed session. The thresholds are in
@@ -878,7 +831,7 @@ export const addEnrollment = async (
       startTime: schedule.startTime,
     });
 
-    if (enrollment.duration <= 0) throw new Error("Duration should be a positive amount");
+    if (duration <= 0) throw new Error("Duration should be a positive amount");
 
     if (!enrollment.student) throw new Error("Please select a Student");
 
@@ -886,6 +839,9 @@ export const addEnrollment = async (
       throw new Error("Invalid or no meeting link");
     }
 
+    const firstDate = await sessionTimeFromEnrollment(schedule, enrollment.startDate);
+    const hasFirstSession =
+      !enrollment.endDate || +new Date(firstDate) <= +new Date(enrollment.endDate);
     if (enrollment.meetingId) {
       await assertRoomFreeForEnrollment({
         meetingId: enrollment.meetingId,
@@ -896,6 +852,13 @@ export const addEnrollment = async (
         endDate: enrollment.endDate,
         frequency: enrollment.frequency,
       });
+      if (hasFirstSession && +new Date(firstDate) < Date.now()) {
+        await assertRoomFreeForSession({
+          meetingId: enrollment.meetingId,
+          date: firstDate,
+          durationHours: duration,
+        });
+      }
     }
 
     const { data, error } = await supabase
@@ -936,20 +899,15 @@ export const addEnrollment = async (
       throw duplicateSlotError(error);
     }
 
-    if (data) {
+    if (data && hasFirstSession) {
       const tutor = tableToInterfaceProfiles(data.tutor);
       const student = tableToInterfaceProfiles(data.student);
       const meeting = tableToInterfaceMeetings(data.meeting);
-      const date = await sessionTimeFromEnrollment(
-        schedule,
-        data.start_date ?? enrollment.startDate,
-      );
-
       const firstSession: Session = {
         id: "",
         enrollmentId: data.id,
         createdAt: new Date().toISOString(),
-        date: date,
+        date: firstDate,
         summary: data.summary ?? enrollment.summary,
         student: student,
         tutor: tutor,
