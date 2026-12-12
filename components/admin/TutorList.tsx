@@ -71,7 +71,9 @@ import { Combobox } from "@/components/ui/combobox";
 import AddTutorForm from "./components/AddTutorForm";
 import ProfileStatusForm from "./components/ProfileStatusForm";
 import DeleteTutorForm from "./components/DeleteTutorForm";
+import BanProfileForm from "./components/BanProfileForm";
 import { inactiveLast } from "@/lib/utils/inactive-last";
+import { displayProfileStatus, loadBannedUserIds } from "@/lib/utils/login-bans";
 import EditTutorForm from "./components/EditTutorForm";
 import ManageTutorSessions from "./components/ManageTutorSessionForm";
 import { Turret_Road } from "next/font/google";
@@ -120,6 +122,7 @@ const TutorList = ({ initialTutors }: any) => {
   const [eventsData, setEventsData] = useState<{ [key: string]: Event[] }>({});
   const [allTimeHours, setAllTimeHours] = useState<{ [key: string]: number }>({});
   const [addingTutor, setAddingTutor] = useState(false);
+  const [bannedUserIds, setBannedUserIds] = useState<Set<string>>(new Set());
 
   const getTutorData = async () => {
     try {
@@ -127,8 +130,12 @@ const TutorList = ({ initialTutors }: any) => {
       setError(null);
 
       // getAllProfiles returns null for "no rows" as well as errors.
-      const tutorsData = (await getAllProfiles("Tutor", "created_at", false)) ?? [];
+      const [tutorsData, banned] = await Promise.all([
+        getAllProfiles("Tutor", "created_at", false).then((data) => data ?? []),
+        loadBannedUserIds(),
+      ]);
 
+      setBannedUserIds(banned);
       setTutors(tutorsData);
       setFilteredTutors(tutorsData);
     } catch (error) {
@@ -411,7 +418,7 @@ const TutorList = ({ initialTutors }: any) => {
     {
       key: "status",
       header: "Status",
-      cell: (tutor) => tutor.status,
+      cell: (tutor) => displayProfileStatus(tutor, bannedUserIds),
       mobileCell: null,
     },
     {
@@ -551,6 +558,15 @@ const TutorList = ({ initialTutors }: any) => {
             mode="reactivate"
             onConfirm={handleReactivateTutor}
           />
+          <BanProfileForm
+            profiles={tutors}
+            roleLabel="Tutor"
+            bannedUserIds={bannedUserIds}
+            onBanned={(tutor) => {
+              toast.success(`${tutor.firstName} ${tutor.lastName} is banned and signed out.`);
+              getTutorData();
+            }}
+          />
 
           <DeleteTutorForm
             tutors={tutors}
@@ -593,7 +609,7 @@ const TutorList = ({ initialTutors }: any) => {
         mobileRows={visibleTutors}
         rowKey={(tutor, index) => index}
         mobileTitle={(tutor) => `${tutor.firstName} ${tutor.lastName}`}
-        mobileSubtitle={(tutor) => tutor.status}
+        mobileSubtitle={(tutor) => displayProfileStatus(tutor, bannedUserIds)}
         mobileAction={(tutor) => renderResendEmailAction(tutor)}
         mobileFooter={<LoadMoreButton hasMore={hasMoreTutors} onClick={loadMoreTutors} />}
       />

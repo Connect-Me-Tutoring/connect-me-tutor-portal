@@ -430,6 +430,83 @@ export async function reactivateProfile(profileId: string) {
   return setProfileStatus(profileId, "Active");
 }
 
+const banReasonSchema = z.string().trim().min(10).max(1000);
+
+export type BanProfileLoginResult = { success: true } | { success: false; message: string };
+
+/*
+ * #968: ban instead of delete, for someone who was terminated.
+ *
+ * ban_profile_login (20261208000000_ban_terminated_logins.sql) does it all in
+ * one transaction: marks the profile Inactive (so the deactivation triggers
+ * run), bans the login in Supabase Auth, ends its sessions and records the
+ * reason. It refuses logins shared with another Active profile or with an
+ * Admin profile. Reactivating the profile lifts the ban (a trigger in the
+ * same migration).
+ *
+ * Cookie-bound client for the same reason as setProfileStatus: the database
+ * checks that auth.uid() is an admin and records it as the one who banned.
+ */
+export async function banProfileLogin(
+  profileId: string,
+  reason: string,
+): Promise<BanProfileLoginResult> {
+  const { user } = await requireAdmin();
+  const id = z.string().uuid().safeParse(profileId);
+  if (!id.success) return { success: false, message: "Select a tutor or student profile." };
+  const parsedReason = banReasonSchema.safeParse(reason);
+  if (!parsedReason.success) {
+    return { success: false, message: "Give a reason between 10 and 1000 characters." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("ban_profile_login", {
+    p_profile_id: id.data,
+    p_reason: parsedReason.data,
+  });
+  if (error) {
+    await logError(
+      error,
+      { action: "banProfileLogin", profileId: id.data, actorId: user.id },
+      "profile_error",
+    );
+    // P0001 is only raised by ban_profile_login's own checks, written for admins.
+    return {
+      success: false,
+      message:
+        error.code === "P0001" ? error.message : "Unable to ban this login. Nothing was changed.",
+    };
+  }
+  return { success: true };
+}
+
+export type ActiveLoginBan = {
+  userId: string;
+  profileId: string;
+  reason: string;
+  bannedAt: string;
+};
+
+/** Logins that are banned right now, for the admin Tutors and Students lists. */
+export async function getActiveLoginBans(): Promise<ActiveLoginBan[]> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("login_bans")
+    .select("user_id, profile_id, reason, banned_at")
+    .is("lifted_at", null);
+  if (error) {
+    await logError(error, { action: "getActiveLoginBans" }, "profile_error");
+    throw new Error("Unable to load banned logins");
+  }
+  return (data ?? []).map((row) => ({
+    userId: row.user_id,
+    profileId: row.profile_id,
+    reason: row.reason,
+    bannedAt: row.banned_at,
+  }));
+}
+
 const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
 /*
