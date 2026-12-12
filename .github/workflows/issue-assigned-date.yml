@@ -1,0 +1,119 @@
+# Fills the "Assigned date" issue field when an issue is first assigned.
+#
+# "Assigned date" is an organization issue field (a Date field on the issue itself, not a
+# project board field). On `issues: assigned`, if the issue's Assigned date is empty, this sets
+# it to today's date in Eastern time. A date that's already there is kept, so co-assignees,
+# multi-person assignments and dates entered by hand don't move it.
+#
+# Not handled: the date is never cleared. If an issue is reassigned to someone new and the
+# date should change, edit it on the issue.
+#
+# Other issue fields (e.g. "Target date") are read first and sent back unchanged with the
+# write, then checked afterwards, so they aren't lost.
+#
+# Token: uses the built-in GITHUB_TOKEN (issues: write). If GitHub refuses it for issue
+# fields, add a repository secret ISSUE_FIELDS_TOKEN (a fine-grained token with Issues: Read
+# and write on this repository) and it will be used instead.
+#
+# Issue events only run workflows from the default branch, so this starts working once it
+# reaches main.
+
+name: Issue assigned date
+
+on:
+  issues:
+    types: [assigned]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-assigned-date-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  set-assigned-date:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set "Assigned date" if it's empty
+        uses: actions/github-script@v7
+        env:
+          FIELD_ID: "51276871"
+          FIELD_NAME: Assigned date
+        with:
+          github-token: ${{ secrets.ISSUE_FIELDS_TOKEN || github.token }}
+          script: |
+            const fieldId = Number(process.env.FIELD_ID);
+            const fieldName = process.env.FIELD_NAME;
+            const issueNumber = context.payload.issue.number;
+            const target = { ...context.repo, issue_number: issueNumber };
+
+            const readValues = async () =>
+              (await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", target))
+                .data;
+
+            const before = await readValues();
+            const existing = before.find((v) => v.issue_field_id === fieldId);
+            if (existing?.value) {
+              core.info(`${fieldName} is already ${existing.value} on #${issueNumber}; keeping it.`);
+              return;
+            }
+
+            // Values are sent back as read. Only types whose value round-trips as plain text
+            // are resent; anything else stops the run rather than risk dropping it.
+            const resendable = new Set(["date", "text", "number"]);
+            const others = before.filter((v) => v.issue_field_id !== fieldId);
+            const unknown = others.filter((v) => !resendable.has(v.data_type));
+            if (unknown.length > 0) {
+              core.setFailed(
+                `#${issueNumber} has issue fields this workflow can't safely resend (` +
+                  unknown.map((v) => `${v.issue_field_name}: ${v.data_type}`).join(", ") +
+                  `). Set ${fieldName} by hand.`,
+              );
+              return;
+            }
+
+            // The team works in Eastern time; a late-evening assignment shouldn't land on tomorrow.
+            const today = new Intl.DateTimeFormat("en-CA", {
+              timeZone: "America/New_York",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date());
+
+            try {
+              await github.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
+                ...target,
+                issue_field_values: [
+                  ...others.map((v) => ({ field_id: v.issue_field_id, value: v.value })),
+                  { field_id: fieldId, value: today },
+                ],
+              });
+            } catch (err) {
+              if (err.status === 403) {
+                core.setFailed(
+                  `GitHub refused to set ${fieldName} with this token (${err.message}). ` +
+                    "Add an ISSUE_FIELDS_TOKEN repository secret (see the workflow header).",
+                );
+                return;
+              }
+              throw err;
+            }
+
+            const after = await readValues();
+            const lost = others.filter(
+              (v) => !after.some((a) => a.issue_field_id === v.issue_field_id && a.value === v.value),
+            );
+            if (lost.length > 0) {
+              core.setFailed(
+                `Setting ${fieldName} changed other fields on #${issueNumber}: ` +
+                  lost.map((v) => `${v.issue_field_name} was ${v.value}`).join(", "),
+              );
+              return;
+            }
+            const set = after.find((v) => v.issue_field_id === fieldId);
+            if (set?.value !== today) {
+              core.setFailed(`${fieldName} on #${issueNumber} reads ${set?.value ?? "empty"} after the write.`);
+              return;
+            }
+            core.info(`Set ${fieldName} to ${today} on #${issueNumber}.`);
