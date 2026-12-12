@@ -1,16 +1,19 @@
-# Fills the "Assigned date" field on GitHub Project boards when an issue is assigned.
+# Fills the "Assigned date" issue field when an issue is first assigned.
 #
-# GitHub issues have no assigned-date field, so this keeps one on every project board the
-# issue is on that has a Date field named "Assigned date" (boards without it are skipped):
-# - Assigned: sets the field to today's date (Eastern) on boards where it's empty. A date
-#   that's already there is kept, so adding a co-assignee doesn't move it.
-# - Unassigned with nobody left: clears the field, so the next assignee sets a new date.
+# "Assigned date" is an organization issue field (a Date field on the issue itself, not a
+# project board field). On `issues: assigned`, if the issue's Assigned date is empty, this sets
+# it to today's date in Eastern time. A date that's already there is kept, so co-assignees,
+# multi-person assignments and dates entered by hand don't move it.
 #
-# Setup:
-# 1. Add a Date field named exactly "Assigned date" to the project.
-# 2. Add a repository secret PROJECT_TOKEN that can write the project: a fine-grained
-#    personal access token owned by the organization, with "Projects: Read and write"
-#    (organization) and "Issues: Read" (this repository). GITHUB_TOKEN can't edit org projects.
+# Not handled: the date is never cleared. If an issue is reassigned to someone new and the
+# date should change, edit it on the issue.
+#
+# Other issue fields (e.g. "Target date") are read first and sent back unchanged with the
+# write, then checked afterwards, so they aren't lost.
+#
+# Token: uses the built-in GITHUB_TOKEN (issues: write). If GitHub refuses it for issue
+# fields, add a repository secret ISSUE_FIELDS_TOKEN (a fine-grained token with Issues: Read
+# and write on this repository) and it will be used instead.
 #
 # Issue events only run workflows from the default branch, so this starts working once it
 # reaches main.
@@ -19,10 +22,10 @@ name: Issue assigned date
 
 on:
   issues:
-    types: [assigned, unassigned]
+    types: [assigned]
 
 permissions:
-  contents: read
+  issues: write
 
 concurrency:
   group: issue-assigned-date-${{ github.event.issue.number }}
@@ -32,24 +35,41 @@ jobs:
   set-assigned-date:
     runs-on: ubuntu-latest
     steps:
-      - name: Update "Assigned date" on the issue's project items
+      - name: Set "Assigned date" if it's empty
         uses: actions/github-script@v7
         env:
+          FIELD_ID: "51276871"
           FIELD_NAME: Assigned date
-          HAS_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
         with:
-          github-token: ${{ secrets.PROJECT_TOKEN || github.token }}
+          github-token: ${{ secrets.ISSUE_FIELDS_TOKEN || github.token }}
           script: |
-            if (process.env.HAS_TOKEN !== "true") {
-              core.warning("PROJECT_TOKEN is not set, so the Assigned date field can't be updated.");
+            const fieldId = Number(process.env.FIELD_ID);
+            const fieldName = process.env.FIELD_NAME;
+            const issueNumber = context.payload.issue.number;
+            const target = { ...context.repo, issue_number: issueNumber };
+
+            const readValues = async () =>
+              (await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", target))
+                .data;
+
+            const before = await readValues();
+            const existing = before.find((v) => v.issue_field_id === fieldId);
+            if (existing?.value) {
+              core.info(`${fieldName} is already ${existing.value} on #${issueNumber}; keeping it.`);
               return;
             }
 
-            const fieldName = process.env.FIELD_NAME;
-            const { action, issue } = context.payload;
-            const clear = action === "unassigned" && issue.assignees.length === 0;
-            if (action === "unassigned" && !clear) {
-              core.info("Issue still has assignees; leaving Assigned date as is.");
+            // Values are sent back as read. Only types whose value round-trips as plain text
+            // are resent; anything else stops the run rather than risk dropping it.
+            const resendable = new Set(["date", "text", "number"]);
+            const others = before.filter((v) => v.issue_field_id !== fieldId);
+            const unknown = others.filter((v) => !resendable.has(v.data_type));
+            if (unknown.length > 0) {
+              core.setFailed(
+                `#${issueNumber} has issue fields this workflow can't safely resend (` +
+                  unknown.map((v) => `${v.issue_field_name}: ${v.data_type}`).join(", ") +
+                  `). Set ${fieldName} by hand.`,
+              );
               return;
             }
 
@@ -61,104 +81,39 @@ jobs:
               day: "2-digit",
             }).format(new Date());
 
-            const query = `
-              query ($owner: String!, $repo: String!, $number: Int!, $field: String!) {
-                repository(owner: $owner, name: $repo) {
-                  issue(number: $number) {
-                    projectItems(first: 20) {
-                      nodes {
-                        id
-                        current: fieldValueByName(name: $field) {
-                          ... on ProjectV2ItemFieldDateValue { date }
-                        }
-                        project {
-                          id
-                          title
-                          field(name: $field) {
-                            ... on ProjectV2Field { id dataType }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }`;
-
-            const fetchItems = async () => {
-              const variables = {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                number: issue.number,
-                field: fieldName,
-              };
-              let data;
-              try {
-                data = await github.graphql(query, variables);
-              } catch (err) {
-                // A board the token can't read (a personal project, another org) comes back as a
-                // null project plus an error; keep the boards that did load.
-                if (!err.data?.repository) throw err;
-                core.warning(`Some project boards couldn't be read: ${err.message}`);
-                data = err.data;
+            try {
+              await github.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
+                ...target,
+                issue_field_values: [
+                  ...others.map((v) => ({ field_id: v.issue_field_id, value: v.value })),
+                  { field_id: fieldId, value: today },
+                ],
+              });
+            } catch (err) {
+              if (err.status === 403) {
+                core.setFailed(
+                  `GitHub refused to set ${fieldName} with this token (${err.message}). ` +
+                    "Add an ISSUE_FIELDS_TOKEN repository secret (see the workflow header).",
+                );
+                return;
               }
-              return (data.repository.issue?.projectItems?.nodes ?? []).filter(Boolean);
-            };
-            const withField = (items) =>
-              items.filter((item) => item.project?.field?.dataType === "DATE");
-
-            // Project auto-add can run at the same moment as the assignment, so give it a
-            // little time to put the issue on a board that has the field before giving up.
-            let targets = [];
-            for (let attempt = 1; attempt <= 4; attempt++) {
-              targets = withField(await fetchItems());
-              if (targets.length > 0 || clear) break;
-              core.info(
-                `Issue #${issue.number} isn't on a board with "${fieldName}" yet (attempt ${attempt}); waiting.`,
-              );
-              await new Promise((resolve) => setTimeout(resolve, 15000));
+              throw err;
             }
 
-            if (targets.length === 0) {
-              core.info(`No project with a Date field named "${fieldName}" holds issue #${issue.number}.`);
+            const after = await readValues();
+            const lost = others.filter(
+              (v) => !after.some((a) => a.issue_field_id === v.issue_field_id && a.value === v.value),
+            );
+            if (lost.length > 0) {
+              core.setFailed(
+                `Setting ${fieldName} changed other fields on #${issueNumber}: ` +
+                  lost.map((v) => `${v.issue_field_name} was ${v.value}`).join(", "),
+              );
               return;
             }
-
-            // On assignment, only fill an empty date: one that's set already belongs to the
-            // first assignee (a co-assignee, or both runs of a two-person assignment).
-            if (!clear) {
-              const kept = targets.filter((item) => item.current?.date);
-              for (const item of kept) {
-                core.info(`${fieldName} is already ${item.current.date} on "${item.project.title}"; keeping it.`);
-              }
-              targets = targets.filter((item) => !item.current?.date);
+            const set = after.find((v) => v.issue_field_id === fieldId);
+            if (set?.value !== today) {
+              core.setFailed(`${fieldName} on #${issueNumber} reads ${set?.value ?? "empty"} after the write.`);
+              return;
             }
-
-            for (const item of targets) {
-              const ids = { projectId: item.project.id, itemId: item.id, fieldId: item.project.field.id };
-              if (clear) {
-                await github.graphql(
-                  `mutation ($projectId: ID!, $itemId: ID!, $fieldId: ID!) {
-                    clearProjectV2ItemFieldValue(
-                      input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId }
-                    ) { clientMutationId }
-                  }`,
-                  ids,
-                );
-                core.info(`Cleared ${fieldName} on "${item.project.title}".`);
-              } else {
-                await github.graphql(
-                  `mutation ($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
-                    updateProjectV2ItemFieldValue(
-                      input: {
-                        projectId: $projectId
-                        itemId: $itemId
-                        fieldId: $fieldId
-                        value: { date: $date }
-                      }
-                    ) { projectV2Item { id } }
-                  }`,
-                  { ...ids, date: today },
-                );
-                core.info(`Set ${fieldName} to ${today} on "${item.project.title}".`);
-              }
-            }
+            core.info(`Set ${fieldName} to ${today} on #${issueNumber}.`);
