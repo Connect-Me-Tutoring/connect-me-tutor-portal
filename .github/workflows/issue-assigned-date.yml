@@ -1,0 +1,133 @@
+# Fills the "Assigned date" field on GitHub Project boards when an issue is assigned.
+#
+# GitHub issues have no assigned-date field, so this keeps one on every project board the
+# issue is on that has a Date field named "Assigned date" (boards without it are skipped):
+# - Assigned: sets the field to today's date (Eastern), overwriting it on reassignment.
+# - Unassigned with nobody left: clears the field.
+#
+# Setup:
+# 1. Add a Date field named exactly "Assigned date" to the project.
+# 2. Add a repository secret PROJECT_TOKEN that can write the project: a fine-grained
+#    personal access token owned by the organization, with "Projects: Read and write"
+#    (organization) and "Issues: Read" (this repository). GITHUB_TOKEN can't edit org projects.
+#
+# Issue events only run workflows from the default branch, so this starts working once it
+# reaches main.
+
+name: Issue assigned date
+
+on:
+  issues:
+    types: [assigned, unassigned]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-assigned-date-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  set-assigned-date:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update "Assigned date" on the issue's project items
+        uses: actions/github-script@v7
+        env:
+          FIELD_NAME: Assigned date
+          HAS_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+        with:
+          github-token: ${{ secrets.PROJECT_TOKEN || github.token }}
+          script: |
+            if (process.env.HAS_TOKEN !== "true") {
+              core.warning("PROJECT_TOKEN is not set, so the Assigned date field can't be updated.");
+              return;
+            }
+
+            const fieldName = process.env.FIELD_NAME;
+            const { action, issue } = context.payload;
+            const clear = action === "unassigned" && issue.assignees.length === 0;
+            if (action === "unassigned" && !clear) {
+              core.info("Issue still has assignees; leaving Assigned date as is.");
+              return;
+            }
+
+            // The team works in Eastern time; a late-evening assignment shouldn't land on tomorrow.
+            const today = new Intl.DateTimeFormat("en-CA", {
+              timeZone: "America/New_York",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date());
+
+            const query = `
+              query ($owner: String!, $repo: String!, $number: Int!, $field: String!) {
+                repository(owner: $owner, name: $repo) {
+                  issue(number: $number) {
+                    projectItems(first: 20) {
+                      nodes {
+                        id
+                        project {
+                          id
+                          title
+                          field(name: $field) {
+                            ... on ProjectV2Field { id dataType }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }`;
+
+            // Project auto-add can run at the same moment as the assignment, so give it a
+            // little time to put the issue on the board before giving up.
+            let items = [];
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              const data = await github.graphql(query, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                number: issue.number,
+                field: fieldName,
+              });
+              items = data.repository.issue.projectItems.nodes;
+              if (items.length > 0 || clear) break;
+              core.info(`Issue #${issue.number} isn't on a project yet (attempt ${attempt}); waiting.`);
+              await new Promise((resolve) => setTimeout(resolve, 15000));
+            }
+
+            const targets = items.filter((item) => item.project.field?.dataType === "DATE");
+            if (targets.length === 0) {
+              core.info(`No project with a Date field named "${fieldName}" holds issue #${issue.number}.`);
+              return;
+            }
+
+            for (const item of targets) {
+              const ids = { projectId: item.project.id, itemId: item.id, fieldId: item.project.field.id };
+              if (clear) {
+                await github.graphql(
+                  `mutation ($projectId: ID!, $itemId: ID!, $fieldId: ID!) {
+                    clearProjectV2ItemFieldValue(
+                      input: { projectId: $projectId, itemId: $itemId, fieldId: $fieldId }
+                    ) { clientMutationId }
+                  }`,
+                  ids,
+                );
+                core.info(`Cleared ${fieldName} on "${item.project.title}".`);
+              } else {
+                await github.graphql(
+                  `mutation ($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
+                    updateProjectV2ItemFieldValue(
+                      input: {
+                        projectId: $projectId
+                        itemId: $itemId
+                        fieldId: $fieldId
+                        value: { date: $date }
+                      }
+                    ) { projectV2Item { id } }
+                  }`,
+                  { ...ids, date: today },
+                );
+                core.info(`Set ${fieldName} to ${today} on "${item.project.title}".`);
+              }
+            }
