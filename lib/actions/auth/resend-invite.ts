@@ -10,6 +10,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 const INVITE_RESEND_SECONDS = 60;
 /** Our emails skip Auth's project-wide email limit, so cap each account per day. */
 const INVITE_RESEND_MAX_PER_DAY = 5;
+/** Across all accounts, so a script looping over many addresses can't flood our domain. */
+const INVITE_RESEND_MAX_PER_HOUR = 30;
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.connectmego.app").replace(
   /\/+$/,
@@ -22,6 +24,8 @@ export type ResendInviteOutcome =
   /** An invite went to this address within the last minute and still works. */
   | { kind: "recently_sent" }
   | { kind: "daily_limit" }
+  /** The overall hourly cap across all accounts was reached. */
+  | { kind: "busy" }
   | { kind: "failed" };
 
 /*
@@ -39,7 +43,7 @@ export type ResendInviteOutcome =
  *
  * No sign-in required: the caller is someone who can't sign in. The claim only
  * passes for an existing, unconfirmed, unbanned login and is rate limited per
- * login, so this can't email an address that has no account or one that can
+ * login and overall, so this can't email an address that has no account or one that can
  * already sign in. Returns outcomes instead of throwing because Next.js hides
  * thrown server-action messages in production.
  */
@@ -61,6 +65,7 @@ export async function resendInviteForUnconfirmedLogin(
     p_email: email,
     p_min_interval_seconds: INVITE_RESEND_SECONDS,
     p_max_per_day: INVITE_RESEND_MAX_PER_DAY,
+    p_max_per_hour_global: INVITE_RESEND_MAX_PER_HOUR,
   });
   if (claimError) {
     await logError(claimError, { action: "resendInvite", step: "claim" }, "auth_error");
@@ -68,6 +73,7 @@ export async function resendInviteForUnconfirmedLogin(
   }
   if (claim === "not_eligible") return { kind: "sent" };
   if (claim === "daily_limit") return { kind: "daily_limit" };
+  if (claim === "busy") return { kind: "busy" };
   if (claim !== "ok") return { kind: "recently_sent" };
 
   // Nothing went out, so let them retry right away instead of hitting the limit.

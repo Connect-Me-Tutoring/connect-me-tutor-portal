@@ -89,6 +89,7 @@ describe("password reset codes", () => {
 
   it.each([
     ["daily_limit", /several emails to this address today/],
+    ["busy", /Too many code requests/],
     ["failed", /couldn't send a code right now/],
   ])("explains an invite resend that ends %s", async (kind, message) => {
     resendInviteForUnconfirmedLogin.mockResolvedValue({ kind });

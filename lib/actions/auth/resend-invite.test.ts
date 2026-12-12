@@ -46,6 +46,7 @@ describe("resendInviteForUnconfirmedLogin", () => {
       p_email: "invited@example.com",
       p_min_interval_seconds: 60,
       p_max_per_day: 5,
+      p_max_per_hour_global: 30,
     });
     expect(generateLink).toHaveBeenCalledWith(
       expect.objectContaining({ type: "invite", email: "invited@example.com" }),
@@ -84,6 +85,7 @@ describe("resendInviteForUnconfirmedLogin", () => {
   it.each([
     ["too_soon", "recently_sent"],
     ["daily_limit", "daily_limit"],
+    ["busy", "busy"],
   ])("sends nothing when the claim says %s", async (result, kind) => {
     claim(result);
     await expect(resendInviteForUnconfirmedLogin("invited@example.com")).resolves.toEqual({

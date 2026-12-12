@@ -79,6 +79,8 @@ async function resendInvite(email: string): Promise<OtpSendOutcome> {
       throw new SendCodeError(
         "We've already sent several emails to this address today. Use the code or link in the latest one (check spam too), or contact Connect Me if you can't find it.",
       );
+    case "busy":
+      throw new SendCodeError(otpSendErrorMessage({ kind: "rate_limited" })!);
     case "failed":
       throw new SendCodeError(otpSendErrorMessage({ kind: "failed" })!);
   }

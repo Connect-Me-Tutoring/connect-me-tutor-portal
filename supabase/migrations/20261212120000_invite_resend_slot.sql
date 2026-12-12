@@ -5,11 +5,14 @@
 -- and refuses it (422 signup_disabled), sending nothing. The app now answers
 -- that refusal by sending a fresh invite itself (generateLink + our mailer),
 -- which skips Auth's own email rate limit. This claim puts the limit back:
--- one invite per account per 60s, and a cap per 24 hours.
+-- one invite per account per 60s, a cap per account per 24 hours, and an
+-- overall cap per hour across all accounts, so a script looping over many
+-- unconfirmed addresses can't send thousands of emails from our domain.
 --
--- claim_invite_resend_slot returns 'ok', 'too_soon', 'daily_limit', or
--- 'not_eligible' (no such login, already confirmed, or banned), so the app
--- never sends an invite to an account that can already sign in.
+-- claim_invite_resend_slot returns 'ok', 'too_soon', 'daily_limit', 'busy'
+-- (overall hourly cap), or 'not_eligible' (no such login, already confirmed,
+-- or banned), so the app never sends an invite to an account that can already
+-- sign in.
 
 create table if not exists private.invite_resend_requests (
   id bigint generated always as identity primary key,
@@ -20,13 +23,18 @@ create table if not exists private.invite_resend_requests (
 create index if not exists invite_resend_requests_user_created_idx
   on private.invite_resend_requests (user_id, created_at desc);
 
+-- For the overall hourly count.
+create index if not exists invite_resend_requests_created_idx
+  on private.invite_resend_requests (created_at);
+
 alter table private.invite_resend_requests enable row level security;
 revoke all on table private.invite_resend_requests from public, anon, authenticated;
 
 create or replace function public.claim_invite_resend_slot(
   p_email text,
   p_min_interval_seconds integer default 60,
-  p_max_per_day integer default 5
+  p_max_per_day integer default 5,
+  p_max_per_hour_global integer default 30
 )
 returns text
 language plpgsql
@@ -55,6 +63,17 @@ begin
     return 'not_eligible';
   end if;
 
+  -- Overall cap first. Unlike the per-account checks it isn't serialized by
+  -- the row lock, so concurrent claims for different accounts can pass it by
+  -- a few; that's fine for a cap meant to stop a flood.
+  if (
+    select count(*)
+      from private.invite_resend_requests
+     where created_at > now() - interval '1 hour'
+  ) >= p_max_per_hour_global then
+    return 'busy';
+  end if;
+
   if (
     select count(*)
       from private.invite_resend_requests
@@ -78,8 +97,8 @@ begin
 end;
 $function$;
 
-revoke execute on function public.claim_invite_resend_slot(text, integer, integer) from public, anon, authenticated;
-grant execute on function public.claim_invite_resend_slot(text, integer, integer) to service_role;
+revoke execute on function public.claim_invite_resend_slot(text, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.claim_invite_resend_slot(text, integer, integer, integer) to service_role;
 
 -- Undo the latest claim when nothing was sent, so the person can retry right
 -- away instead of waiting out the limit.
