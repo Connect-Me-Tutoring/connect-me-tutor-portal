@@ -73,13 +73,13 @@ describe("getEnrollmentsWithMissingSEF", () => {
     vi.clearAllMocks();
   });
 
-  it("counts only Unconfirmed sessions, so deliberate cancellations never trigger deletion", async () => {
+  it("counts only Unconfirmed and Hour Revoked sessions, so deliberate cancellations never trigger deletion", async () => {
     const filters = mockQuery([]);
 
     await getEnrollmentsWithMissingSEF(DEADLINE, 6);
 
     expect(mockFrom).toHaveBeenCalledWith("Enrollments");
-    expect(filters.in).toEqual(["sessions.status", ["Unconfirmed"]]);
+    expect(filters.in).toEqual(["sessions.status", ["Unconfirmed", "Hour Revoked"]]);
   });
 
   it("only looks at sessions between the deadline and now", async () => {
