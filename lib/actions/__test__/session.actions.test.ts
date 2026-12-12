@@ -411,6 +411,39 @@ describe("addSessionsForCron", () => {
     ).toEqual(["on", "weekly"]);
   });
 
+  it("keeps Saturday and Sunday sessions in the Eastern week when run west of Eastern", async () => {
+    const originalTZ = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles"; // e.g. an admin's browser in PST
+    try {
+      vi.setSystemTime(new Date("2026-10-25T00:00:00.000Z")); // Sat Oct 24, 8pm ET
+      captureInsert();
+
+      await addSessionsForCron(
+        WEEK_START,
+        WEEK_END,
+        [
+          enrollment({ id: "sun", day: "Sunday", startTime: "10:00", endTime: "11:00" }),
+          enrollment({
+            id: "sat",
+            day: "Saturday",
+            startTime: "10:00",
+            endTime: "11:00",
+            student: { id: "student-2" },
+          }),
+        ],
+        [],
+      );
+
+      expect(mockUpsert.mock.calls[0][0]).toEqual([
+        expect.objectContaining({ enrollment_id: "sun", date: "2026-10-25T14:00:00.000Z" }),
+        // Not Sat Oct 24, the previous week's Saturday.
+        expect.objectContaining({ enrollment_id: "sat", date: "2026-10-31T14:00:00.000Z" }),
+      ]);
+    } finally {
+      process.env.TZ = originalTZ;
+    }
+  });
+
   it("inserts nothing when every slot in the week has passed", async () => {
     vi.setSystemTime(new Date("2026-11-01T00:00:00.000Z")); // Sat Oct 31, 8pm ET
 

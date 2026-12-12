@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getEasternWeekBounds, isInEasternWeek } from "./timezone";
+import {
+  formatSessionDate,
+  getEasternWeekBounds,
+  getEasternWeekDays,
+  isInEasternWeek,
+} from "./timezone";
 
 // The result must not depend on the timezone the code runs in (UTC on Vercel, local in browsers).
 describe.each(["UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"])(
@@ -41,6 +46,29 @@ describe.each(["UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"])(
         const { weekStart, weekEnd } = getEasternWeekBounds(new Date("2026-12-13T02:00:00Z"));
         expect(iso(weekStart)).toBe("2026-12-06T05:00:00.000Z");
         expect(iso(weekEnd)).toBe("2026-12-13T04:59:59.999Z");
+      });
+    });
+
+    describe("getEasternWeekDays", () => {
+      it("lists Sunday to Saturday of the Eastern week", () => {
+        const { weekStart } = getEasternWeekBounds(new Date("2026-12-09T17:00:00Z"));
+        const days = getEasternWeekDays(weekStart);
+        expect(days[0]).toEqual({ date: "2026-12-06", day: "sunday" });
+        expect(days[6]).toEqual({ date: "2026-12-12", day: "saturday" });
+        expect(days).toHaveLength(7);
+      });
+
+      it("spans a DST change", () => {
+        const { weekStart } = getEasternWeekBounds(new Date("2026-11-04T12:00:00Z"));
+        expect(getEasternWeekDays(weekStart).map((d) => d.date)).toEqual([
+          "2026-11-01",
+          "2026-11-02",
+          "2026-11-03",
+          "2026-11-04",
+          "2026-11-05",
+          "2026-11-06",
+          "2026-11-07",
+        ]);
       });
     });
 
@@ -89,3 +117,19 @@ describe.each(["UTC", "America/New_York", "America/Los_Angeles", "Asia/Tokyo"])(
     });
   },
 );
+
+describe("formatSessionDate", () => {
+  // Mon Dec 14 2026, 3:00 PM in New York.
+  const date = "2026-12-14T20:00:00Z";
+
+  it("defaults to Eastern time", () => {
+    expect(formatSessionDate(date)).toMatch(/December 14, 2026.*3:00\sPM EST/);
+  });
+
+  it("shows the given zone, including a change of day", () => {
+    expect(formatSessionDate(date, "Europe/London")).toMatch(/December 14, 2026.*8:00\sPM GMT/);
+    expect(formatSessionDate(date, "Asia/Kolkata")).toMatch(
+      /December 15, 2026.*1:30\sAM GMT\+5:30/,
+    );
+  });
+});

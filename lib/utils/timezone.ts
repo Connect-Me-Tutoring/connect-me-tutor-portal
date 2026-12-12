@@ -43,6 +43,23 @@ export function isInEasternWeek(date: string | Date, now: Date = new Date()): bo
 }
 
 /**
+ * The seven days of the America/New_York week starting at `weekStart` (an instant from
+ * getEasternWeekBounds), as Eastern calendar dates ("2026-12-13") and lowercase day names
+ * ("sunday"). Independent of the timezone the code runs in: an admin's browser in PST sees
+ * the week's start as Saturday 9 PM, which must still count as Sunday.
+ */
+export function getEasternWeekDays(weekStart: Date): { date: string; day: string }[] {
+  const [y, m, d] = format(toZonedTime(weekStart, EASTERN_TIMEZONE), "yyyy-MM-dd")
+    .split("-")
+    .map(Number);
+  const dayNames = Object.keys(DAY_NAME_TO_INDEX);
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(Date.UTC(y, m - 1, d + i));
+    return { date: day.toISOString().slice(0, 10), day: dayNames[day.getUTCDay()] };
+  });
+}
+
+/**
  * Moves `oldDateISO` to the given day/time within the same America/New_York school week
  * (per getEasternWeekBounds), for re-anchoring an existing session's date when an
  * enrollment's recurring schedule changes.
@@ -59,7 +76,12 @@ export function computeSessionDateForSchedule(
   return fromZonedTime(dateString, EASTERN_TIMEZONE).toISOString();
 }
 
-export function formatSessionDate(dateString: string): string {
+/**
+ * Formats a session's start for display, with the zone name (e.g. "December 15, 2026 at
+ * 3:00 PM EST"). Defaults to Eastern; pass the viewer's zone (see useSessionTimeZone) to
+ * show it in their local time.
+ */
+export function formatSessionDate(dateString: string, timeZone: string = EASTERN_TIMEZONE): string {
   // Create a new Date object
   const date: Date = new Date(dateString);
   // Define options for formatting
@@ -70,7 +92,7 @@ export function formatSessionDate(dateString: string): string {
     hour: "numeric",
     minute: "numeric",
     // second: "numeric",
-    timeZone: EASTERN_TIMEZONE,
+    timeZone,
     timeZoneName: "short", // To include time zone information
   };
 
