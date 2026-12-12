@@ -8,8 +8,8 @@
 # Not handled: the date is never cleared. If an issue is reassigned to someone new and the
 # date should change, edit it on the issue.
 #
-# Other issue fields (e.g. "Target date") are read first and sent back unchanged with the
-# write, then checked afterwards, so they aren't lost.
+# Only this field is written; other issue fields (e.g. "Target date") are left alone and
+# checked afterwards.
 #
 # Token: uses the built-in GITHUB_TOKEN (issues: write). If GitHub refuses it for issue
 # fields, add a repository secret ISSUE_FIELDS_TOKEN (a fine-grained token with Issues: Read
@@ -59,19 +59,7 @@ jobs:
               return;
             }
 
-            // Values are sent back as read. Only types whose value round-trips as plain text
-            // are resent; anything else stops the run rather than risk dropping it.
-            const resendable = new Set(["date", "text", "number"]);
             const others = before.filter((v) => v.issue_field_id !== fieldId);
-            const unknown = others.filter((v) => !resendable.has(v.data_type));
-            if (unknown.length > 0) {
-              core.setFailed(
-                `#${issueNumber} has issue fields this workflow can't safely resend (` +
-                  unknown.map((v) => `${v.issue_field_name}: ${v.data_type}`).join(", ") +
-                  `). Set ${fieldName} by hand.`,
-              );
-              return;
-            }
 
             // The team works in Eastern time; a late-evening assignment shouldn't land on tomorrow.
             const today = new Intl.DateTimeFormat("en-CA", {
@@ -82,12 +70,11 @@ jobs:
             }).format(new Date());
 
             try {
-              await github.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
+              // POST adds or updates the values sent and leaves the issue's other fields alone
+              // (PUT would replace them all). Never send an empty array: that clears every field.
+              await github.request("POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", {
                 ...target,
-                issue_field_values: [
-                  ...others.map((v) => ({ field_id: v.issue_field_id, value: v.value })),
-                  { field_id: fieldId, value: today },
-                ],
+                issue_field_values: [{ field_id: fieldId, value: today }],
               });
             } catch (err) {
               if (err.status === 403) {
@@ -101,8 +88,10 @@ jobs:
             }
 
             const after = await readValues();
+            // Values can be arrays (multi-select), so compare them as JSON.
+            const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
             const lost = others.filter(
-              (v) => !after.some((a) => a.issue_field_id === v.issue_field_id && a.value === v.value),
+              (v) => !after.some((a) => a.issue_field_id === v.issue_field_id && same(a.value, v.value)),
             );
             if (lost.length > 0) {
               core.setFailed(
