@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { addDays } from "date-fns";
-import { addSessionsForCron, getAllSessionsForCron } from "@/lib/actions/session/server.actions";
+import { addSessionsForCron } from "@/lib/actions/session/generate-sessions.server";
+import { getAllSessionsForCron } from "@/lib/actions/session/server.actions";
 import { getAllActiveEnrollmentsForCron } from "@/lib/actions/enrollment/server.actions";
 import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { getEasternWeekBounds } from "@/lib/utils";

@@ -37,7 +37,13 @@ vi.mock("../email/server.actions", () => ({
     updateScheduledEmailBeforeSessions(...args),
 }));
 
-const { getCompletedSessionsCount, markUnconfirmedSEFCron, updateSession, addSessionsForCron } =
+vi.mock("../meeting/room-conflicts.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../meeting/room-conflicts.server")>()),
+  assertRoomFreeForSession: vi.fn().mockResolvedValue(undefined),
+}));
+
+const { addSessionsForCron } = await import("../session/generate-sessions.server");
+const { getCompletedSessionsCount, markUnconfirmedSEFCron, updateSession } =
   await import("../session/server.actions");
 
 const START = "2026-08-02T04:00:00.000Z";
@@ -324,6 +330,9 @@ describe("addSessionsForCron", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    mockSelect.mockReturnValue({
+      throwOnError: async () => ({ data: [{ id: "m1", name: "Zoom Link HQ" }] }),
+    });
   });
 
   afterEach(() => {
@@ -391,6 +400,43 @@ describe("addSessionsForCron", () => {
     expect(
       mockUpsert.mock.calls[0][0].map((s: { enrollment_id: string }) => s.enrollment_id),
     ).toEqual(["on", "weekly"]);
+  });
+
+  it("skips ended enrollments even if they were active earlier in that week", async () => {
+    vi.setSystemTime(new Date("2026-10-25T00:00:00.000Z"));
+    captureInsert();
+    await addSessionsForCron(
+      WEEK_START,
+      WEEK_END,
+      [enrollment({ endDate: "2026-10-26T04:00:00.000Z" })],
+      [],
+    );
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  it("saves unrelated sessions when a room is taken before the batch commits", async () => {
+    vi.setSystemTime(new Date("2026-10-25T00:00:00.000Z"));
+    const conflict = { data: null, error: { code: "23P01", message: "Room taken" } };
+    const successfulSave = { data: [], error: null };
+    mockUpsert
+      .mockReturnValueOnce({ select: vi.fn().mockResolvedValue(conflict) })
+      .mockReturnValueOnce({ select: vi.fn().mockResolvedValue(conflict) })
+      .mockReturnValueOnce({ select: vi.fn().mockResolvedValue(successfulSave) });
+
+    await expect(
+      addSessionsForCron(
+        WEEK_START,
+        WEEK_END,
+        [enrollment({ id: "conflict" }), enrollment({ id: "unrelated", day: "Tuesday" })],
+        [],
+      ),
+    ).resolves.toEqual([]);
+
+    expect(
+      mockUpsert.mock.calls.map(([rows]) =>
+        rows.map(({ enrollment_id }: { enrollment_id: string }) => enrollment_id),
+      ),
+    ).toEqual([["conflict", "unrelated"], ["conflict"], ["unrelated"]]);
   });
 
   it("inserts nothing when every slot in the week has passed", async () => {

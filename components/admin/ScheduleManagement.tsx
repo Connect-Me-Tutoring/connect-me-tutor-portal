@@ -74,7 +74,7 @@ import {
 import { addHours, areIntervalsOverlapping } from "date-fns";
 
 import { getAllSessions } from "@/lib/actions/session/client.actions";
-import { addSessions } from "@/lib/actions/session/client.actions";
+import { generateSessionsForAdmin } from "@/lib/actions/session/server.actions";
 import { getProfileWithProfileId } from "@/lib/actions/user/client.actions";
 import { toast, Toaster } from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
@@ -433,6 +433,7 @@ const Schedule = () => {
   const checkMeetingAvailabilites = async (session: Session) => {
     try {
       setIsCheckingMeetingAvailability(true);
+      setMeetingAvailabilityMap({});
       const updatedMeetingAvailability = await checkAvailableMeeting(session, meetings);
       setMeetingAvailabilityMap(updatedMeetingAvailability);
     } catch (error) {
@@ -444,8 +445,7 @@ const Schedule = () => {
   };
 
   const updateWeekMutation = useMutation({
-    mutationFn: ({ enrollments }: { enrollments: Enrollment[] }) =>
-      addSessions(weekStart, weekEnd, enrollments, sessions),
+    mutationFn: () => generateSessionsForAdmin(weekStart, weekEnd),
     onMutate: async () => {},
     onSuccess: (newSessions: Session[]) => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // broad invalidation catches any date range
@@ -458,16 +458,7 @@ const Schedule = () => {
     },
     onSettled: () => {},
   });
-  // refetch enrollments first so deleted ones dont spawn sessions
-  const handleUpdateWeek = async () => {
-    const freshEnrollments =
-      (await queryClient.fetchQuery({
-        queryKey: ["enrollments", weekEnd],
-        queryFn: () => getAllActiveEnrollments(weekEnd),
-      })) ?? [];
-
-    updateWeekMutation.mutate({ enrollments: freshEnrollments });
-  };
+  const handleUpdateWeek = () => updateWeekMutation.mutate();
 
   // groups sessions by day key so cells just do a map lookup
   const sessionsByDay = useMemo(() => {
@@ -905,6 +896,7 @@ const Schedule = () => {
                                   <SelectItem
                                     key={meeting.id}
                                     value={meeting.id}
+                                    disabled={!meetingAvailabilityMap[meeting.id]}
                                     className="flex items-center justify-between"
                                   >
                                     <span>{meeting.name}</span>
@@ -946,7 +938,8 @@ const Schedule = () => {
                           disabled={
                             isCheckingMeetingAvailability ||
                             !newSession.duration ||
-                            !newSession.meeting?.id
+                            !newSession.meeting?.id ||
+                            !meetingAvailabilityMap[newSession.meeting.id]
                           }
                           className="bg-connect-me-blue-3"
                         >
@@ -1305,11 +1298,9 @@ const Schedule = () => {
                     defaultValue={format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")}
                     onBlur={(e) => {
                       const scheduledDate = new Date(e.target.value);
-                      setSelectedSession({
-                        ...selectedSession,
-                        date: scheduledDate.toISOString(),
-                      });
-                      checkMeetingAvailabilites(selectedSession as Session);
+                      const updated = { ...selectedSession, date: scheduledDate.toISOString() };
+                      setSelectedSession(updated);
+                      checkMeetingAvailabilites(updated as Session);
                     }}
                   />
                 </div>
@@ -1317,6 +1308,10 @@ const Schedule = () => {
                   <Label>Meeting</Label>
                   <Select
                     value={selectedSession?.meeting?.id || ""}
+                    onOpenChange={(open) => {
+                      if (open && selectedSession)
+                        checkMeetingAvailabilites(selectedSession as Session);
+                    }}
                     onValueChange={async (value) =>
                       setSelectedSession({
                         ...selectedSession,
@@ -1334,6 +1329,7 @@ const Schedule = () => {
                         <SelectItem
                           key={meeting.id}
                           value={meeting.id}
+                          disabled={!meetingAvailabilityMap[meeting.id]}
                           className="flex items-center justify-between"
                         >
                           <span>{meeting.name}</span>

@@ -1,5 +1,7 @@
 "use server";
 import { createClient } from "../../supabase/server";
+import { requireAdmin } from "../auth/authz.server";
+import { assertRoomFreeForEnrollment } from "../meeting/room-conflicts.server";
 import { WeeklyMeetingSchedule } from "@/types/meeting";
 import {
   interfaceToTableWeeklyMeetingSchedule,
@@ -15,6 +17,19 @@ export const getWeeklyMeetingSchedules = async (): Promise<WeeklyMeetingSchedule
 
 export const updateWeeklyMeetingSchedule = async (slot: WeeklyMeetingSchedule) => {
   const supabase = await createClient();
+  await requireAdmin();
+  if (slot.meetingId) {
+    await assertRoomFreeForEnrollment(
+      {
+        meetingId: slot.meetingId,
+        day: slot.dayOfWeek,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+      },
+      undefined,
+      slot.id,
+    );
+  }
   const row = interfaceToTableWeeklyMeetingSchedule(slot);
   const { error } = await supabase
     .from("weekly_meeting_schedules")

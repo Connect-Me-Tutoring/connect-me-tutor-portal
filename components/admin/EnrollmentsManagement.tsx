@@ -40,9 +40,7 @@ import AvailabilityFormat from "@/components/student/AvailabilityFormat";
 import { z } from "zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { checkAvailableMeetingForEnrollments } from "@/lib/actions/meeting/client.actions";
-import { getEnrollmentMeetingSlots } from "@/lib/actions/meeting/occupancy.server.actions";
-import { WeeklyMeetingSchedule } from "@/types/meeting";
+import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
 import { formatDateServer } from "@/lib/actions/utils.server.actions";
 import { QueryClient } from "@tanstack/react-query";
 import { getEnrollmentAvailability, getEnrollmentScheduleFields } from "@/lib/enrollment-schedule";
@@ -113,27 +111,14 @@ const EnrollmentList = ({
   meetingsPromise,
   studentsPromise,
   tutorsPromise,
-  weeklySchedulesPromise,
 }: any) => {
   const combinedPromise = useMemo(
-    () =>
-      Promise.all([
-        enrollmentsPromise,
-        meetingsPromise,
-        studentsPromise,
-        tutorsPromise,
-        weeklySchedulesPromise,
-      ]),
-    [enrollmentsPromise, meetingsPromise, studentsPromise, tutorsPromise, weeklySchedulesPromise],
+    () => Promise.all([enrollmentsPromise, meetingsPromise, studentsPromise, tutorsPromise]),
+    [enrollmentsPromise, meetingsPromise, studentsPromise, tutorsPromise],
   );
 
-  const [
-    initialEnrollments,
-    initialMeetings,
-    initialStudents,
-    initialTutors,
-    initialWeeklySchedules,
-  ] = use(combinedPromise);
+  const [initialEnrollments, initialMeetings, initialStudents, initialTutors] =
+    use(combinedPromise);
 
   const [enrollments, setEnrollments] = useState<Enrollment[]>(initialEnrollments);
   const [filteredEnrollments, setFilteredEnrollments] = useState<Enrollment[]>(initialEnrollments);
@@ -179,7 +164,6 @@ const EnrollmentList = ({
   const [meetingAvailability, setMeetingAvailability] = useState<{
     [key: string]: boolean;
   }>({});
-  const weeklySchedules: WeeklyMeetingSchedule[] = initialWeeklySchedules ?? [];
 
   const [hoursError, setHoursError] = useState<string | null>(null);
   const [editHoursError, setEditHoursError] = useState<string | null>(null);
@@ -235,23 +219,21 @@ const EnrollmentList = ({
     enroll: Omit<Enrollment, "id" | "createdAt"> & { id?: string },
   ) => {
     setIsCheckingMeetingAvailability(true);
-
-    // Read every booking through the same query the server-side room guard uses, rather
-    // than the (paginated) list on screen, and leave out the enrollment being edited.
+    setMeetingAvailability({});
     try {
-      const slots = await getEnrollmentMeetingSlots();
-      const updatedMeetingAvailability = await checkAvailableMeetingForEnrollments(
-        enroll,
-        slots.filter((slot) => slot.id !== enroll.id),
-        meetings,
-        weeklySchedules,
+      const { id, day, startTime, endTime, startDate, endDate, frequency, paused } = enroll;
+      setMeetingAvailability(
+        await getAvailableEnrollmentRooms(
+          { day, startTime, endTime, startDate, endDate, frequency, paused },
+          meetings.map((meeting) => meeting.id),
+          { enrollmentId: id || undefined },
+        ),
       );
-      setIsCheckingMeetingAvailability(false);
-      setMeetingAvailability(updatedMeetingAvailability);
     } catch (error) {
-      // Stays in the checking state so a room can't be picked without a successful check.
       console.error("Failed to check meeting availability:", error);
       toast.error("Unable to check meeting link availability");
+    } finally {
+      setIsCheckingMeetingAvailability(false);
     }
   };
 

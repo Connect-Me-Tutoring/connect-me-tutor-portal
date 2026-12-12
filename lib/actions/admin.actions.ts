@@ -30,6 +30,7 @@ import ResetPassword from "@/app/(auth)/set-password/page";
 import { getStudentSessions } from "./student/actions";
 import { date } from "zod";
 import toast from "react-hot-toast";
+import { setEnrollmentPaused } from "./enrollment/server.actions";
 import { Table } from "../supabase/tables";
 import { handleCalculateDuration } from "@/lib/utils";
 import {
@@ -236,26 +237,6 @@ export const resendEmailConfirmation = async (email: string) => {
 };
 
 /* SESSIONS */
-export async function createSession(sessionData: any) {
-  const { data, error } = await supabase.from(Table.Sessions).insert(sessionData).single();
-
-  if (error) throw error;
-  return data;
-}
-
-export async function rescheduleSession(sessionId: string, newDate: string) {
-  const { data, error } = await supabase
-    .from(Table.Sessions)
-    .update({
-      date: newDate,
-    })
-    .eq("id", sessionId)
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
 export async function getSessionKeys(data?: Session[]) {
   const sessionKeys: Set<string> = new Set();
 
@@ -527,21 +508,8 @@ export async function getAllEnrollments(): Promise<Enrollment[] | null> {
 }
 
 export async function pauseEnrollmentOverSummer(enrollment: Enrollment) {
-  try {
-    const { data, error } = await supabase
-      .from(Table.Enrollments)
-      .update({ paused: enrollment.paused })
-      .eq("id", enrollment.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    return enrollment;
-  } catch (error) {
-    console.error("Unable to pause/unpause enrollment over summer");
-    throw error;
-  }
+  await setEnrollmentPaused(enrollment.id, enrollment.paused);
+  return enrollment;
 }
 
 export async function getMeeting(id: string): Promise<Meeting | null> {
