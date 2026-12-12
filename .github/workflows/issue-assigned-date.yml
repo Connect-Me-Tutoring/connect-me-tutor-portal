@@ -40,6 +40,7 @@ jobs:
         env:
           FIELD_ID: "51276871"
           FIELD_NAME: Assigned date
+          HAS_FIELDS_TOKEN: ${{ secrets.ISSUE_FIELDS_TOKEN != '' }}
         with:
           github-token: ${{ secrets.ISSUE_FIELDS_TOKEN || github.token }}
           script: |
@@ -48,9 +49,22 @@ jobs:
             const issueNumber = context.payload.issue.number;
             const target = { ...context.repo, issue_number: issueNumber };
 
-            const readValues = async () =>
-              (await github.request("GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", target))
-                .data;
+            // A 403 on any issue-field call means the token can't use issue fields; say how to fix it.
+            const tokenHint =
+              process.env.HAS_FIELDS_TOKEN === "true"
+                ? "ISSUE_FIELDS_TOKEN is set but was refused: give it Issues: Read and write on this repository."
+                : "Add an ISSUE_FIELDS_TOKEN repository secret (see the workflow header).";
+            const call = async (route, params) => {
+              try {
+                return (await github.request(route, params)).data;
+              } catch (err) {
+                if (err.status === 403) {
+                  throw new Error(`GitHub refused ${route.split(" ")[0]} issue-field-values (${err.message}). ${tokenHint}`);
+                }
+                throw err;
+              }
+            };
+            const readValues = () => call("GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", target);
 
             const before = await readValues();
             const existing = before.find((v) => v.issue_field_id === fieldId);
@@ -69,23 +83,12 @@ jobs:
               day: "2-digit",
             }).format(new Date());
 
-            try {
-              // POST adds or updates the values sent and leaves the issue's other fields alone
-              // (PUT would replace them all). Never send an empty array: that clears every field.
-              await github.request("POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", {
-                ...target,
-                issue_field_values: [{ field_id: fieldId, value: today }],
-              });
-            } catch (err) {
-              if (err.status === 403) {
-                core.setFailed(
-                  `GitHub refused to set ${fieldName} with this token (${err.message}). ` +
-                    "Add an ISSUE_FIELDS_TOKEN repository secret (see the workflow header).",
-                );
-                return;
-              }
-              throw err;
-            }
+            // POST adds or updates the values sent and leaves the issue's other fields alone
+            // (PUT would replace them all). Never send an empty array: that clears every field.
+            await call("POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", {
+              ...target,
+              issue_field_values: [{ field_id: fieldId, value: today }],
+            });
 
             const after = await readValues();
             // Values can be arrays (multi-select), so compare them as JSON.
