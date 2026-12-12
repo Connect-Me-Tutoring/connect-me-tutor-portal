@@ -2,8 +2,9 @@
 #
 # GitHub issues have no assigned-date field, so this keeps one on every project board the
 # issue is on that has a Date field named "Assigned date" (boards without it are skipped):
-# - Assigned: sets the field to today's date (Eastern), overwriting it on reassignment.
-# - Unassigned with nobody left: clears the field.
+# - First assignee added: sets the field to today's date (Eastern). Adding a co-assignee to an
+#   issue that's already assigned leaves it alone.
+# - Unassigned with nobody left: clears the field, so the next assignee sets a new date.
 #
 # Setup:
 # 1. Add a Date field named exactly "Assigned date" to the project.
@@ -51,6 +52,10 @@ jobs:
               core.info("Issue still has assignees; leaving Assigned date as is.");
               return;
             }
+            if (action === "assigned" && issue.assignees.length > 1) {
+              core.info("Co-assignee added to an assigned issue; leaving Assigned date as is.");
+              return;
+            }
 
             // The team works in Eastern time; a late-evening assignment shouldn't land on tomorrow.
             const today = new Intl.DateTimeFormat("en-CA", {
@@ -80,23 +85,40 @@ jobs:
                 }
               }`;
 
-            // Project auto-add can run at the same moment as the assignment, so give it a
-            // little time to put the issue on the board before giving up.
-            let items = [];
-            for (let attempt = 1; attempt <= 4; attempt++) {
-              const data = await github.graphql(query, {
+            const fetchItems = async () => {
+              const variables = {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 number: issue.number,
                 field: fieldName,
-              });
-              items = data.repository.issue.projectItems.nodes;
-              if (items.length > 0 || clear) break;
-              core.info(`Issue #${issue.number} isn't on a project yet (attempt ${attempt}); waiting.`);
+              };
+              let data;
+              try {
+                data = await github.graphql(query, variables);
+              } catch (err) {
+                // A board the token can't read (a personal project, another org) comes back as a
+                // null project plus an error; keep the boards that did load.
+                if (!err.data?.repository) throw err;
+                core.warning(`Some project boards couldn't be read: ${err.message}`);
+                data = err.data;
+              }
+              return (data.repository.issue?.projectItems?.nodes ?? []).filter(Boolean);
+            };
+            const withField = (items) =>
+              items.filter((item) => item.project?.field?.dataType === "DATE");
+
+            // Project auto-add can run at the same moment as the assignment, so give it a
+            // little time to put the issue on a board that has the field before giving up.
+            let targets = [];
+            for (let attempt = 1; attempt <= 4; attempt++) {
+              targets = withField(await fetchItems());
+              if (targets.length > 0 || clear) break;
+              core.info(
+                `Issue #${issue.number} isn't on a board with "${fieldName}" yet (attempt ${attempt}); waiting.`,
+              );
               await new Promise((resolve) => setTimeout(resolve, 15000));
             }
 
-            const targets = items.filter((item) => item.project.field?.dataType === "DATE");
             if (targets.length === 0) {
               core.info(`No project with a Date field named "${fieldName}" holds issue #${issue.number}.`);
               return;
