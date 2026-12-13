@@ -68,6 +68,8 @@ import { AlertDialogCancel } from "@radix-ui/react-alert-dialog";
 import LegacyConsentBanner from "./components/LegacyConsentBanner";
 import AddStudentForm from "./components/AddStudentForm";
 import ProfileStatusForm from "./components/ProfileStatusForm";
+import BanProfileForm from "./components/BanProfileForm";
+import { displayProfileStatus, loadBannedUserIds } from "@/lib/utils/login-bans";
 import { inactiveLast } from "@/lib/utils/inactive-last";
 import EditStudentForm from "./components/EditStudentForm";
 import { UserAvailabilities } from "../ui/UserAvailabilities";
@@ -133,6 +135,7 @@ const StudentList = ({ initialStudents }: any) =>
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
     const [addingStudent, setAddingStudent] = useState(false);
+    const [bannedUserIds, setBannedUserIds] = useState<Set<string>>(new Set());
 
     const getStudentData = async () => {
       try {
@@ -152,8 +155,12 @@ const StudentList = ({ initialStudents }: any) =>
         setProfile(profileData);
 
         // getAllProfiles returns null for "no rows" as well as errors.
-        const studentsData = (await getAllProfiles("Student", "created_at", false)) ?? [];
+        const [studentsData, banned] = await Promise.all([
+          getAllProfiles("Student", "created_at", false).then((data) => data ?? []),
+          loadBannedUserIds(),
+        ]);
 
+        setBannedUserIds(banned);
         setStudents(studentsData);
         setFilteredStudents(studentsData);
       } catch (error) {
@@ -453,7 +460,7 @@ const StudentList = ({ initialStudents }: any) =>
       {
         key: "status",
         header: "Status",
-        cell: (student) => student.status,
+        cell: (student) => displayProfileStatus(student, bannedUserIds),
         mobileCell: null,
       },
       {
@@ -578,6 +585,15 @@ const StudentList = ({ initialStudents }: any) =>
               mode="reactivate"
               onConfirm={handleReactivateStudent}
             />
+            <BanProfileForm
+              profiles={students}
+              roleLabel="Student"
+              bannedUserIds={bannedUserIds}
+              onBanned={(student) => {
+                toast.success(`${student.firstName} ${student.lastName} is banned and signed out.`);
+                getStudentData();
+              }}
+            />
 
             <EditStudentForm
               students={students}
@@ -606,7 +622,7 @@ const StudentList = ({ initialStudents }: any) =>
           mobileTitle={(student) => `${student.firstName} ${student.lastName}`}
           mobileSubtitle={(student) => (
             <>
-              #{student.studentNumber} &middot; {student.status}
+              #{student.studentNumber} &middot; {displayProfileStatus(student, bannedUserIds)}
             </>
           )}
           mobileAction={(student) => renderResendEmailAction(student)}

@@ -3,6 +3,11 @@ const KNOWN_ERRORS: Array<[RegExp | string, string]> = [
   [/react\.dev\/errors/i, "Something went wrong. Please refresh the page or try again."],
   [/invalid (?:login )?credentials/i, "Invalid email or password. Please try again."],
   [/email not confirmed/i, "Please confirm your email address before logging in."],
+  // #968: an admin banned this login (ban_profile_login).
+  [
+    /user is banned|user_banned/i,
+    "This account can't sign in. Contact Connect Me if you think this is a mistake.",
+  ],
   [/user already registered/i, "An account with this email address already exists."],
   [/token has expired/i, "The code or link has expired. Please request a new one."],
   [/invalid token|token is invalid/i, "The code entered is invalid. Please try again."],

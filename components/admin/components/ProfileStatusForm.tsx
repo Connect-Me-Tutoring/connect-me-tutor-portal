@@ -32,7 +32,7 @@ const COPY: Record<Mode, { verb: string; description: string; showStatus: Profil
   reactivate: {
     verb: "Reactivate",
     description:
-      "Marks them Active again. Their enrollments stay paused and they aren't put back in the pairing queue. Resume those from the Enrollments and Pairing Queue pages.",
+      "Marks them Active again. If their login was banned, this lifts the ban so they can sign in. Their enrollments stay paused and they aren't put back in the pairing queue. Resume those from the Enrollments and Pairing Queue pages.",
     showStatus: "Inactive",
   },
 };
