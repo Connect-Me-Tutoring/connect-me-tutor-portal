@@ -1,5 +1,5 @@
 -- Substitute request board: Sessions triggers.
--- Overview: 20261120000000_create_substitute_requests.sql
+-- Overview: 20261213000000_create_substitute_requests.sql
 
 begin;
 

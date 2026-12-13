@@ -1,4 +1,4 @@
--- Behaviour tests for the substitute request migrations (20261120000000-000400)
+-- Behaviour tests for the substitute request migrations (20261213000000-000400)
 \set ON_ERROR_STOP 1
 \set QUIET 1
 set client_min_messages = notice;
@@ -87,6 +87,8 @@ from t.m, lateral (values
   ('10000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000a2', 'Active',    now() + interval '3 hours'),
   ('10000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-0000000000a2', 'Cancelled', m + interval '14 days 20 hours'),
   ('10000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-0000000000b2', 'Active',    m + interval '10 days 20 hours'),
+  -- B: same month as s7, for the stale-row test
+  ('10000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-0000000000b2', 'Active',    m + interval '20 days 20 hours'),
   -- C: concurrency, same month
   ('10000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-0000000000c2', 'Active',    m + interval '3 days 20 hours'),
   ('10000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-0000000000c2', 'Active',    m + interval '4 days 20 hours'),
@@ -222,3 +224,58 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', false);
 select t.ok(public.expire_substitute_requests() = 1, 'expiry closes 1 request');
 reset role;
 select t.ok((select status = 'expired' and requester_notify_pending from public.substitute_requests where session_id = '10000000-0000-0000-0000-000000000004' and close_reason = 'expired'), 's4 expired with notify flag');
+
+-- ---------------------------------------------------------------------------
+-- Stale rows don't hold the month slot while the cron is late
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-0000000000b1');
+select t.ok((public.create_substitute_request('10000000-0000-0000-0000-000000000007')->>'status') = 'open', 'B: s7 opens');
+reset role;
+-- Time passes: s7's deadline is gone, but no cron has run.
+update public.substitute_requests set claim_deadline = now() - interval '1 minute' where session_id = '10000000-0000-0000-0000-000000000007';
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-0000000000b1');
+select t.ok((public.create_substitute_request('10000000-0000-0000-0000-000000000011')->>'status') = 'open', 'B: s11 opens; stale s7 no longer holds the month');
+select t.ok((select status = 'expired' and close_reason = 'expired' and requester_notify_pending
+             from public.substitute_requests where session_id = '10000000-0000-0000-0000-000000000007'), 'B: stale s7 expired by the create, with notify flag');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- After a claim: substitute can't read the row; only an admin can repost
+-- ---------------------------------------------------------------------------
+-- Stand-in for the M3 claim: A's open s2 request is claimed by B, and the
+-- session moves to B.
+update public.substitute_requests
+set status = 'claimed', claimed_by = '00000000-0000-0000-0000-0000000000b2', claimed_at = now(), admin_note = 'private'
+where session_id = '10000000-0000-0000-0000-000000000002' and status = 'open';
+select t.fake_claim('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000b2');
+
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-0000000000b1');
+select t.ok((select count(*) from public.substitute_requests where session_id = '10000000-0000-0000-0000-000000000002') = 0,
+            'substitute cannot read the claimed row (reason, admin_note)');
+select t.ok((public.create_substitute_request('10000000-0000-0000-0000-000000000002', null, true)->>'error') = 'already_substituted',
+            'substitute cannot request again: claim is final');
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.ok((select count(*) from public.substitute_requests where session_id = '10000000-0000-0000-0000-000000000002' and status = 'claimed') = 1,
+            'requester still reads their claimed row');
+
+select t.as_user('00000000-0000-0000-0000-0000000000d1');
+select t.ok((public.admin_create_substitute_request('10000000-0000-0000-0000-000000000002')->>'status') = 'open',
+            'admin can post again for a substituted session');
+select t.ok((select requested_by = '00000000-0000-0000-0000-0000000000b2' from public.substitute_requests
+             where session_id = '10000000-0000-0000-0000-000000000002' and status = 'open'),
+            'admin repost is on behalf of the current tutor (the substitute)');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Profile foreign keys
+-- ---------------------------------------------------------------------------
+select t.ok((select string_agg(a.attname || ':' || c.confdeltype::text, ',' order by a.attname)
+             from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+             where c.conrelid = 'public.substitute_requests'::regclass and c.contype = 'f'
+               and c.confrelid = 'public."Profiles"'::regclass)
+            = 'approved_by:n,claimed_by:a,closed_by:n,created_by:n,requested_by:a',
+            'audit FKs set null; requested_by/claimed_by keep NO ACTION');

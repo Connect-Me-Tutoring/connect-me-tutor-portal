@@ -1,5 +1,5 @@
 -- Substitute request board: RPCs a tutor calls for their own requests.
--- Overview: 20261120000000_create_substitute_requests.sql
+-- Overview: 20261213000000_create_substitute_requests.sql
 --
 -- Returns jsonb:
 --   { ok: true,  request_id, status }
