@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DB tests for the substitute request migrations (20261213000000-000400).
+# DB tests for the substitute request migrations (20261213000000-000500).
 #
 # Starts a throwaway pgvector Postgres on port 55439, applies every migration
 # (pg_cron line stripped; Supabase schemas stubbed), then runs test.sql and

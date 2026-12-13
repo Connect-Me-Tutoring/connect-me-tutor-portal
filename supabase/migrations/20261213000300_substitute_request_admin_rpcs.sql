@@ -29,9 +29,7 @@ begin
 
   perform 1 from public."Sessions" where id = p_session_id for update;
 
-  -- p_admin: an admin may post again for a session that was already
-  -- substituted (e.g. the substitute can no longer make it).
-  select * into c from private.check_substitute_request(p_session_id, true);
+  select * into c from private.check_substitute_request(p_session_id);
 
   if c.hard_error is not null then
     return jsonb_build_object('ok', false, 'error', c.hard_error);
@@ -172,8 +170,18 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $function$
+declare
+  n integer;
 begin
-  return private.expire_stale_substitute_requests();
+  update public.substitute_requests
+  set status                   = 'expired',
+      close_reason             = 'expired',
+      closed_at                = now(),
+      requester_notify_pending = true
+  where status in ('pending_approval', 'open')
+    and claim_deadline <= now();
+  get diagnostics n = row_count;
+  return n;
 end;
 $function$;
 

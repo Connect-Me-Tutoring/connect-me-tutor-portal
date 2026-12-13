@@ -10,26 +10,19 @@
 --                   changes; let the claim RPC reassign tutor_id
 --
 -- This file: the indexes enforce "one active request per session" and "one
--- request per tutor per month". Requesters read their own rows and admins
--- read all; nobody writes the table directly. Every write goes through an RPC.
--- The substitute (claimed_by) can't read the row, because reason and
--- admin_note are for the requester and admins only. M3 gives the substitute
--- what they need through a definer RPC.
+-- request per tutor per month". Tutors read their own requests (as requester
+-- or substitute), admins read all; nobody writes the table directly. Every
+-- write goes through an RPC.
 --
 -- Lifecycle
 --   pending_approval -> open | cancelled (rejected/session_changed) | withdrawn | expired
 --   open             -> claimed (M3) | withdrawn | cancelled | expired
 --   claimed          -> open (admin reopen, M5)
--- A claimed request is final: later changes to its session leave it claimed,
--- and it keeps the requester's month slot (they got their cover). Only an
--- admin can post a new request for a session that was already substituted.
 --
 -- Timing (T = session start): claimable until T-4h (claim_deadline). The
 -- create RPC requires >= 24h notice unless an admin exempts it. A row still
--- marked pending/open after claim_deadline is treated as expired by every RPC,
--- and the create RPCs expire the tutor's stale rows before checking the month,
--- so the rules never depend on the cron. expire_substitute_requests() tidies
--- the rest.
+-- marked pending/open after claim_deadline is treated as expired by every RPC;
+-- expire_substitute_requests() only tidies the status.
 --
 -- Monthly limit: one request per tutor per calendar month of the *session*,
 -- in the tutor's profile timezone. pending_approval/open/claimed rows hold the
@@ -65,11 +58,7 @@ create table public.substitute_requests (
   -- The tutor the session belonged to when the request was made.
   requested_by             uuid not null references public."Profiles"(id),
   -- Who created the row: the tutor, or the admin who posted it for them.
-  -- Profile references: requested_by/claimed_by keep the default NO ACTION,
-  -- because a tutor with request history is deactivated, not deleted (see
-  -- private.tutor_deletion_blocker). created_by, approved_by and closed_by
-  -- are only an audit trail, so they go null if that profile is deleted.
-  created_by               uuid references public."Profiles"(id) on delete set null,
+  created_by               uuid references public."Profiles"(id),
   status                   public.substitute_request_status not null,
   -- Admins only; never shown on the board.
   reason                   text check (char_length(reason) <= 1000),
@@ -88,11 +77,11 @@ create table public.substitute_requests (
   -- When the request last became claimable. Sub hotline tutors are emailed
   -- as soon as a request opens (eligible_notified_at records that it went).
   opened_at                timestamptz,
-  approved_by              uuid references public."Profiles"(id) on delete set null,
+  approved_by              uuid references public."Profiles"(id),
   approved_at              timestamptz,
   claimed_by               uuid references public."Profiles"(id),
   claimed_at               timestamptz,
-  closed_by                uuid references public."Profiles"(id) on delete set null,
+  closed_by                uuid references public."Profiles"(id),
   closed_at                timestamptz,
   close_reason             text check (close_reason in
                              ('withdrawn', 'rejected', 'admin_cancelled', 'session_changed', 'expired')),
@@ -157,13 +146,14 @@ revoke all on public.substitute_requests from public, anon, authenticated;
 grant select on public.substitute_requests to authenticated;
 grant all on public.substitute_requests to service_role;
 
--- The board and the substitute's view (M3) are served by definer RPCs that
--- return card fields only, so no other tutor reads reason/admin_note.
+-- The board (M3) is served by a definer RPC that returns card fields only,
+-- so other tutors never read reason/admin_note.
 create policy "substitute_requests_select_own"
   on public.substitute_requests for select to authenticated
   using (
     (select private.is_admin())
     or requested_by = any ((select private.profile_ids())::uuid[])
+    or claimed_by   = any ((select private.profile_ids())::uuid[])
   );
 
 commit;

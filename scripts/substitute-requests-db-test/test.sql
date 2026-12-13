@@ -1,4 +1,4 @@
--- Behaviour tests for the substitute request migrations (20261213000000-000400)
+-- Behaviour tests for the substitute request migrations (20261213000000-000500)
 \set ON_ERROR_STOP 1
 \set QUIET 1
 set client_min_messages = notice;
