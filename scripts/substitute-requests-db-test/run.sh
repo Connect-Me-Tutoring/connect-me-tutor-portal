@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DB tests for the substitute request migrations (20261213000000-000500).
+# DB tests for the substitute request migrations (20261213000000-000600).
 #
 # Starts a throwaway pgvector Postgres on port 55439, applies every migration
 # (pg_cron line stripped; Supabase schemas stubbed), then runs test.sql and
@@ -49,3 +49,14 @@ $Q -c "delete from public.substitute_requests where requested_by='00000000-0000-
 sleep 1
 r=$(printf '%s\nselect public.create_substitute_request(%s, null, true);\n' "$AS" "'10000000-0000-0000-0000-000000000008'" | $Q); wait
 [[ "$r" == *already_requested* ]] && echo "ok  concurrent requests, same session: second gets already_requested" || { echo "FAIL concurrency (session): $r"; exit 1; }
+
+# Lock order: a create must not wait on a stale request another transaction
+# holds (e.g. the session-change trigger cancelling it). C's open s8 request
+# goes past its deadline; another transaction locks it; C requests s9 in the
+# same month under a 1s statement_timeout. It must answer, not block: the
+# locked row is skipped and still counts once, so monthly_limit.
+$Q -c "update public.substitute_requests set claim_deadline = now() - interval '1 minute' where session_id = '10000000-0000-0000-0000-000000000008' and status = 'open'"
+( printf 'begin;\nselect 1 from public.substitute_requests where session_id = %s and status = %s for update \\g /dev/null\nselect pg_sleep(3) \\g /dev/null\ncommit;\n' "'10000000-0000-0000-0000-000000000008'" "'open'" | $Q >/dev/null ) &
+sleep 1
+r=$(printf '%s\nset statement_timeout = 1000;\nselect public.create_substitute_request(%s);\n' "$AS" "'10000000-0000-0000-0000-000000000009'" | $Q 2>&1); wait
+[[ "$r" == *monthly_limit* ]] && echo "ok  stale row locked elsewhere: create skips it instead of waiting" || { echo "FAIL lock order (skip locked): $r"; exit 1; }
