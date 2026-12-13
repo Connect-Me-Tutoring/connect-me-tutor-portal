@@ -48,7 +48,7 @@ accurate?"_
 | `zoom_participant_events`                                                                 | Zoom display name, email, join/leave times                                                                                                                    | From Zoom webhooks                     |
 | `messages`, `conversations`, `conversation_participant`                                   | chat content and attachments                                                                                                                                  |                                        |
 | `discord_chatbot_conversations`                                                           | —                                                                                                                                                             | Table exists but is unused by the app  |
-| `emails`                                                                                  | recipient, subject, rendered content                                                                                                                          | Log of sent email                      |
+| `emails`                                                                                  | recipient, subject, rendered content (none for auth emails)                                                                                                   | Log of sent email                      |
 | `Notifications`, `Requests`, `Forms`, `Events`                                            | reschedule requests, forms, hours                                                                                                                             |                                        |
 
 ## Processors
@@ -64,7 +64,9 @@ accurate?"_
   events can be linked to account identifiers and error contexts can include account
   emails. The exact audit schema is documented in `docs/posthog-deletion-audit.md`.
 - **Zoom:** sessions and participant webhooks
-- **Resend:** transactional email
+- **Resend:** transactional email, including auth emails (login codes, invites,
+  password resets), which Supabase hands to the app through its Send Email Hook.
+  Emails carrying a login code or sign-in link are logged without their content.
 - **Google Gemini:** via Mastra, used by the tutor-only AI assistant at
   `/dashboard/ai-chatbot` (its nav link is currently commented out). Students don't
   use it.

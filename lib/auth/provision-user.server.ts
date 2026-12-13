@@ -224,6 +224,8 @@ const inviteUser = async (newProfileData: CreatedProfileData) => {
       from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
       to: newProfileData.email,
       subject: "Welcome to Connect Me: confirm your signup",
+      // The link signs the person in; keep it out of the admin email log.
+      omitContentFromLog: true,
       html,
     });
     if (sendError) throw sendError;

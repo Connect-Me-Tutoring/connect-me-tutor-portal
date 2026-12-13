@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Session } from "@/types";
 import { Textarea } from "@/components/ui/textarea";
 import { formatSessionDate } from "@/lib/utils";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface CancellationFormProps {
   session: Session;
@@ -45,6 +46,7 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
   onClose,
   actor = "tutor",
 }) => {
+  const timeZone = useSessionTimeZone();
   const [otherReason, setOtherReason] = useState<string>("");
   const [cancellationReason, setCancellationReason] = useState<cancellationReasonType>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -119,7 +121,7 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
   const sessionDetails = (
     <>
       This will cancel your session with {otherPerson?.firstName} {otherPerson?.lastName} on{" "}
-      {formatSessionDate(session.date)}. {undoHint}
+      {formatSessionDate(session.date, timeZone)}. {undoHint}
     </>
   );
 

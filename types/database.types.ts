@@ -842,6 +842,7 @@ export type Database = {
       };
       Sessions: {
         Row: {
+          cancelled_at: string | null;
           created_at: string;
           date: string | null;
           duration: number;
@@ -860,6 +861,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          cancelled_at?: string | null;
           created_at?: string;
           date?: string | null;
           duration: number;
@@ -877,6 +879,7 @@ export type Database = {
           tutor_id?: string | null;
         };
         Update: {
+          cancelled_at?: string | null;
           created_at?: string;
           date?: string | null;
           duration?: number;
@@ -924,6 +927,157 @@ export type Database = {
           },
         ];
       };
+      spot_check_cc: {
+        Row: {
+          emails: string[];
+          updated_at: string;
+          updated_by: string | null;
+          weekday: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          emails?: string[];
+          updated_at?: string;
+          updated_by?: string | null;
+          weekday: number;
+        };
+        Update: {
+          emails?: string[];
+          updated_at?: string;
+          updated_by?: string | null;
+          weekday?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "spot_check_cc_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      spot_checks: {
+        Row: {
+          checkpoint: string;
+          created_at: string;
+          details: NonNullable<Json>;
+          dry_run: boolean;
+          email_cc: string[] | null;
+          email_error: string | null;
+          email_message_id: string | null;
+          email_sent_at: string | null;
+          email_subject: string | null;
+          email_to: string[] | null;
+          email_type: string | null;
+          hour_revoked: boolean;
+          id: string;
+          locked: boolean;
+          outcome: string;
+          prior_status: Database["public"]["Enums"]["session_status"] | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          review_status: string;
+          session_id: string;
+          strike_given: boolean;
+          strike_removed_at: string | null;
+          student_id: string | null;
+          ticket_id: string | null;
+          tutor_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          checkpoint: string;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          dry_run?: boolean;
+          email_cc?: string[] | null;
+          email_error?: string | null;
+          email_message_id?: string | null;
+          email_sent_at?: string | null;
+          email_subject?: string | null;
+          email_to?: string[] | null;
+          email_type?: string | null;
+          hour_revoked?: boolean;
+          id?: string;
+          locked?: boolean;
+          outcome: string;
+          prior_status?: Database["public"]["Enums"]["session_status"] | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          review_status?: string;
+          session_id: string;
+          strike_given?: boolean;
+          strike_removed_at?: string | null;
+          student_id?: string | null;
+          ticket_id?: string | null;
+          tutor_id?: string | null;
+        };
+        Update: {
+          checkpoint?: string;
+          created_at?: string;
+          details?: NonNullable<Json>;
+          dry_run?: boolean;
+          email_cc?: string[] | null;
+          email_error?: string | null;
+          email_message_id?: string | null;
+          email_sent_at?: string | null;
+          email_subject?: string | null;
+          email_to?: string[] | null;
+          email_type?: string | null;
+          hour_revoked?: boolean;
+          id?: string;
+          locked?: boolean;
+          outcome?: string;
+          prior_status?: Database["public"]["Enums"]["session_status"] | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          review_status?: string;
+          session_id?: string;
+          strike_given?: boolean;
+          strike_removed_at?: string | null;
+          student_id?: string | null;
+          ticket_id?: string | null;
+          tutor_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "spot_checks_resolved_by_fkey";
+            columns: ["resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "spot_checks_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "Sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "spot_checks_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "spot_checks_ticket_id_fkey";
+            columns: ["ticket_id"];
+            isOneToOne: false;
+            referencedRelation: "tickets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "spot_checks_tutor_id_fkey";
+            columns: ["tutor_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       student_grade_promotions: {
         Row: {
           promoted_at: string;
@@ -943,6 +1097,131 @@ export type Database = {
         };
         Relationships: [];
       };
+      substitute_requests: {
+        Row: {
+          admin_alerted_at: string | null;
+          admin_note: string | null;
+          approved_at: string | null;
+          approved_by: string | null;
+          cap_month: string;
+          claim_deadline: string;
+          claimed_at: string | null;
+          claimed_by: string | null;
+          close_reason: string | null;
+          closed_at: string | null;
+          closed_by: string | null;
+          created_at: string;
+          created_by: string | null;
+          eligible_notified_at: string | null;
+          id: string;
+          opened_at: string | null;
+          reason: string | null;
+          requested_by: string;
+          requester_notify_pending: boolean;
+          rule_exemptions: string[];
+          session_id: string;
+          session_start: string;
+          status: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          admin_alerted_at?: string | null;
+          admin_note?: string | null;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          cap_month: string;
+          claim_deadline: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          close_reason?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          eligible_notified_at?: string | null;
+          id?: string;
+          opened_at?: string | null;
+          reason?: string | null;
+          requested_by: string;
+          requester_notify_pending?: boolean;
+          rule_exemptions?: string[];
+          session_id: string;
+          session_start: string;
+          status: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at?: string;
+        };
+        Update: {
+          admin_alerted_at?: string | null;
+          admin_note?: string | null;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          cap_month?: string;
+          claim_deadline?: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          close_reason?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          eligible_notified_at?: string | null;
+          id?: string;
+          opened_at?: string | null;
+          reason?: string | null;
+          requested_by?: string;
+          requester_notify_pending?: boolean;
+          rule_exemptions?: string[];
+          session_id?: string;
+          session_start?: string;
+          status?: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "substitute_requests_approved_by_fkey";
+            columns: ["approved_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_claimed_by_fkey";
+            columns: ["claimed_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_closed_by_fkey";
+            columns: ["closed_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_requested_by_fkey";
+            columns: ["requested_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "Sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       tickets: {
         Row: {
           category: string;
@@ -952,10 +1231,11 @@ export type Database = {
           id: string;
           page_url: string | null;
           profile_id: string | null;
+          source: string;
           status: string;
           subject: string;
           urgency: string;
-          user_id: string;
+          user_id: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -966,10 +1246,11 @@ export type Database = {
           id?: string;
           page_url?: string | null;
           profile_id?: string | null;
+          source?: string;
           status?: string;
           subject: string;
           urgency?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Update: {
           category?: string;
@@ -979,10 +1260,11 @@ export type Database = {
           id?: string;
           page_url?: string | null;
           profile_id?: string | null;
+          source?: string;
           status?: string;
           subject?: string;
           urgency?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
           {
@@ -1212,6 +1494,39 @@ export type Database = {
           },
         ];
       };
+      zoom_identities: {
+        Row: {
+          created_at: string;
+          id: string;
+          profile_id: string;
+          source: string;
+          zoom_email: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          profile_id: string;
+          source: string;
+          zoom_email: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          profile_id?: string;
+          source?: string;
+          zoom_email?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "zoom_identities_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       zoom_participant_events: {
         Row: {
           action: string;
@@ -1284,8 +1599,65 @@ export type Database = {
         };
         Relationships: [];
       };
+      spot_check_student_tally: {
+        Row: {
+          did_not_happen: number | null;
+          first_name: string | null;
+          last_name: string | null;
+          late_cancels: number | null;
+          no_shows: number | null;
+          student_id: string | null;
+          too_short: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "spot_checks_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      spot_check_tutor_tally: {
+        Row: {
+          active_strikes: number | null;
+          email: string | null;
+          emergency_counter: number | null;
+          first_name: string | null;
+          hours_removed: number | null;
+          last_name: string | null;
+          late_cancel_counter: number | null;
+          late_cancel_strikes: number | null;
+          tutor_id: string | null;
+          tutor_no_shows: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "spot_checks_tutor_id_fkey";
+            columns: ["tutor_id"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Functions: {
+      admin_cancel_substitute_request: {
+        Args: { p_note?: string; p_request_id: string };
+        Returns: Json;
+      };
+      admin_create_substitute_request: {
+        Args: { p_reason?: string; p_session_id: string };
+        Returns: Json;
+      };
+      approve_substitute_request: {
+        Args: { p_request_id: string };
+        Returns: Json;
+      };
       availability_overlap: {
         Args: { slots1: Json; slots2: Json };
         Returns: boolean;
@@ -1310,7 +1682,19 @@ export type Database = {
         };
         Returns: string;
       };
+      create_substitute_request: {
+        Args: {
+          p_reason?: string;
+          p_session_id: string;
+          p_submit_for_approval?: boolean;
+        };
+        Returns: Json;
+      };
       ensure_weekly_pairing_length_snapshot: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      expire_substitute_requests: {
         Args: Record<PropertyKey, never>;
         Returns: number;
       };
@@ -1773,9 +2157,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reject_substitute_request: {
+        Args: { p_note?: string; p_request_id: string };
+        Returns: Json;
+      };
       release_email_change_slot: {
         Args: { p_user_id: string };
         Returns: boolean;
+      };
+      withdraw_substitute_request: {
+        Args: { p_request_id: string };
+        Returns: Json;
       };
     };
     Enums: {
@@ -1805,7 +2197,10 @@ export type Database = {
         | "Standalone"
         | "Unsubmitted"
         | "Unconfirmed"
-        | "Student Did Not Attend";
+        | "Student Did Not Attend"
+        | "Hour Revoked";
+      substitute_request_status:
+        "pending_approval" | "open" | "claimed" | "withdrawn" | "expired" | "cancelled";
       timezone: "EST" | "CST" | "PST" | "MST" | "MT" | "Other";
     };
     CompositeTypes: {
@@ -1962,6 +2357,15 @@ export const Constants = {
         "Unsubmitted",
         "Unconfirmed",
         "Student Did Not Attend",
+        "Hour Revoked",
+      ],
+      substitute_request_status: [
+        "pending_approval",
+        "open",
+        "claimed",
+        "withdrawn",
+        "expired",
+        "cancelled",
       ],
       timezone: ["EST", "CST", "PST", "MST", "MT", "Other"],
     },

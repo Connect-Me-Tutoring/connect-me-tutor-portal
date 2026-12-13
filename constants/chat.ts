@@ -1,3 +1,6 @@
+// Also hardcoded in private.chat_room_ids() and private.announcement_room_ids()
+// (supabase/migrations/20260911000000_rls_helpers.sql), which decide who can read
+// and post in these rooms. Changing an ID here needs a migration updating those too.
 export const TutorAnnouncementRoomId = "aeff2967-75be-4af7-b7b4-8414e659ca16";
 export const StudentAnnouncementsRoomId = "9916f82f-0bbf-4af5-ac5c-91add30d7941";
 

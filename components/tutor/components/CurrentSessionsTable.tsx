@@ -54,6 +54,7 @@ import CancellationForm from "./CancellationForm";
 import EditSessionForm from "./EditSessionForm";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 const CurrentSessionsTable = ({
   meetings,
@@ -63,6 +64,7 @@ const CurrentSessionsTable = ({
   handleRowsPerPageChange,
   handleUndoCancel,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const calculateDeadline = (sessionDate: Date) => {
     const deadlineDate = addDays(sessionDate, 2);
     const month: string = String(deadlineDate.getMonth() + 1).padStart(2, "0");
@@ -107,7 +109,7 @@ const CurrentSessionsTable = ({
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.student?.firstName} {session.student?.lastName}
                 </TableCell>
@@ -205,7 +207,9 @@ const CurrentSessionsTable = ({
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm space-y-1">
               <div>Duration: {formatSessionDuration(session.duration)}</div>
               <div>

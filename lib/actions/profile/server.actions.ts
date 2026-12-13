@@ -594,6 +594,8 @@ export async function requestEmailChange(newEmail: string): Promise<EmailChangeR
         from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
         to: link.to,
         subject: "Confirm your new Connect Me email",
+        // The link signs the person in; keep it out of the admin email log.
+        omitContentFromLog: true,
         react: React.createElement(EmailChangeEmail, {
           confirmUrl: link.confirmUrl,
           currentEmail,

@@ -56,6 +56,7 @@ import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
 import CancellationForm from "../../tutor/components/CancellationForm";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 // import SessionExitForm from "./SessionExitForm";
 // import RescheduleForm from "./RescheduleDialog";
 // import CancellationForm from "./CancellationForm";
@@ -99,6 +100,7 @@ const CurrentSessionsTable = ({
 }: {
   handleStatusChange: (session: Session) => void;
 }) => {
+  const timeZone = useSessionTimeZone();
   const SC = useDashboardContext();
 
   return (
@@ -122,7 +124,7 @@ const CurrentSessionsTable = ({
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.tutor?.firstName} {session.tutor?.lastName}
                 </TableCell>
@@ -191,7 +193,9 @@ const CurrentSessionsTable = ({
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm">
               {session?.meeting?.meetingId ? (
                 <button

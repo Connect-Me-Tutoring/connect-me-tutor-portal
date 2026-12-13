@@ -33,6 +33,7 @@ import {
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 const CompletedSessionsTable = ({
   paginatedSessions,
@@ -45,6 +46,7 @@ const CompletedSessionsTable = ({
   handleUndoSessionExitForm,
   handleUndoCancel,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
   const [notesSession, setNotesSession] = useState<Session | null>(null);
 
@@ -83,7 +85,7 @@ const CompletedSessionsTable = ({
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.student?.firstName} {session.student?.lastName}
                 </TableCell>
@@ -182,7 +184,9 @@ const CompletedSessionsTable = ({
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm">Duration: {formatSessionDuration(session.duration)}</div>
             <div className="flex flex-wrap items-center gap-1">
               <DropdownMenu modal={false}>
