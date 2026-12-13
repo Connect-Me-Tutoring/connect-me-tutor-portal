@@ -1,0 +1,111 @@
+# Fills the "Assigned date" issue field when an issue is first assigned.
+#
+# "Assigned date" is an organization issue field (a Date field on the issue itself, not a
+# project board field). On `issues: assigned`, if the issue's Assigned date is empty, this sets
+# it to today's date in Eastern time. A date that's already there is kept, so co-assignees,
+# multi-person assignments and dates entered by hand don't move it.
+#
+# Not handled: the date is never cleared. If an issue is reassigned to someone new and the
+# date should change, edit it on the issue.
+#
+# Only this field is written; other issue fields (e.g. "Target date") are left alone and
+# checked afterwards.
+#
+# Token: uses the built-in GITHUB_TOKEN (issues: write). If GitHub refuses it for issue
+# fields, add a repository secret ISSUE_FIELDS_TOKEN (a fine-grained token with Issues: Read
+# and write on this repository) and it will be used instead.
+#
+# Issue events only run workflows from the default branch, so this starts working once it
+# reaches main.
+
+name: Issue assigned date
+
+on:
+  issues:
+    types: [assigned]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-assigned-date-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  set-assigned-date:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set "Assigned date" if it's empty
+        uses: actions/github-script@v7
+        env:
+          FIELD_ID: "51276871"
+          FIELD_NAME: Assigned date
+          HAS_FIELDS_TOKEN: ${{ secrets.ISSUE_FIELDS_TOKEN != '' }}
+        with:
+          github-token: ${{ secrets.ISSUE_FIELDS_TOKEN || github.token }}
+          script: |
+            const fieldId = Number(process.env.FIELD_ID);
+            const fieldName = process.env.FIELD_NAME;
+            const issueNumber = context.payload.issue.number;
+            const target = { ...context.repo, issue_number: issueNumber };
+
+            // A 403 on any issue-field call means the token can't use issue fields; say how to fix it.
+            const tokenHint =
+              process.env.HAS_FIELDS_TOKEN === "true"
+                ? "ISSUE_FIELDS_TOKEN is set but was refused: give it Issues: Read and write on this repository."
+                : "Add an ISSUE_FIELDS_TOKEN repository secret (see the workflow header).";
+            const call = async (route, params) => {
+              try {
+                return (await github.request(route, params)).data;
+              } catch (err) {
+                if (err.status === 403) {
+                  throw new Error(`GitHub refused ${route.split(" ")[0]} issue-field-values (${err.message}). ${tokenHint}`);
+                }
+                throw err;
+              }
+            };
+            const readValues = () => call("GET /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", target);
+
+            const before = await readValues();
+            const existing = before.find((v) => v.issue_field_id === fieldId);
+            if (existing?.value) {
+              core.info(`${fieldName} is already ${existing.value} on #${issueNumber}; keeping it.`);
+              return;
+            }
+
+            const others = before.filter((v) => v.issue_field_id !== fieldId);
+
+            // The team works in Eastern time; a late-evening assignment shouldn't land on tomorrow.
+            const today = new Intl.DateTimeFormat("en-CA", {
+              timeZone: "America/New_York",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date());
+
+            // POST adds or updates the values sent and leaves the issue's other fields alone
+            // (PUT would replace them all). Never send an empty array: that clears every field.
+            await call("POST /repos/{owner}/{repo}/issues/{issue_number}/issue-field-values", {
+              ...target,
+              issue_field_values: [{ field_id: fieldId, value: today }],
+            });
+
+            const after = await readValues();
+            // Values can be arrays (multi-select), so compare them as JSON.
+            const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+            const lost = others.filter(
+              (v) => !after.some((a) => a.issue_field_id === v.issue_field_id && same(a.value, v.value)),
+            );
+            if (lost.length > 0) {
+              core.setFailed(
+                `Setting ${fieldName} changed other fields on #${issueNumber}: ` +
+                  lost.map((v) => `${v.issue_field_name} was ${v.value}`).join(", "),
+              );
+              return;
+            }
+            const set = after.find((v) => v.issue_field_id === fieldId);
+            if (String(set?.value ?? "").slice(0, 10) !== today) {
+              core.setFailed(`${fieldName} on #${issueNumber} reads ${set?.value ?? "empty"} after the write.`);
+              return;
+            }
+            core.info(`Set ${fieldName} to ${today} on #${issueNumber}.`);

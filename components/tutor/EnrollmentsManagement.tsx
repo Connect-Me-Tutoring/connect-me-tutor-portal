@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import { getMeetings, pauseEnrollmentOverSummer } from "@/lib/actions/admin.actions";
+import { getMeetings } from "@/lib/actions/admin.actions";
 import {
   removeEnrollment,
   updateEnrollment,
@@ -33,6 +33,7 @@ import { getEnrollments } from "@/lib/actions/enrollment/client.actions";
 import { getEnrollmentAvailability, getEnrollmentScheduleFields } from "@/lib/enrollment-schedule";
 import { Enrollment, Profile, Event, Meeting, Availability } from "@/types";
 import toast from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import AvailabilityFormat from "@/components/student/AvailabilityFormat";
 import { useRouter } from "next/navigation";
 import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
@@ -323,7 +324,7 @@ const EnrollmentList = ({
       }
     } catch (error) {
       console.error("Error adding enrollment:", error);
-      toast.error("Failed to add enrollment");
+      toast.error(getErrorMessage(error, "Failed to add enrollment. Please try again."));
     }
   };
 
@@ -344,7 +345,7 @@ const EnrollmentList = ({
         fetchEnrollments(); // reload Enrollments
       } catch (error) {
         console.error("Error updating enrollment:", error);
-        toast.error("Failed to update enrollment");
+        toast.error(getErrorMessage(error, "Failed to update enrollment. Please try again."));
       }
     }
   };
@@ -379,21 +380,6 @@ const EnrollmentList = ({
       duration: 1,
       frequency: "weekly",
     });
-  };
-
-  const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
-    try {
-      setEnrollments((prev) =>
-        prev.map((enrollment) =>
-          enrollment.id === updatedEnrollment.id ? updatedEnrollment : enrollment,
-        ),
-      );
-
-      await pauseEnrollmentOverSummer(updatedEnrollment);
-      toast.success("Enrollment summer plan changed");
-    } catch (error) {
-      console.error("Unable to pause pairing over summer", error);
-    }
   };
 
   const handleCopyMeetingLink = (meetingId: string) => {

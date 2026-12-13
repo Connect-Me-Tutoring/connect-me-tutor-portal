@@ -87,6 +87,7 @@ const TutorList = ({ initialTutors }: any) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [filterValue, setFilterValue] = useState("");
+  const [orientationFilter, setOrientationFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTutor, setNewTutor] = useState<Partial<Profile>>({
     role: "Tutor",
@@ -142,25 +143,32 @@ const TutorList = ({ initialTutors }: any) => {
     const filtered = tutors.filter((tutor) => {
       const searchTerm = filterValue.toLowerCase().trim();
 
-      if (!searchTerm) return true;
-
       const tutorFirstName = tutor.firstName?.toLowerCase() || "";
       const tutorLastName = tutor.lastName?.toLowerCase() || "";
       const tutorEmail = tutor.email?.toLowerCase() || "";
 
       const fullName = `${tutorFirstName} ${tutorLastName}`.trim();
 
-      return (
+      const matchesSearch =
+        !searchTerm ||
         tutorFirstName.includes(searchTerm) ||
         tutorLastName.includes(searchTerm) ||
         tutorEmail.includes(searchTerm) ||
-        fullName.includes(searchTerm)
-      );
+        fullName.includes(searchTerm);
+
+      const isOrientationComplete = Boolean(tutor.orientationCompletedAt);
+
+      const matchesOrientation =
+        orientationFilter === "all" ||
+        (orientationFilter === "completed" && isOrientationComplete) ||
+        (orientationFilter === "not_completed" && !isOrientationComplete);
+
+      return matchesSearch && matchesOrientation;
     });
     // Inactive tutors go to the bottom (#807), before pagination so it holds across pages.
     setFilteredTutors(inactiveLast(filtered));
     setCurrentPage(1);
-  }, [filterValue, tutors]);
+  }, [filterValue, orientationFilter, tutors]);
 
   const totalPages = Math.ceil(filteredTutors.length / rowsPerPage);
 
@@ -407,6 +415,19 @@ const TutorList = ({ initialTutors }: any) => {
       mobileCell: null,
     },
     {
+      key: "orientation",
+      header: "Orientation",
+      cell: (tutor) => {
+        const completed = Boolean(tutor.orientationCompletedAt);
+
+        return completed ? (
+          <span className="text-green-700 font-medium">Completed</span>
+        ) : (
+          <span className="text-red-700 font-medium">Not Completed</span>
+        );
+      },
+    },
+    {
       key: "startDate",
       header: "Start Date",
       cell: (tutor) => tutor.startDate,
@@ -490,6 +511,22 @@ const TutorList = ({ initialTutors }: any) => {
             value={filterValue}
             onChange={(e) => setFilterValue(e.target.value)}
           />
+          <Select
+            value={orientationFilter}
+            onValueChange={(value) => {
+              console.log("Orientation Filter changed to:", value);
+              setOrientationFilter(value);
+            }}
+          >
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Orientation Filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="completed">Orientation Completed</SelectItem>
+              <SelectItem value="not_completed">Orientation Not Completed</SelectItem>
+            </SelectContent>
+          </Select>
           <Button variant="outline" onClick={handleExportCSV}>
             <Download className="mr-2 h-4 w-4" /> Export CSV
           </Button>

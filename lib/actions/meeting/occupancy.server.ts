@@ -67,9 +67,9 @@ export async function queryEnrollmentMeetingSlots(
 }
 
 /**
- * Sessions that occupy their room between `from` and `to` (by start time). Cancelled and
- * rescheduled sessions have released the room, and orphans (enrollment deleted, not a
- * standalone session) never meet.
+ * Sessions that occupy their room between `from` and `to` (by start time; no `to` means
+ * open-ended). Cancelled and rescheduled sessions have released the room, and orphans
+ * (enrollment deleted, not a standalone session) never meet.
  */
 export async function querySessionMeetingSlots(
   supabase: any,

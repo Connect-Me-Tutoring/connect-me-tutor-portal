@@ -174,9 +174,9 @@ If you stop submitting SEFs, the portal assumes the sessions aren't happening:
 
 | Weeks without an SEF | What happens |
 | --- | --- |
-| 3 weeks | Warning email, plus a banner on your Dashboard |
-| 4 weeks | Second warning email |
-| 5 weeks | **The enrollment and its future sessions are deleted**, and you're emailed |
+| 2 weeks | Warning email, plus a banner on your Dashboard |
+| 3 weeks | Second warning email |
+| 4 weeks | **The enrollment and its future sessions are deleted**, and you're emailed |
 
 Submitting your overdue SEFs resets this. Taking an agreed break? Let a board member know.`,
   },

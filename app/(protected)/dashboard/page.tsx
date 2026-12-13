@@ -9,7 +9,7 @@ import { getTutorSessions } from "@/lib/actions/session/server.actions";
 import { getStudentSessions } from "@/lib/actions/session/server.actions";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 import { Meeting, Profile, Session } from "@/types";
-import { endOfWeek, startOfWeek } from "date-fns";
+import { isInEasternWeek } from "@/lib/utils/timezone";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DashboardContextProvider } from "@/lib/contexts/dashboardContext";
@@ -46,12 +46,7 @@ async function TutorDashboardPage({
 
   const currentTutorSessions = sessions.then((sessions) => {
     const now = new Date();
-    const start = startOfWeek(now);
-    const end = endOfWeek(now);
-    return sessions.filter((session) => {
-      const sessionDate = new Date(session.date);
-      return sessionDate >= start && sessionDate <= end;
-    });
+    return sessions.filter((session) => isInEasternWeek(session.date, now));
   });
 
   return (
@@ -86,12 +81,7 @@ async function StudentDashboardPage({
 
   const currentStudentSessions = sessions.then((sessions) => {
     const now = new Date();
-    const start = startOfWeek(now);
-    const end = endOfWeek(now);
-    return sessions.filter((session) => {
-      const sessionDate = new Date(session.date);
-      return sessionDate >= start && sessionDate <= end;
-    });
+    return sessions.filter((session) => isInEasternWeek(session.date, now));
   });
 
   const activeStudentSessions = sessions.then((sessions) =>

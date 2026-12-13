@@ -1,6 +1,7 @@
-import React, { useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import React, { useEffect, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
 import { Dialog, DialogContent, DialogTitle, DialogHeader } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Session } from "@/types";
@@ -27,7 +28,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import type { SessionExitFormOutcome } from "@/lib/session-exit-form";
+import { CONCERN_NOT_SENT_MESSAGE, type SessionExitFormOutcome } from "@/lib/session-exit-form";
 
 interface SessionExitFormProps {
   currSession: Session;
@@ -41,6 +42,14 @@ interface SessionExitFormProps {
   ) => Promise<SessionExitFormOutcome>;
   handleStatusChange: (session: Session) => void;
   actor?: "tutor" | "student";
+}
+
+interface SessionExitFormValues {
+  subject: string;
+  isQuestionOrConcern: boolean;
+  category: string;
+  notes: string;
+  nextClassConfirmed: boolean;
 }
 
 const calculateDeadline = (sessionDate: Date) => {
@@ -83,9 +92,25 @@ const sessionExitFormDeadline = (currSession: Session) => {
   return { urgencyClass, deadlineText };
 };
 
+const hasSessionStarted = (session: Session) => !isAfter(parseISO(session.date), Date.now());
+
+/** Whether the table trigger can open the form: sessions that still need an exit form. */
 const canSubmitSessionExitForm = (session: Session) =>
-  !isAfter(parseISO(session.date), Date.now()) &&
-  ["Active", "Unconfirmed"].includes(session.status);
+  hasSessionStarted(session) && ["Active", "Unconfirmed"].includes(session.status);
+
+/**
+ * Whether an open form can be submitted. Adds past Cancelled sessions, which the dashboard
+ * opens when a tutor undoes a cancellation whose time has passed; the server applies the same
+ * rule (submitSessionExitForm) and stays authoritative.
+ */
+const canCompleteSessionExitForm = (session: Session) =>
+  hasSessionStarted(session) && ["Active", "Unconfirmed", "Cancelled"].includes(session.status);
+
+/** Why an open form can't be submitted, so the tutor is never left with a dead button. */
+const notSubmittableReason = (session: Session) =>
+  hasSessionStarted(session)
+    ? "This session is no longer active, so a Session Exit Form can't be submitted."
+    : "The Session Exit Form opens once your session has started.";
 
 export const SessionExitFormTrigger = ({ currSession }: { currSession: Session }) => {
   const TC = useDashboardContext();
@@ -124,47 +149,75 @@ const SessionExitForm = ({
 }: SessionExitFormProps) => {
   const TC = useDashboardContext();
 
-  const form = useForm<{ subject: string }>({ defaultValues: { subject: "" } });
-  const subject = form.watch("subject");
+  // Notes and the next-class confirmation live in the dashboard context (the dashboard clears
+  // them after a save); the form mirrors them so every field is validated the same way.
+  const form = useForm<SessionExitFormValues>({
+    defaultValues: {
+      subject: "",
+      isQuestionOrConcern: false,
+      category: "",
+      notes: TC.notes,
+      nextClassConfirmed: TC.nextClassConfirmed,
+    },
+  });
+  const isQuestionOrConcern = useWatch({ control: form.control, name: "isQuestionOrConcern" });
   const [isFirstSession, setIsFirstSession] = useState(false);
-  const [isQuestionOrConcern, setIsQuestionOrConcern] = useState(false);
-  const [category, setCategory] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   // State updates don't land until the next render, so two clicks in the same frame would both
   // see isSubmitting === false. The ref flips synchronously and closes that gap.
   const submittingRef = useRef(false);
 
+  useEffect(() => {
+    if (form.getValues("notes") !== TC.notes) form.setValue("notes", TC.notes);
+  }, [form, TC.notes]);
+  useEffect(() => {
+    if (form.getValues("nextClassConfirmed") !== TC.nextClassConfirmed) {
+      form.setValue("nextClassConfirmed", TC.nextClassConfirmed);
+    }
+  }, [form, TC.nextClassConfirmed]);
+
   const resetLocalFormState = () => {
-    form.reset();
-    setIsQuestionOrConcern(false);
-    setCategory("");
+    form.reset({
+      subject: "",
+      isQuestionOrConcern: false,
+      category: "",
+      notes: TC.notes,
+      nextClassConfirmed: TC.nextClassConfirmed,
+    });
     setIsFirstSession(false);
     setSubmitError(null);
   };
 
-  const handleSubmit = async () => {
-    if (
-      submittingRef.current ||
-      !TC.selectedSession ||
-      !canSubmitSessionExitForm(TC.selectedSession)
-    )
-      return;
+  const submitValidForm = async (values: SessionExitFormValues) => {
+    const session = TC.selectedSession;
+    if (submittingRef.current || !session) return;
     submittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     try {
       const outcome: SessionExitFormOutcome = await handleSessionComplete(
-        TC.selectedSession,
-        TC.notes,
-        isQuestionOrConcern,
+        session,
+        values.notes,
+        values.isQuestionOrConcern,
         isFirstSession,
-        subject,
-        category,
+        values.subject,
+        values.isQuestionOrConcern ? values.category : "",
       );
       if (outcome.ok) {
         // The handler has closed the dialog and cleared the shared fields.
-        resetLocalFormState();
+        form.reset({
+          subject: "",
+          isQuestionOrConcern: false,
+          category: "",
+          notes: "",
+          nextClassConfirmed: false,
+        });
+        setIsFirstSession(false);
+        setSubmitError(null);
+        if (outcome.concernNotSent) {
+          toast.error(CONCERN_NOT_SENT_MESSAGE, { duration: 15000 });
+        }
       } else {
         // Keep the dialog open with everything the user typed; show one error.
         setSubmitError(outcome.error);
@@ -178,6 +231,22 @@ const SessionExitForm = ({
       submittingRef.current = false;
       setIsSubmitting(false);
     }
+  };
+
+  const onSubmitClick = () => {
+    if (submittingRef.current) return;
+    const session = TC.selectedSession;
+    if (!session || !canCompleteSessionExitForm(session)) {
+      setSubmitError(
+        session
+          ? notSubmittableReason(session)
+          : "Something went wrong opening this form. Please close it and try again.",
+      );
+      return;
+    }
+    setSubmitError(null);
+    // Validation shows a message next to every missing field.
+    void form.handleSubmit(submitValidForm)();
   };
 
   const isThisSessionOpen = TC.isSessionExitFormOpen && TC.selectedSession?.id === currSession.id;
@@ -221,118 +290,189 @@ const SessionExitForm = ({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex items-center space-x-2">
-          <Checkbox
-            id="question-or-concern"
-            disabled={isSubmitting}
-            checked={isQuestionOrConcern}
-            onCheckedChange={(checked) => {
-              const isChecked = checked === true;
-              setIsQuestionOrConcern(isChecked);
-              if (!isChecked) setCategory("");
-            }}
-          />
-          <label htmlFor="question-or-concern" className="text-sm font-medium">
-            I have a question or a concern
-          </label>
-        </div>
-        {isQuestionOrConcern && (
-          <div className="flex flex-col space-y-1.5">
-            <label htmlFor="category" className="text-sm font-medium">
-              Issue Category <span className="text-red-500">*</span>
-            </label>
-            <Select disabled={isSubmitting} value={category} onValueChange={setCategory}>
-              <SelectTrigger id="category">
-                <SelectValue placeholder="Select a category..." />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-
         <Form {...form}>
-          <FormField
-            control={form.control}
-            name="subject"
-            rules={{ required: "Please select a subject." }}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>
-                  Subject <span className="text-destructive">*</span>
-                </FormLabel>
-                <Select
-                  name={field.name}
-                  disabled={isSubmitting}
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  required
-                >
+          <div className="space-y-4">
+            <FormField
+              control={form.control}
+              name="isQuestionOrConcern"
+              render={({ field }) => (
+                <FormItem className="flex items-center space-x-2 space-y-0">
                   <FormControl>
-                    <SelectTrigger ref={field.ref} onBlur={field.onBlur} aria-required="true">
-                      <SelectValue placeholder="Select a subject..." />
-                    </SelectTrigger>
+                    <Checkbox
+                      ref={field.ref}
+                      disabled={isSubmitting}
+                      checked={field.value}
+                      onCheckedChange={(checked) => {
+                        const isChecked = checked === true;
+                        field.onChange(isChecked);
+                        if (!isChecked) form.setValue("category", "");
+                        form.clearErrors(["category", "nextClassConfirmed"]);
+                      }}
+                    />
                   </FormControl>
-                  <SelectContent>
-                    {SESSION_SUBJECTS.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
+                  <FormLabel className="text-sm font-medium">
+                    I have a question or a concern
+                  </FormLabel>
+                </FormItem>
+              )}
+            />
+
+            {isQuestionOrConcern && (
+              <FormField
+                control={form.control}
+                name="category"
+                rules={{
+                  validate: (value, values) =>
+                    !values.isQuestionOrConcern || !!value || "Please select an issue category.",
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>
+                      Issue Category <span className="text-destructive">*</span>
+                    </FormLabel>
+                    <Select
+                      name={field.name}
+                      disabled={isSubmitting}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                    >
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} onBlur={field.onBlur} aria-required="true">
+                          <SelectValue placeholder="Select a category..." />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             )}
-          />
+
+            <FormField
+              control={form.control}
+              name="subject"
+              rules={{ required: "Please select a subject." }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    Subject <span className="text-destructive">*</span>
+                  </FormLabel>
+                  <Select
+                    name={field.name}
+                    disabled={isSubmitting}
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    required
+                  >
+                    <FormControl>
+                      <SelectTrigger ref={field.ref} onBlur={field.onBlur} aria-required="true">
+                        <SelectValue placeholder="Select a subject..." />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {SESSION_SUBJECTS.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="notes"
+              rules={{
+                validate: (value, values) =>
+                  !!value.trim() ||
+                  (values.isQuestionOrConcern
+                    ? "Please describe your question or concern."
+                    : "Please describe what you covered in this session."),
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    {isQuestionOrConcern ? "Question or concern" : "Session notes"}{" "}
+                    <span className="text-destructive">*</span>
+                  </FormLabel>
+                  <FormControl>
+                    <Textarea
+                      ref={field.ref}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      disabled={isSubmitting}
+                      value={field.value}
+                      onChange={(e) => {
+                        field.onChange(e.target.value);
+                        TC.setNotes(e.target.value);
+                      }}
+                      aria-required="true"
+                      placeholder={
+                        isQuestionOrConcern
+                          ? "What is your question or concern?"
+                          : "In 2-4 sentences, What did you cover during your session?"
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {!isQuestionOrConcern && (
+              <FormField
+                control={form.control}
+                name="nextClassConfirmed"
+                rules={{
+                  validate: (value, values) =>
+                    values.isQuestionOrConcern ||
+                    value ||
+                    "Please confirm your student knows about your next class.",
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-center space-x-2">
+                      <FormControl>
+                        <Checkbox
+                          ref={field.ref}
+                          disabled={isSubmitting}
+                          checked={field.value}
+                          onCheckedChange={(checked) => {
+                            field.onChange(checked === true);
+                            TC.setNextClassConfirmed(checked === true);
+                          }}
+                          aria-required="true"
+                        />
+                      </FormControl>
+                      <FormLabel className="text-sm font-medium">
+                        <span className="text-destructive">*</span> My student knows about our next
+                        class
+                      </FormLabel>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+          </div>
         </Form>
 
-        <Textarea
-          disabled={isSubmitting}
-          value={TC.notes}
-          onChange={(e) => TC.setNotes(e.target.value)}
-          placeholder={
-            isQuestionOrConcern
-              ? "What is your question or concern?"
-              : "In 2-4 sentences, What did you cover during your session?"
-          }
-        />
-        <div className={isQuestionOrConcern ? "hidden" : ""}>
-          {" "}
-          <div className="flex items-center space-x-2">
-            <Checkbox
-              id="next-class"
-              disabled={isSubmitting}
-              checked={TC.nextClassConfirmed}
-              onCheckedChange={(checked) => TC.setNextClassConfirmed(checked === true)}
-            />
-            <label htmlFor="next-class" className="text-sm font-medium flex">
-              <div className="text-red-500">*</div> My student knows about our next class
-            </label>
-          </div>
-        </div>
         {submitError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm text-destructive">
             {submitError}
           </p>
         )}
-        <Button
-          onClick={form.handleSubmit(handleSubmit)}
-          aria-busy={isSubmitting}
-          disabled={
-            isSubmitting ||
-            !canSubmitSessionExitForm(currSession) ||
-            !TC.notes.trim() ||
-            !subject ||
-            (!TC.nextClassConfirmed && !isQuestionOrConcern) ||
-            (isQuestionOrConcern && !category)
-          }
-        >
+        <Button onClick={onSubmitClick} aria-busy={isSubmitting} disabled={isSubmitting}>
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />

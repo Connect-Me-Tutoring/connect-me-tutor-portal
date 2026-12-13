@@ -175,7 +175,7 @@ export default function InactiveDeletionsChart() {
           <PopoverContent align="end" className="w-80 p-4 text-xs text-connect-me-gray-2 space-y-2">
             <p className="font-medium text-foreground">Inactive Pairing Deletions</p>
             <p>
-              Tracks pairings removed by the nightly cleanup job after 5 consecutive weeks without a
+              Tracks pairings removed by the nightly cleanup job after 4 consecutive weeks without a
               Session Exit Form, grouped by Monday-start week (Eastern Time).
             </p>
             <p>

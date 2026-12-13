@@ -1,5 +1,6 @@
-<!-- Local-dev auth email. Prod's templates live in the Supabase dashboard;
-     this mirrors them by showing the 6-digit code the OTP pages ask for. -->
+<!-- Local-dev auth email, used while the Send Email Hook is off locally (see
+     supabase/config.toml). Dev and prod send components/emails/auth/auth-code-email.tsx
+     through app/api/auth/send-email-hook instead. -->
 <div
   style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #111827"
 >

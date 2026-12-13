@@ -2,7 +2,12 @@
 import { Availability, Enrollment, Profile, Session } from "@/types";
 import type { Database } from "@/types/database.types";
 import { createAdminClient, createClient } from "../../supabase/server";
-import { logError } from "@/lib/posthog";
+import {
+  DestructiveActivityContext,
+  logDestructiveActivities,
+  logDestructiveActivity,
+  logError,
+} from "@/lib/posthog";
 import { Table } from "../../supabase/tables";
 import {
   tableToInterfaceEnrollments,
@@ -18,6 +23,7 @@ import { fromZonedTime } from "date-fns-tz";
 import { getEasternWeekBounds } from "../../utils/timezone";
 import { getEnrollmentSessionUpdates } from "../meeting/enrollment-sessions.server";
 import {
+  RoomConflictError,
   assertRoomFreeForEnrollment,
   assertRoomFreeForSession,
 } from "../meeting/room-conflicts.server";
@@ -34,6 +40,14 @@ import {
   requireEnrollmentAccess,
   requireTutorProfileAccess,
 } from "../auth/authz.server";
+import {
+  buildEnrollmentDeletionSnapshot,
+  buildSessionDeletionSnapshot,
+  ENROLLMENT_DELETION_AUDIT_SELECT,
+  enrollmentDeletionProperties,
+  SESSION_DELETION_AUDIT_SELECT,
+  type EnrollmentDeletionSnapshot,
+} from "@/lib/audit/deletion-audit";
 
 /* ENROLLMENTS */
 export async function getAllActiveEnrollmentsServer(endOfWeek: string): Promise<Enrollment[]> {
@@ -324,7 +338,11 @@ export const cachedGetEnrollments = cache(getEnrollments);
 // Call before deleting enrollments. Sessions.enrollment_id is ON DELETE SET NULL, so
 // skipping this leaves the future sessions Active with no enrollment: they keep their
 // Zoom room, send reminders and turn Unconfirmed.
-export const removeFutureSessions = async (enrollmentIds: string | string[], supabase: any) => {
+export const removeFutureSessions = async (
+  enrollmentIds: string | string[],
+  supabase: any,
+  auditContext: DestructiveActivityContext,
+) => {
   const ids = Array.isArray(enrollmentIds) ? enrollmentIds : [enrollmentIds];
   if (ids.length === 0) return;
   try {
@@ -348,7 +366,20 @@ export const removeFutureSessions = async (enrollmentIds: string | string[], sup
       .in("session_id", sessionIds)
       .throwOnError();
 
-    await supabase.from(Table.Sessions).delete().in("id", sessionIds).throwOnError();
+    const { data: deletedSessions } = await supabase
+      .from(Table.Sessions)
+      .delete()
+      .in("id", sessionIds)
+      .select(SESSION_DELETION_AUDIT_SELECT)
+      .throwOnError();
+
+    await logDestructiveActivities({
+      ...auditContext,
+      resourceType: "session",
+      deletedObjects: (deletedSessions ?? []).map(buildSessionDeletionSnapshot),
+      relatedResourceType: "enrollment",
+      relatedResourceIds: ids,
+    });
   } catch (error) {
     console.error("Unable to remove future sessions", error);
     await logError(
@@ -362,16 +393,48 @@ export const removeFutureSessions = async (enrollmentIds: string | string[], sup
 // before, it used createClient() which respects Supabase RLS
 // now tho it uses createAdminCLient() to bypass RLS and guarentee deletion succeeds
 export const removeEnrollment = async (enrollmentId: string) => {
-  await requireEnrollmentAccess(enrollmentId);
+  const auth = await requireEnrollmentAccess(enrollmentId);
   const adminSupabase = await createAdminClient();
-  await removeFutureSessions(enrollmentId, adminSupabase);
+  const { data: enrollmentWithProfiles, error: fetchEnrollmentError } = await adminSupabase
+    .from(Table.Enrollments)
+    .select(ENROLLMENT_DELETION_AUDIT_SELECT)
+    .eq("id", enrollmentId)
+    .maybeSingle();
 
-  const supabase = await createClient();
+  if (fetchEnrollmentError) {
+    console.error("Error loading enrollment to remove:", fetchEnrollmentError);
+    await logError(
+      fetchEnrollmentError,
+      { function: "removeEnrollment", enrollment_id: enrollmentId },
+      "enrollment_error",
+    );
+    throw fetchEnrollmentError;
+  }
 
-  const { data: deleteEnrollmentData, error: deleteEnrollmentError } = await supabase
+  // Already deleted (e.g. a repeated click, another admin, or the inactivity cron).
+  // Admins skip requireEnrollmentAccess's existence check, so treat this as a no-op
+  // like the delete itself used to be.
+  if (!enrollmentWithProfiles) return;
+
+  const auditContext: DestructiveActivityContext = {
+    actor: {
+      type: "user",
+      userId: auth.user.id,
+      profileId: auth.profile.id,
+      role: auth.profile.role,
+    },
+    source: "removeEnrollment",
+    reason: "manual_enrollment_deletion",
+  };
+
+  await removeFutureSessions(enrollmentId, adminSupabase, auditContext);
+
+  const { data: deletedEnrollment, error: deleteEnrollmentError } = await adminSupabase
     .from("Enrollments")
     .delete()
-    .eq("id", enrollmentId);
+    .eq("id", enrollmentId)
+    .select("id")
+    .maybeSingle();
 
   if (deleteEnrollmentError) {
     console.error("Error removing enrollment:", deleteEnrollmentError);
@@ -382,6 +445,22 @@ export const removeEnrollment = async (enrollmentId: string) => {
     );
     throw deleteEnrollmentError;
   }
+
+  if (!deletedEnrollment) return;
+
+  const enrollmentSnapshot = buildEnrollmentDeletionSnapshot(
+    enrollmentWithProfiles,
+    enrollmentWithProfiles.student,
+    enrollmentWithProfiles.tutor,
+  );
+
+  await logDestructiveActivity({
+    ...auditContext,
+    resourceType: "enrollment",
+    resourceId: enrollmentId,
+    deletedObject: enrollmentSnapshot,
+    resourceProperties: enrollmentDeletionProperties(enrollmentSnapshot),
+  });
 };
 
 const DUPLICATE_ENROLLMENT_MESSAGE =
@@ -488,6 +567,9 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
           day: schedule.day,
           startTime: schedule.startTime,
           endTime: schedule.endTime,
+          startDate: enrollment.startDate,
+          endDate: enrollment.endDate,
+          frequency: enrollment.frequency,
         },
         enrollment.id,
       );
@@ -541,35 +623,82 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
   }
 };
 
-export async function setEnrollmentPaused(id: string, paused: boolean) {
-  await requireEnrollmentAccess(id);
+/**
+ * Admin pause/resume for an enrollment. Paused enrollments get no new sessions and release
+ * their Zoom room (the room guards and the booking trigger ignore them), so another booking
+ * can take their room and time while they are paused. Resuming therefore re-checks the room
+ * first. A taken room is returned rather than thrown, since Next.js hides thrown server
+ * action messages in production.
+ */
+export async function setEnrollmentPaused(
+  enrollmentId: string,
+  paused: boolean,
+): Promise<{ error: string | null }> {
+  await requireAdmin();
   const supabase = await createClient();
-  if (!paused) {
-    await requireAdmin();
-    const { data: enrollment } = await supabase
+  try {
+    if (!paused) {
+      const { data: current } = await supabase
+        .from(Table.Enrollments)
+        .select("paused, meetingId, day, start_time, end_time, start_date, end_date, frequency")
+        .eq("id", enrollmentId)
+        .single()
+        .throwOnError();
+      const schedule = getEnrollmentSchedule({
+        day: current.day,
+        startTime: current.start_time,
+        endTime: current.end_time,
+      });
+
+      if (
+        current.paused &&
+        current.meetingId &&
+        schedule.day &&
+        schedule.startTime &&
+        schedule.endTime
+      ) {
+        try {
+          await assertRoomFreeForEnrollment(
+            {
+              meetingId: current.meetingId,
+              day: schedule.day,
+              startTime: schedule.startTime,
+              endTime: schedule.endTime,
+              startDate: current.start_date,
+              endDate: current.end_date,
+              frequency: current.frequency,
+            },
+            enrollmentId,
+          );
+        } catch (error) {
+          if (error instanceof RoomConflictError) {
+            return {
+              error:
+                "Can't resume: its Zoom link is now booked at this time. Edit the enrollment to choose another link, then resume.",
+            };
+          }
+          throw error;
+        }
+      }
+    }
+
+    await supabase
       .from(Table.Enrollments)
-      .select("meetingId, day, start_time, end_time, start_date, end_date, frequency")
-      .eq("id", id)
+      .update({ paused })
+      .eq("id", enrollmentId)
+      .select("id")
       .single()
       .throwOnError();
-    if (enrollment.meetingId) {
-      await assertRoomFreeForEnrollment(
-        {
-          ...enrollment,
-          paused: false,
-          meetingId: enrollment.meetingId,
-          day: enrollment.day,
-          startTime: enrollment.start_time,
-          endTime: enrollment.end_time,
-          startDate: enrollment.start_date,
-          endDate: enrollment.end_date,
-          frequency: enrollment.frequency,
-        },
-        id,
-      );
-    }
+    return { error: null };
+  } catch (error) {
+    console.error("Unable to pause/resume enrollment", error);
+    await logError(
+      error,
+      { function: "setEnrollmentPaused", enrollment_id: enrollmentId, paused },
+      "enrollment_error",
+    );
+    throw error;
   }
-  await supabase.from(Table.Enrollments).update({ paused }).eq("id", id).throwOnError();
 }
 
 /**
@@ -625,7 +754,7 @@ export const getEnrollmentsWithMissingSEF = async (timeProvided: Date, weeksMiss
 
 export const getTutorEnrollmentsMissingSEF = async (
   tutorId: string,
-  weeksMissingSEF: number = 3,
+  weeksMissingSEF: number = 2,
 ) => {
   await requireTutorProfileAccess(tutorId);
   const supabase = await createAdminClient();
@@ -717,6 +846,9 @@ export const addEnrollment = async (
         day: schedule.day,
         startTime: schedule.startTime,
         endTime: schedule.endTime,
+        startDate: enrollment.startDate,
+        endDate: enrollment.endDate,
+        frequency: enrollment.frequency,
       });
       if (hasFirstSession && +new Date(firstDate) < Date.now()) {
         await assertRoomFreeForSession({
@@ -837,12 +969,12 @@ export const sessionTimeFromEnrollment = async (
 };
 
 export async function deleteInactiveEnrollments() {
-  const fiveWeeksAgo = subWeeks(new Date(), 5);
+  const fourWeeksAgo = subWeeks(new Date(), 4);
 
   // Deletion goes ahead even if a tutor's notice failed to send; the failure is logged.
   const { enrollments } = await inactiveEnrollmentsHelper({
-    deadline: fiveWeeksAgo,
-    weeksMissing: 5,
+    deadline: fourWeeksAgo,
+    weeksMissing: 4,
     emailFn: sendDeleteEnrollmentEmail,
   });
 
@@ -852,21 +984,51 @@ export async function deleteInactiveEnrollments() {
 
   const enrollmentIds = enrollments.map((e) => e.id);
   const supabase = await createAdminClient();
+  let enrollmentSnapshots: EnrollmentDeletionSnapshot[] = [];
+  const auditContext: DestructiveActivityContext = {
+    actor: { type: "system" },
+    source: "deleteInactiveEnrollments",
+    reason: "four_consecutive_weeks_without_session_exit_forms",
+  };
 
   try {
-    await removeFutureSessions(enrollmentIds, supabase);
+    const { data: enrollmentRows } = await supabase
+      .from(Table.Enrollments)
+      .select(ENROLLMENT_DELETION_AUDIT_SELECT)
+      .in("id", enrollmentIds)
+      .throwOnError();
+    enrollmentSnapshots = enrollmentRows.map((enrollment) =>
+      buildEnrollmentDeletionSnapshot(enrollment, enrollment.student, enrollment.tutor),
+    );
+    await removeFutureSessions(enrollmentIds, supabase, auditContext);
   } catch (error) {
     return { success: false, error: (error as Error).message, deleted: 0 };
   }
 
-  const { error: deleteError } = await supabase
+  const { data: deletedEnrollments, error: deleteError } = await supabase
     .from(Table.Enrollments)
     .delete()
-    .in("id", enrollmentIds);
+    .in("id", enrollmentIds)
+    .select("id");
 
   if (deleteError) {
     return { success: false, error: deleteError.message, deleted: 0 };
   }
+
+  const deletedEnrollmentIds = new Set(
+    (deletedEnrollments ?? []).map((enrollment) => enrollment.id),
+  );
+  const deletedEnrollmentSnapshots = enrollmentSnapshots.filter((enrollment) =>
+    deletedEnrollmentIds.has(enrollment.id),
+  );
+
+  await logDestructiveActivities({
+    ...auditContext,
+    resourceType: "enrollment",
+    deletedObjects: deletedEnrollmentSnapshots,
+    getResourceProperties: (deletedObject) =>
+      enrollmentDeletionProperties(deletedObject as EnrollmentDeletionSnapshot),
+  });
 
   const tutors = new Map<string, Profile>();
   enrollments.forEach((e) => {
@@ -878,7 +1040,7 @@ export async function deleteInactiveEnrollments() {
       try {
         await sendTutorProbationEmail(
           tutor,
-          "not submitted Session Exit Forms (SEFs) for 5 consecutive weeks, resulting in the deactivation of your enrollment",
+          "not submitted Session Exit Forms (SEFs) for 4 consecutive weeks, resulting in the deactivation of your enrollment",
         );
       } catch (error) {
         await logError(
@@ -894,10 +1056,10 @@ export async function deleteInactiveEnrollments() {
 }
 
 export async function warnInactiveEnrollments() {
-  const fourWeeksAgo = subWeeks(new Date(), 4);
+  const threeWeeksAgo = subWeeks(new Date(), 3);
   const { notified } = await inactiveEnrollmentsHelper({
-    deadline: fourWeeksAgo,
-    weeksMissing: 4,
+    deadline: threeWeeksAgo,
+    weeksMissing: 3,
     emailFn: sendInactiveEnrollmentWarning,
     warningLevel: 4,
   });
@@ -905,10 +1067,10 @@ export async function warnInactiveEnrollments() {
 }
 
 export async function warnInactiveEnrollmentsEarly() {
-  const threeWeeksAgo = subWeeks(new Date(), 3);
+  const twoWeeksAgo = subWeeks(new Date(), 2);
   const { notified } = await inactiveEnrollmentsHelper({
-    deadline: threeWeeksAgo,
-    weeksMissing: 3,
+    deadline: twoWeeksAgo,
+    weeksMissing: 2,
     emailFn: sendInactiveEnrollmentEarlyWarning,
     warningLevel: 3,
   });
@@ -917,8 +1079,8 @@ export async function warnInactiveEnrollmentsEarly() {
 
 // The same warning is not repeated within this window, which is longer than an enrollment
 // stays at one level (a week), so each warning goes out once per stretch of inactivity. A
-// higher level is never held back by a lower one: the 4-week warning always follows the
-// 3-week one.
+// higher level is never held back by a lower one: the 3-week warning always follows the
+// 2-week one.
 const INACTIVITY_WARNING_COOLDOWN_DAYS = 14;
 
 /**

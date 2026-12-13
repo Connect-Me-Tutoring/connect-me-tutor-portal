@@ -1,12 +1,12 @@
 import "server-only";
-import { addDays, format, parseISO } from "date-fns";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { format, parseISO } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
 import { SHAREABLE_MEETING_NAME } from "@/constants/meetings";
 import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
 import { logError } from "@/lib/posthog";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Table } from "@/lib/supabase/tables";
-import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
+import { getEasternWeekDays } from "@/lib/utils/timezone";
 import { tableToInterfaceSessions } from "@/lib/utils/type-utils";
 import type { Enrollment, Session } from "@/types";
 import type { Database } from "@/types/database.types";
@@ -32,8 +32,8 @@ export async function addSessionsForCron(
     // Cron context has no user session; callers must gate with isCronRequestAuthorized.
     const supabase = await createAdminClient();
     const now = new Date();
-    const weekStart = toZonedTime(parseISO(weekStartString), EASTERN_TIMEZONE);
-    const weekEnd = toZonedTime(parseISO(weekEndString), EASTERN_TIMEZONE);
+    const weekStart = parseISO(weekStartString);
+    const weekEnd = parseISO(weekEndString);
 
     if (Number.isNaN(weekStart.getTime()) || Number.isNaN(weekEnd.getTime())) {
       throw new Error(
@@ -111,24 +111,10 @@ export async function addSessionsForCron(
       }
 
       const startDate_asDate = new Date(startDate);
-      let currentDate = new Date(weekStart);
       const dayLower = day.toLowerCase();
 
-      while (currentDate <= weekEnd) {
-        const currentDay = format(currentDate, "EEEE").toLowerCase();
-
-        if (currentDay !== dayLower) {
-          currentDate = addDays(currentDate, 1);
-          continue;
-        }
-
-        if (currentDate < weekStart) {
-          currentDate = addDays(currentDate, 7);
-        }
-
-        if (currentDate > weekEnd) {
-          currentDate = addDays(currentDate, -7);
-        }
+      for (const { date: sessionDay, day: weekday } of getEasternWeekDays(weekStart)) {
+        if (weekday !== dayLower) continue;
 
         try {
           const [startHour, startMinute] = startTime.split(":").map(Number);
@@ -138,18 +124,16 @@ export async function addSessionsForCron(
             throw new Error(`Invalid time format: start=${startTime}, end=${endTime}`);
           }
 
-          if (!isEnrollmentSessionDate(enrollment, format(currentDate, "yyyy-MM-dd"))) {
-            currentDate = addDays(currentDate, 1);
+          if (!isEnrollmentSessionDate(enrollment, sessionDay)) {
             continue;
           }
 
-          const dateString = `${format(currentDate, "yyyy-MM-dd")}T${startTime}:00`;
+          const dateString = `${sessionDay}T${startTime}:00`;
           const sessionStartTime = fromZonedTime(dateString, "America/New_York");
 
           // Never backfill: a session created after its slot has passed is flipped to
           // Unconfirmed by markUnconfirmedSEFCron and counts as a missed exit form.
           if (sessionStartTime < now) {
-            currentDate = addDays(currentDate, 1);
             continue;
           }
 
@@ -157,7 +141,6 @@ export async function addSessionsForCron(
             sessionStartTime < startDate_asDate ||
             (enrollment.endDate && sessionStartTime > new Date(enrollment.endDate))
           ) {
-            currentDate = addDays(currentDate, 1);
             continue;
           }
 
@@ -200,8 +183,6 @@ export async function addSessionsForCron(
           console.error("Error processing time for %s %s-%s:", day, startTime, endTime, err);
           await logError(err, { enrollment_id: id, day, startTime, endTime }, "session_error");
         }
-
-        currentDate = addDays(currentDate, 1);
       }
     }
 

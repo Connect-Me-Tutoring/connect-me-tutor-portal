@@ -19,6 +19,8 @@ export interface SubmitSessionExitFormInput {
   notes: string;
   isQuestionOrConcern: boolean;
   isFirstSession: boolean;
+  /** The question/concern couldn't be sent to support; logged with the session once saved. */
+  concernDeliveryFailed?: boolean;
 }
 
 /**
