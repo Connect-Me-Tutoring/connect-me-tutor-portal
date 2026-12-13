@@ -1097,6 +1097,131 @@ export type Database = {
         };
         Relationships: [];
       };
+      substitute_requests: {
+        Row: {
+          admin_alerted_at: string | null;
+          admin_note: string | null;
+          approved_at: string | null;
+          approved_by: string | null;
+          cap_month: string;
+          claim_deadline: string;
+          claimed_at: string | null;
+          claimed_by: string | null;
+          close_reason: string | null;
+          closed_at: string | null;
+          closed_by: string | null;
+          created_at: string;
+          created_by: string | null;
+          eligible_notified_at: string | null;
+          id: string;
+          opened_at: string | null;
+          reason: string | null;
+          requested_by: string;
+          requester_notify_pending: boolean;
+          rule_exemptions: string[];
+          session_id: string;
+          session_start: string;
+          status: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          admin_alerted_at?: string | null;
+          admin_note?: string | null;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          cap_month: string;
+          claim_deadline: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          close_reason?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          eligible_notified_at?: string | null;
+          id?: string;
+          opened_at?: string | null;
+          reason?: string | null;
+          requested_by: string;
+          requester_notify_pending?: boolean;
+          rule_exemptions?: string[];
+          session_id: string;
+          session_start: string;
+          status: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at?: string;
+        };
+        Update: {
+          admin_alerted_at?: string | null;
+          admin_note?: string | null;
+          approved_at?: string | null;
+          approved_by?: string | null;
+          cap_month?: string;
+          claim_deadline?: string;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+          close_reason?: string | null;
+          closed_at?: string | null;
+          closed_by?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          eligible_notified_at?: string | null;
+          id?: string;
+          opened_at?: string | null;
+          reason?: string | null;
+          requested_by?: string;
+          requester_notify_pending?: boolean;
+          rule_exemptions?: string[];
+          session_id?: string;
+          session_start?: string;
+          status?: Database["public"]["Enums"]["substitute_request_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "substitute_requests_approved_by_fkey";
+            columns: ["approved_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_claimed_by_fkey";
+            columns: ["claimed_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_closed_by_fkey";
+            columns: ["closed_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_requested_by_fkey";
+            columns: ["requested_by"];
+            isOneToOne: false;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "substitute_requests_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "Sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       tickets: {
         Row: {
           category: string;
@@ -1521,6 +1646,18 @@ export type Database = {
       };
     };
     Functions: {
+      admin_cancel_substitute_request: {
+        Args: { p_note?: string; p_request_id: string };
+        Returns: Json;
+      };
+      admin_create_substitute_request: {
+        Args: { p_reason?: string; p_session_id: string };
+        Returns: Json;
+      };
+      approve_substitute_request: {
+        Args: { p_request_id: string };
+        Returns: Json;
+      };
       availability_overlap: {
         Args: { slots1: Json; slots2: Json };
         Returns: boolean;
@@ -1545,7 +1682,19 @@ export type Database = {
         };
         Returns: string;
       };
+      create_substitute_request: {
+        Args: {
+          p_reason?: string;
+          p_session_id: string;
+          p_submit_for_approval?: boolean;
+        };
+        Returns: Json;
+      };
       ensure_weekly_pairing_length_snapshot: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
+      };
+      expire_substitute_requests: {
         Args: Record<PropertyKey, never>;
         Returns: number;
       };
@@ -2008,9 +2157,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      reject_substitute_request: {
+        Args: { p_note?: string; p_request_id: string };
+        Returns: Json;
+      };
       release_email_change_slot: {
         Args: { p_user_id: string };
         Returns: boolean;
+      };
+      withdraw_substitute_request: {
+        Args: { p_request_id: string };
+        Returns: Json;
       };
     };
     Enums: {
@@ -2042,6 +2199,8 @@ export type Database = {
         | "Unconfirmed"
         | "Student Did Not Attend"
         | "Hour Revoked";
+      substitute_request_status:
+        "pending_approval" | "open" | "claimed" | "withdrawn" | "expired" | "cancelled";
       timezone: "EST" | "CST" | "PST" | "MST" | "MT" | "Other";
     };
     CompositeTypes: {
@@ -2199,6 +2358,14 @@ export const Constants = {
         "Unconfirmed",
         "Student Did Not Attend",
         "Hour Revoked",
+      ],
+      substitute_request_status: [
+        "pending_approval",
+        "open",
+        "claimed",
+        "withdrawn",
+        "expired",
+        "cancelled",
       ],
       timezone: ["EST", "CST", "PST", "MST", "MT", "Other"],
     },
