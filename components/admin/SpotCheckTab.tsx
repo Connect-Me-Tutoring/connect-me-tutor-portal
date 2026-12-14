@@ -579,6 +579,10 @@ function StrikeTally() {
             </Select>
           </div>
         </div>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Active strikes expire after 3 months. The 60-day counts reset when a strike or an
+          operations ticket is given.
+        </p>
         <div className="overflow-x-auto">
           <Table className="table-fixed border-collapse text-sm">
             <TableHeader>
@@ -592,37 +596,37 @@ function StrikeTally() {
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Active strikes"
+                  label="Active strikes (3 mo)"
                   k="activeStrikes"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Tutor no-shows"
+                  label="No-shows (all time)"
                   k="tutorNoShows"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Late-cancel strikes"
+                  label="Late-cancel strikes (all time)"
                   k="lateCancelStrikes"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Late-cancel counter"
+                  label="Late cancels (60 days)"
                   k="lateCancelCounter"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Emergency counter"
+                  label="Emergencies (60 days)"
                   k="emergencyCounter"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
                 />
                 <SortHead<TutorTallyRow>
-                  label="Hours removed"
+                  label="Hours removed (all time)"
                   k="hoursRemoved"
                   sort={tutors.sort}
                   toggle={tutors.toggle}
