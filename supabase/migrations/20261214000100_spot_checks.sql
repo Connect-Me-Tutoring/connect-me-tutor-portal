@@ -1,5 +1,8 @@
 -- Automated spot checks: a daily job compares each session's Zoom attendance and exit
 -- form, emails the tutor when something is off, revokes unearned hours and gives strikes.
+--
+-- Safe to run more than once: an earlier version of this migration (20261210000100) was
+-- applied to dev before it was renamed to sort after the migrations already in prod.
 
 -- When a session was cancelled or marked a no-show. A trigger sets it so every path
 -- (tutor or student dashboard, admin edits, undo) records it. Late-cancel rules compare
@@ -12,12 +15,19 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  -- Revoking an hour, or restoring it, isn't a cancellation or an undo: keep the time the
+  -- session was originally cancelled or marked a no-show.
+  if tg_op = 'UPDATE' and 'Hour Revoked' in (old.status, new.status) then
+    return new;
+  end if;
   if new.status in ('Cancelled', 'Student Did Not Attend') then
     if tg_op = 'INSERT' or old.status is distinct from new.status then
       new.cancelled_at := now();
     end if;
   elsif tg_op = 'UPDATE' and old.status is distinct from new.status then
-    -- Undoing a cancellation clears it, so a later cancel is timed afresh.
+    -- Undoing a cancellation clears it, so a later cancel is timed afresh. Sessions
+    -- cancelled before this column existed stay null: the job skips them, since it can't
+    -- tell when they were cancelled.
     new.cancelled_at := null;
   end if;
   return new;
@@ -54,6 +64,8 @@ create table if not exists public.spot_checks (
   hour_revoked boolean not null default false,
   strike_given boolean not null default false,
   strike_removed_at timestamptz,
+  -- When operations gave a removed hour back.
+  hour_restored_at timestamptz,
   ticket_id uuid references public.tickets (id) on delete set null,
   -- Set when operations restores an hour or removes a strike: the job never acts on a
   -- session with a locked row again.
@@ -64,6 +76,8 @@ create table if not exists public.spot_checks (
   resolved_at timestamptz,
   unique (session_id, checkpoint, dry_run)
 );
+
+alter table public.spot_checks add column if not exists hour_restored_at timestamptz;
 
 create index if not exists spot_checks_tutor_created_idx
   on public.spot_checks (tutor_id, created_at desc);
@@ -104,9 +118,35 @@ alter table public.tickets
   add column if not exists source text not null default 'user'
   check (source in ('user', 'system'));
 
+-- A ticket without a submitter must come from the job, so a user ticket never loses its
+-- submitter.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'tickets_user_or_system'
+  ) then
+    alter table public.tickets
+      add constraint tickets_user_or_system check (source = 'system' or user_id is not null);
+  end if;
+end;
+$$;
+
+-- Signed-in users may only open their own tickets, never ones marked as from the job.
+drop policy if exists "tickets_insert_own" on public.tickets;
+create policy "tickets_insert_own"
+  on public.tickets for insert to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and (profile_id is null or profile_id = any ((select private.profile_ids())::uuid[]))
+    and status = 'open'
+    and source = 'user'
+  );
+
 -- Strike tally for operations: one row per tutor who has any spot-check history.
--- Strikes expire after 3 months; the late-cancel and emergency counters cover the last
--- 60 days since the counter last reset (a strike or an operations ticket).
+-- active_strikes counts the last 3 months (strikes expire). tutor_no_shows,
+-- late_cancel_strikes and hours_removed are all-time totals, for context. The late-cancel
+-- and emergency counters cover the last 60 days since the counter last reset (a strike or
+-- an operations ticket).
 create or replace view public.spot_check_tutor_tally
 with (security_invoker = true) as
 with live as (
@@ -141,29 +181,35 @@ select
     where l.outcome = 'emergency'
       and l.created_at > greatest(now() - interval '60 days', coalesce(r.emergency_reset, '-infinity'))
   ) as emergency_counter,
-  count(*) filter (where l.hour_revoked and not l.locked) as hours_removed
+  count(*) filter (where l.hour_revoked and l.hour_restored_at is null) as hours_removed
 from live l
 join public."Profiles" p on p.id = l.tutor_id
 left join resets r on r.tutor_id = l.tutor_id
 group by l.tutor_id, p.first_name, p.last_name, p.email;
 
--- Matching student view. Students don't get strikes; this counts flagged sessions.
+-- Matching student view. Students don't get strikes; this counts flagged sessions, each
+-- session once per column. A session can be decided twice (the first Zoom check, then a
+-- re-check when an exit form arrives later), and either decision can show a no-show.
 create or replace view public.spot_check_student_tally
 with (security_invoker = true) as
 select
   sc.student_id,
   p.first_name,
   p.last_name,
-  count(*) filter (where sc.outcome in ('valid_no_show', 'revoke_marked_complete')) as no_shows,
-  count(*) filter (
+  count(distinct sc.session_id) filter (
+    where sc.outcome in ('valid_no_show', 'revoke_marked_complete')
+  ) as no_shows,
+  count(distinct sc.session_id) filter (
     where sc.checkpoint = 'cancel' and sc.details ->> 'reason' = 'student_notice'
       and sc.outcome in ('late_cancel_warning', 'late_cancel_strike')
   ) as late_cancels,
-  count(*) filter (where sc.outcome = 'too_short') as too_short,
-  count(*) filter (where sc.outcome = 'did_not_happen') as did_not_happen
+  count(distinct sc.session_id) filter (where sc.outcome = 'too_short') as too_short,
+  count(distinct sc.session_id) filter (
+    where sc.checkpoint = 'zoom' and sc.outcome = 'did_not_happen'
+  ) as did_not_happen
 from public.spot_checks sc
 join public."Profiles" p on p.id = sc.student_id
-where not sc.dry_run and sc.student_id is not null and sc.checkpoint <> 'revoke'
+where not sc.dry_run and sc.student_id is not null
 group by sc.student_id, p.first_name, p.last_name;
 
 -- Admin-only. The job writes with the service role, which bypasses RLS; tutors and
@@ -178,14 +224,17 @@ alter table public.spot_checks enable row level security;
 alter table public.zoom_identities enable row level security;
 alter table public.spot_check_cc enable row level security;
 
+drop policy if exists "spot_checks_admin_all" on public.spot_checks;
 create policy "spot_checks_admin_all"
   on public.spot_checks for all to authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));
 
+drop policy if exists "zoom_identities_admin_all" on public.zoom_identities;
 create policy "zoom_identities_admin_all"
   on public.zoom_identities for all to authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));
 
+drop policy if exists "spot_check_cc_admin_all" on public.spot_check_cc;
 create policy "spot_check_cc_admin_all"
   on public.spot_check_cc for all to authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));

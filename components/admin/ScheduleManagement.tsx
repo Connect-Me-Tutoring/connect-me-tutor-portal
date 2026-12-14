@@ -658,9 +658,11 @@ const Schedule = () => {
               ? "bg-orange-100 border-l-4 border-l-orange-500 text-orange-900"
               : session.status === "Unconfirmed"
                 ? "bg-amber-100 border-l-4 border-l-amber-500 text-amber-900"
-                : session.isStandalone == true
-                  ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
-                  : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
+                : session.status === "Hour Revoked"
+                  ? "bg-rose-100 border-l-4 border-l-rose-700 text-rose-900"
+                  : session.isStandalone == true
+                    ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
+                    : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
       )}
     >
       <div className="flex items-center justify-between gap-1">
@@ -735,6 +737,7 @@ const Schedule = () => {
                   { color: "bg-red-500", label: "Cancelled" },
                   { color: "bg-orange-500", label: "No-show" },
                   { color: "bg-amber-500", label: "Unconfirmed" },
+                  { color: "bg-rose-700", label: "Hour removed" },
                   { color: "bg-blue-500", label: "Active" },
                   { color: "bg-purple-500", label: "Standalone" },
                 ].map(({ color, label }) => (
@@ -1165,9 +1168,11 @@ const Schedule = () => {
                                         ? "bg-orange-100 text-orange-800 font-medium"
                                         : session.status === "Unconfirmed"
                                           ? "bg-amber-100 text-amber-800"
-                                          : session.isStandalone
-                                            ? "bg-purple-100 text-purple-800"
-                                            : "bg-blue-100 text-blue-800",
+                                          : session.status === "Hour Revoked"
+                                            ? "bg-rose-100 text-rose-900"
+                                            : session.isStandalone
+                                              ? "bg-purple-100 text-purple-800"
+                                              : "bg-blue-100 text-blue-800",
                                 )}
                               >
                                 <span className="truncate">
@@ -1214,7 +1219,12 @@ const Schedule = () => {
                   <Select
                     value={selectedSession?.status}
                     onValueChange={(
-                      value: "Active" | "Complete" | "Cancelled" | "Student Did Not Attend",
+                      value:
+                        | "Active"
+                        | "Complete"
+                        | "Cancelled"
+                        | "Student Did Not Attend"
+                        | "Hour Revoked",
                     ) => {
                       if (value && selectedSession) {
                         setSelectedSession({
@@ -1232,6 +1242,11 @@ const Schedule = () => {
                       <SelectItem value="Complete">Complete</SelectItem>
                       <SelectItem value="Cancelled">Cancelled</SelectItem>
                       <SelectItem value="Student Did Not Attend">Student Did Not Attend</SelectItem>
+                      {/* Set only by a spot check; listed so the current value shows. Use
+                          Restore hour on the Tickets → Spot Check tab to give it back. */}
+                      <SelectItem value="Hour Revoked" disabled>
+                        Hour removed (spot check)
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1413,6 +1428,8 @@ const Schedule = () => {
                   if (selectedSession.status === "Student Did Not Attend")
                     sefFlags.push("student did not attend");
                   if (selectedSession.status === "Unconfirmed") sefFlags.push("unconfirmed");
+                  if (selectedSession.status === "Hour Revoked")
+                    sefFlags.push("hour removed by spot check");
                   let sefReasonText = rawSef ?? "";
                   if (rawSef && rawSef.trim().startsWith("{")) {
                     try {
