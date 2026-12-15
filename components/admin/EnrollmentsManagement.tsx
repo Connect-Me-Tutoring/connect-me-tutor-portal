@@ -1,5 +1,6 @@
 "use client";
 import React, { use, useState, useEffect, useMemo } from "react";
+import { useTranslations } from "next-intl";
 import {
   AlarmClockMinus,
   MessageCircleIcon,
@@ -38,7 +39,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { getAllEnrollments, getAllProfiles, getMeetings } from "@/lib/actions/admin.actions";
 import { addEnrollment } from "@/lib/actions/enrollment/server.actions";
 import {
@@ -65,14 +73,6 @@ import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
 import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive-list";
 // import Availability from "@/components/student/AvailabilityFormat";
-
-const durationSchema = z.object({
-  duration: z.coerce
-    .number()
-    .int()
-    .positive("Duration must be a positive number")
-    .min(0, "Duration must be at least 0"),
-});
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -128,6 +128,17 @@ const EnrollmentList = ({
   tutorsPromise,
   weeklySchedulesPromise,
 }: any) => {
+  const t = useTranslations("adminEnrollments");
+  const tFrequency = useTranslations("adminEnrollments.frequency");
+
+  const durationSchema = z.object({
+    duration: z.coerce
+      .number()
+      .int()
+      .positive(t("validation.durationPositive"))
+      .min(0, t("validation.durationMin")),
+  });
+
   const combinedPromise = useMemo(
     () =>
       Promise.all([
@@ -172,6 +183,7 @@ const EnrollmentList = ({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isSEFWarningOpen, setIsSEFWarningOpen] = useState(false);
   const [isCheckingMeetingAvailability, setIsCheckingMeetingAvailability] = useState(false);
   const [selectedEnrollment, setSelectedEnrollment] = useState<Enrollment | null>(null);
   const [newEnrollment, setNewEnrollment] = useState<Omit<Enrollment, "id" | "createdAt">>({
@@ -264,7 +276,7 @@ const EnrollmentList = ({
     } catch (error) {
       // Stays in the checking state so a room can't be picked without a successful check.
       console.error("Failed to check meeting availability:", error);
-      toast.error("Unable to check meeting link availability");
+      toast.error(t("toasts.meetingAvailabilityError"));
     }
   };
 
@@ -276,7 +288,7 @@ const EnrollmentList = ({
       }
     } catch (error) {
       console.error("Failed to fetch meetings:", error);
-      toast.error("Failed to load meetings");
+      toast.error(t("toasts.meetingsLoadError"));
     }
   };
 
@@ -286,7 +298,7 @@ const EnrollmentList = ({
       setError(null);
 
       const enrollmentsData = await getAllEnrollments();
-      if (!enrollmentsData) throw new Error("No enrollments found");
+      if (!enrollmentsData) throw new Error(t("toasts.noEnrollmentsFound"));
 
       const sortedEnrollments = enrollmentsData.sort(
         (a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime(),
@@ -296,7 +308,7 @@ const EnrollmentList = ({
       setFilteredEnrollments(sortedEnrollments);
     } catch (error) {
       console.error("Error fetching enrollment data:", error);
-      setError(error instanceof Error ? error.message : "An unknown error occurred");
+      setError(error instanceof Error ? error.message : t("toasts.fetchEnrollmentsUnknownError"));
       setIsCheckingMeetingAvailability(true); // Ensures that new enrollments are not accidentally added when unable to check for available meeting links
     } finally {
       setLoading(false);
@@ -340,7 +352,7 @@ const EnrollmentList = ({
       return true;
     } catch (error) {
       if (error instanceof z.ZodError) {
-        const errorMessage = error.errors[0]?.message || "Invalid duration";
+        const errorMessage = error.errors[0]?.message || t("validation.durationInvalid");
         if (isEdit) {
           unit == "hours" ? setEditHoursError(errorMessage) : setEditMinutesError(errorMessage);
         } else {
@@ -470,11 +482,11 @@ const EnrollmentList = ({
         setSelectedTutorId("");
         setSelectedStudentId("");
         setAvailabilityList([]);
-        toast.success("Enrollment added successfully");
+        toast.success(t("toasts.addSuccess"));
       }
     } catch (error) {
       console.error("Error adding enrollment:", error);
-      toast.error(getErrorMessage(error, "Failed to add enrollment. Please try again."));
+      toast.error(getErrorMessage(error, t("toasts.addErrorFallback")));
     }
   };
 
@@ -491,11 +503,11 @@ const EnrollmentList = ({
         }
         setIsEditModalOpen(false);
         setSelectedEnrollment(null);
-        toast.success("Enrollment updated successfully");
+        toast.success(t("toasts.updateSuccess"));
         fetchEnrollments(); // reload Enrollments
       } catch (error) {
         console.error("Error updating enrollment:", error);
-        toast.error("Failed to update enrollment");
+        toast.error(t("toasts.updateError"));
       }
     }
   };
@@ -507,10 +519,10 @@ const EnrollmentList = ({
         setEnrollments(enrollments.filter((e) => e.id !== selectedEnrollment.id));
         setIsDeleteModalOpen(false);
         setSelectedEnrollment(null);
-        toast.success("Enrollment deleted successfully");
+        toast.success(t("toasts.deleteSuccess"));
       } catch (error) {
         console.error("Error deleting enrollment:", error);
-        toast.error("Failed to delete enrollment");
+        toast.error(t("toasts.deleteError"));
       }
     }
   };
@@ -560,11 +572,11 @@ const EnrollmentList = ({
         toast.error(error);
         return;
       }
-      toast.success(paused ? "Enrollment paused" : "Enrollment resumed");
+      toast.success(paused ? t("toasts.paused") : t("toasts.resumed"));
     } catch (error) {
       console.error("Unable to pause/resume enrollment", error);
       setRowPaused(!paused);
-      toast.error(getErrorMessage(error, "Failed to update enrollment status. Please try again."));
+      toast.error(getErrorMessage(error, t("toasts.statusUpdateErrorFallback")));
     } finally {
       setPending(false);
     }
@@ -573,27 +585,27 @@ const EnrollmentList = ({
     const meeting = meetings.find((m) => String(m.id) === String(meetingId));
 
     if (!meeting) {
-      toast.error("Meeting not found");
+      toast.error(t("toasts.meetingNotFound"));
       return;
     }
 
     const url = meeting.link;
 
     if (!url) {
-      toast.error("No Zoom link available");
+      toast.error(t("toasts.noZoomLink"));
       return;
     }
 
     navigator.clipboard
       .writeText(url)
-      .then(() => toast.success("Meeting link copied!"))
-      .catch(() => toast.error("Failed to copy link"));
+      .then(() => toast.success(t("toasts.meetingLinkCopied")))
+      .catch(() => toast.error(t("toasts.copyLinkFailed")));
   };
 
   const renderOptionsMenu = (enrollment: Enrollment) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="More options">
+        <Button variant="ghost" size="icon" aria-label={t("table.moreOptions")}>
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
@@ -605,12 +617,12 @@ const EnrollmentList = ({
           {enrollment.paused ? (
             <>
               <Play className="mr-2 h-4 w-4" />
-              Resume enrollment
+              {t("table.resumeEnrollment")}
             </>
           ) : (
             <>
               <Pause className="mr-2 h-4 w-4" />
-              Pause enrollment
+              {t("table.pauseEnrollment")}
             </>
           )}
         </DropdownMenuItem>
@@ -621,7 +633,7 @@ const EnrollmentList = ({
   const renderPausedBadge = (enrollment: Enrollment, className?: string) =>
     enrollment.paused ? (
       <Badge variant="destructive" className={className}>
-        Paused
+        {t("table.statusPaused")}
       </Badge>
     ) : null;
 
@@ -629,7 +641,7 @@ const EnrollmentList = ({
     <Button variant="outline" size="sm" className="gap-2" asChild>
       <Link href={`/dashboard/enrollments/${enrollment.id}/activity`}>
         <Activity className="h-4 w-4" />
-        Activity
+        {t("table.activity")}
       </Link>
     </Button>
   );
@@ -637,7 +649,7 @@ const EnrollmentList = ({
   const columns: ResponsiveListColumn<Enrollment>[] = [
     {
       key: "student",
-      header: "Student",
+      header: t("table.columns.student"),
       cell: (enrollment) => (
         <span className="inline-flex items-center whitespace-nowrap">
           {enrollment.student?.firstName} {enrollment.student?.lastName}
@@ -648,13 +660,13 @@ const EnrollmentList = ({
     },
     {
       key: "tutor",
-      header: "Tutor",
+      header: t("table.columns.tutor"),
       cell: (enrollment) => `${enrollment.tutor?.firstName} ${enrollment.tutor?.lastName}`,
       mobileCell: null,
     },
     {
       key: "availability",
-      header: "Availability",
+      header: t("table.columns.availability"),
       cell: (enrollment) => (
         <AvailabilityFormat availability={getEnrollmentAvailability(enrollment)} card={false} />
       ),
@@ -662,25 +674,25 @@ const EnrollmentList = ({
     },
     {
       key: "summary",
-      header: "Summary",
+      header: t("table.columns.summary"),
       cell: (enrollment) => enrollment.summary,
-      mobileLabel: "Summary",
+      mobileLabel: t("table.columns.summary"),
       mobileGroup: "details",
     },
     {
       key: "startDate",
-      header: "Start Date",
+      header: t("table.columns.startDate"),
       cell: (enrollment) =>
         formatDateUTC(enrollment.startDate, { includeTime: false, includeDate: true }),
-      mobileLabel: "Start Date",
+      mobileLabel: t("table.columns.startDate"),
       mobileGroup: "details",
     },
     {
       key: "meetingLink",
-      header: "Meeting Link",
+      header: t("table.columns.meetingLink"),
       cell: (enrollment) => {
         const meeting = meetings.find((m) => String(m.id) === String(enrollment.meetingId));
-        if (!meeting) return "No Meeting Link";
+        if (!meeting) return t("table.noMeetingLink");
         return (
           <button
             type="button"
@@ -705,11 +717,11 @@ const EnrollmentList = ({
           </button>
         );
       },
-      mobileLabel: "Meeting Link",
+      mobileLabel: t("table.columns.meetingLink"),
       mobileGroup: "details",
       mobileCell: (enrollment) => {
         const meeting = meetings.find((m) => String(m.id) === String(enrollment.meetingId));
-        if (!meeting) return "No Meeting Link";
+        if (!meeting) return t("table.noMeetingLink");
         return (
           <button
             type="button"
@@ -723,21 +735,22 @@ const EnrollmentList = ({
     },
     {
       key: "duration",
-      header: "Duration",
-      cell: (enrollment) => `${formatSessionDuration(enrollment.duration)} hr(s)`,
-      mobileLabel: "Duration",
+      header: t("table.columns.duration"),
+      cell: (enrollment) =>
+        `${formatSessionDuration(enrollment.duration)} ${t("table.durationUnit")}`,
+      mobileLabel: t("table.columns.duration"),
       mobileGroup: "details",
     },
     {
       key: "frequency",
-      header: "Frequency",
-      cell: (enrollment) => enrollment.frequency,
-      mobileLabel: "Frequency",
+      header: t("table.columns.frequency"),
+      cell: (enrollment) => (enrollment.frequency ? tFrequency(enrollment.frequency) : ""),
+      mobileLabel: t("table.columns.frequency"),
       mobileGroup: "details",
     },
     {
       key: "actions",
-      header: "Actions",
+      header: t("table.columns.actions"),
       cell: (enrollment) => (
         <div className="flex items-center whitespace-nowrap">
           <Button
@@ -757,7 +770,7 @@ const EnrollmentList = ({
             size="icon"
             onClick={() => {
               setSelectedEnrollment(enrollment);
-              setIsDeleteModalOpen(true);
+              setIsSEFWarningOpen(true);
             }}
           >
             <Trash className="h-4 w-4" />
@@ -769,20 +782,20 @@ const EnrollmentList = ({
     },
     {
       key: "activity",
-      header: "Activity",
+      header: t("table.columns.activity"),
       cell: (enrollment) => renderActivityButton(enrollment),
       mobileCell: null,
     },
     {
       key: "chat",
-      header: "Chat",
+      header: t("table.columns.chat"),
       cell: (enrollment) => (
         <Button
           className="gap-2"
           onClick={() => router.push(`/dashboard/enrollment/${enrollment.id}/chat`)}
           variant="outline"
         >
-          View Chat
+          {t("table.viewChat")}
           <MessageCircleIcon />
         </Button>
       ),
@@ -800,7 +813,7 @@ const EnrollmentList = ({
         variant="outline"
       >
         <MessageCircleIcon className="h-4 w-4" />
-        View Chat
+        {t("table.viewChat")}
       </Button>
     </div>
   );
@@ -814,17 +827,17 @@ const EnrollmentList = ({
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="text"
-                placeholder="Filter enrollments..."
+                placeholder={t("filters.searchPlaceholder")}
                 className="w-64"
                 value={filterValue}
                 onChange={(e) => setFilterValue(e.target.value)}
               />
               <Select value={timeFilterDay} onValueChange={setTimeFilterDay}>
-                <SelectTrigger className="w-[140px]" aria-label="Filter by day">
-                  <SelectValue placeholder="Any day" />
+                <SelectTrigger className="w-[140px]" aria-label={t("filters.byDay")}>
+                  <SelectValue placeholder={t("filters.anyDay")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Any day</SelectItem>
+                  <SelectItem value="all">{t("filters.anyDay")}</SelectItem>
                   {DAYS_OF_WEEK.map((day) => (
                     <SelectItem key={day} value={day}>
                       {day}
@@ -834,27 +847,27 @@ const EnrollmentList = ({
               </Select>
               <Input
                 type="time"
-                aria-label="Filter time from"
-                title="From time"
+                aria-label={t("filters.timeFromLabel")}
+                title={t("filters.timeFromTitle")}
                 className="w-[120px]"
                 value={timeFilterStart}
                 onChange={(e) => setTimeFilterStart(e.target.value)}
               />
               <Input
                 type="time"
-                aria-label="Filter time to"
-                title="To time"
+                aria-label={t("filters.timeToLabel")}
+                title={t("filters.timeToTitle")}
                 className="w-[120px]"
                 value={timeFilterEnd}
                 onChange={(e) => setTimeFilterEnd(e.target.value)}
               />
               <Select value={zoomLinkFilter} onValueChange={setZoomLinkFilter}>
-                <SelectTrigger className="w-[180px]" aria-label="Filter by Zoom link">
-                  <SelectValue placeholder="Any Zoom link" />
+                <SelectTrigger className="w-[180px]" aria-label={t("filters.byZoomLink")}>
+                  <SelectValue placeholder={t("filters.anyZoomLink")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Any Zoom link</SelectItem>
-                  <SelectItem value="none">No Zoom link</SelectItem>
+                  <SelectItem value="all">{t("filters.anyZoomLink")}</SelectItem>
+                  <SelectItem value="none">{t("filters.noZoomLink")}</SelectItem>
                   {meetings.map((meeting) => (
                     <SelectItem key={meeting.id} value={String(meeting.id)}>
                       {meeting.name}
@@ -877,13 +890,13 @@ const EnrollmentList = ({
                     setZoomLinkFilter("all");
                   }}
                 >
-                  Clear
+                  {t("filters.clear")}
                 </Button>
               )}
               <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
                 <DialogTrigger asChild>
                   <Button>
-                    <Plus className="mr-2 h-4 w-4" /> Add Enrollment
+                    <Plus className="mr-2 h-4 w-4" /> {t("actions.addEnrollment")}
                   </Button>
                 </DialogTrigger>
                 <EnrollmentFormDialog
@@ -945,7 +958,7 @@ const EnrollmentList = ({
                   size="icon"
                   onClick={() => {
                     setSelectedEnrollment(enrollment);
-                    setIsDeleteModalOpen(true);
+                    setIsSEFWarningOpen(true);
                   }}
                 >
                   <Trash className="h-4 w-4" />
@@ -959,9 +972,9 @@ const EnrollmentList = ({
             }
           />
           <div className="hidden md:flex justify-between mt-4">
-            <span>{filteredEnrollments.length} row(s) total.</span>
+            <span>{t("table.rowsTotal", { count: filteredEnrollments.length })}</span>
             <div className="flex items-center space-x-2">
-              <span>Rows per page</span>
+              <span>{t("table.rowsPerPage")}</span>
               <Select value={rowsPerPage.toString()} onValueChange={handleRowsPerPageChange}>
                 <SelectTrigger className="w-[70px]">
                   <SelectValue placeholder={rowsPerPage.toString()} />
@@ -974,9 +987,7 @@ const EnrollmentList = ({
                   ))}
                 </SelectContent>
               </Select>
-              <span>
-                Page {currentPage} of {totalPages}
-              </span>
+              <span>{t("table.pageOf", { current: currentPage, total: totalPages })}</span>
               <div className="flex space-x-1">
                 <Button
                   variant="ghost"
@@ -1040,6 +1051,31 @@ const EnrollmentList = ({
           onSubmit={handleUpdateEnrollment}
         />
       </Dialog>
+      {/* SEF Warning Modal: shown before the delete confirmation */}
+      <Dialog open={isSEFWarningOpen} onOpenChange={setIsSEFWarningOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>{t("dialogs.sefWarning.title")}</DialogTitle>
+            <DialogDescription>{t("dialogs.sefWarning.description")}</DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-yellow-600 font-medium">{t("dialogs.sefWarning.message")}</p>
+          </div>
+          <div className="flex justify-end space-x-2">
+            <Button variant="outline" onClick={() => setIsSEFWarningOpen(false)}>
+              {t("dialogs.sefWarning.goBack")}
+            </Button>
+            <Button
+              onClick={() => {
+                setIsSEFWarningOpen(false);
+                setIsDeleteModalOpen(true);
+              }}
+            >
+              {t("dialogs.sefWarning.continue")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {/* Delete Enrollment Modal */}
       <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
         <DeleteEnrollmentDialog
@@ -1048,8 +1084,8 @@ const EnrollmentList = ({
           onConfirm={handleDeleteEnrollment}
         />
       </Dialog>
-      {loading && <p>Loading...</p>}
-      {error && <p className="text-red-500">Error: {error}</p>}
+      {loading && <p>{t("table.loading")}</p>}
+      {error && <p className="text-red-500">{t("table.errorPrefix", { message: error })}</p>}
     </>
   );
 };

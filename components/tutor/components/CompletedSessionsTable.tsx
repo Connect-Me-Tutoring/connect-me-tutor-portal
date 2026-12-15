@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useTranslations } from "next-intl";
 import { formatSessionDate, formatSessionDuration } from "@/lib/utils";
 import { Session } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ const CompletedSessionsTable = ({
 }: any) => {
   const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
+  const t = useTranslations("tutorSessions.tables");
   const [notesSession, setNotesSession] = useState<Session | null>(null);
 
   const handleUndo = (session: Session) => {
@@ -71,11 +73,11 @@ const CompletedSessionsTable = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Status</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Title</TableHead>
-              <TableHead>Student</TableHead>
-              <TableHead>Duration</TableHead>
+              <TableHead>{t("common.columns.status")}</TableHead>
+              <TableHead>{t("common.columns.date")}</TableHead>
+              <TableHead>{t("common.columns.title")}</TableHead>
+              <TableHead>{t("common.columns.student")}</TableHead>
+              <TableHead>{t("common.columns.duration")}</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -87,7 +89,10 @@ const CompletedSessionsTable = ({
                 </TableCell>
                 <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
-                  Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                  {t("common.sessionTitle", {
+                    firstName: session.student?.firstName ?? "",
+                    lastName: session.student?.lastName ?? "",
+                  })}
                 </TableCell>
                 <TableCell>
                   {session.student?.firstName} {session.student?.lastName}
@@ -102,12 +107,14 @@ const CompletedSessionsTable = ({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
                       <DropdownMenuGroup>
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
                         <DropdownMenuItem onSelect={() => setNotesSession(session)}>
-                          View Session Notes
+                          {t("completed.viewSessionNotes")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => handleUndo(session)}>
-                          {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
+                          {session.status === "Unconfirmed"
+                            ? t("completed.submitOverdueSef")
+                            : t("completed.undo")}
                         </DropdownMenuItem>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
@@ -118,9 +125,9 @@ const CompletedSessionsTable = ({
           </TableBody>
         </Table>
         <div className="mt-4 hidden md:flex justify-between items-center">
-          <span>{TC.filteredPastSessions.length} row(s) total.</span>
+          <span>{t("common.pagination.rowsTotal", { count: TC.filteredPastSessions.length })}</span>
           <div className="flex items-center space-x-2">
-            <span>Rows per page</span>
+            <span>{t("common.pagination.rowsPerPage")}</span>
             <Select
               value={TC.rowsPerPagePastSessions.toString()}
               onValueChange={handleRowsPerPageChange}
@@ -135,7 +142,10 @@ const CompletedSessionsTable = ({
               </SelectContent>
             </Select>
             <span>
-              Page {TC.currentPagePastSessions} of {totalPages}
+              {t("common.pagination.page", {
+                current: TC.currentPagePastSessions,
+                total: totalPages,
+              })}
             </span>
             <div className="flex space-x-1">
               <Button
@@ -180,14 +190,19 @@ const CompletedSessionsTable = ({
           <MobileCard key={index}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
-                Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                {t("common.sessionTitle", {
+                  firstName: session.student?.firstName ?? "",
+                  lastName: session.student?.lastName ?? "",
+                })}
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
             <div className="text-sm text-muted-foreground">
               {formatSessionDate(session.date, timeZone)}
             </div>
-            <div className="text-sm">Duration: {formatSessionDuration(session.duration)}</div>
+            <div className="text-sm">
+              {t("common.columns.duration")}: {formatSessionDuration(session.duration)}
+            </div>
             <div className="flex flex-wrap items-center gap-1">
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
@@ -197,12 +212,14 @@ const CompletedSessionsTable = ({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
                     <DropdownMenuItem onSelect={() => setNotesSession(session)}>
-                      View Session Notes
+                      {t("completed.viewSessionNotes")}
                     </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => handleUndo(session)}>
-                      {session.status === "Unconfirmed" ? "Submit overdue SEF" : "Undo"}
+                      {session.status === "Unconfirmed"
+                        ? t("completed.submitOverdueSef")
+                        : t("completed.undo")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
@@ -217,9 +234,13 @@ const CompletedSessionsTable = ({
       <Dialog open={!!notesSession} onOpenChange={(open) => !open && setNotesSession(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Meeting Notes</DialogTitle>
+            <DialogTitle>{t("completed.meetingNotesDialogTitle")}</DialogTitle>
           </DialogHeader>
-          {notesSession?.subject && <p className="text-sm">Subject: {notesSession.subject}</p>}
+          {notesSession?.subject && (
+            <p className="text-sm">
+              {t("completed.subjectLabel", { subject: notesSession.subject })}
+            </p>
+          )}
           <Textarea readOnly value={notesSession?.session_exit_form ?? ""} />
         </DialogContent>
       </Dialog>

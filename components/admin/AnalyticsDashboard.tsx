@@ -1,5 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { supabase } from "@/lib/supabase/client";
 import toast from "react-hot-toast";
 import AnalyticsCard from "@/components/analytics/AnalyticsCard";
@@ -10,6 +11,7 @@ import DropoffChart from "@/components/analytics/DropoffChart";
 import InactiveDeletionsChart from "@/components/analytics/InactiveDeletionsChart";
 
 const AnalyticsDashboard = () => {
+  const t = useTranslations("adminOps.analytics");
   const [mapUrl, setMapUrl] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
 
@@ -32,7 +34,7 @@ const AnalyticsDashboard = () => {
         setMapUrl(blobUrl);
       } catch (error) {
         console.error(error);
-        toast.error("Unable to fetch city map of applicants");
+        toast.error(t("toasts.mapFetchError"));
       } finally {
         setIsLoading(false);
       }
@@ -46,7 +48,7 @@ const AnalyticsDashboard = () => {
     };
   }, []);
 
-  if (isLoading) return <div>Loading map...</div>;
+  if (isLoading) return <div>{t("loading")}</div>;
 
   return (
     <div className="p-6">
@@ -103,7 +105,7 @@ const AnalyticsDashboard = () => {
           <iframe
             src={mapUrl}
             style={{ width: "100%", height: "100%", border: "none" }}
-            title="City Map"
+            title={t("mapTitle")}
           />
         </div>
       </div>

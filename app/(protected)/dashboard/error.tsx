@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { getErrorMessage } from "@/lib/utils/error";
 import ReportIssueDialog from "@/components/dashboard/ReportIssueDialog";
@@ -14,6 +15,7 @@ export default function DashboardError({
   reset: () => void;
 }) {
   const router = useRouter();
+  const t = useTranslations("dashboardMisc.error");
   const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
@@ -22,16 +24,16 @@ export default function DashboardError({
 
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 p-8 text-center">
-      <h2 className="text-lg font-semibold">Something went wrong</h2>
+      <h2 className="text-lg font-semibold">{t("heading")}</h2>
       <p className="max-w-md text-sm text-muted-foreground">
-        {getErrorMessage(error, "An unexpected error occurred in the dashboard.")}
+        {getErrorMessage(error, t("defaultMessage"))}
       </p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <Button type="button" variant="outline" onClick={() => reset()}>
-          Try again
+          {t("tryAgain")}
         </Button>
         <Button type="button" onClick={() => router.push("/dashboard")}>
-          Go home
+          {t("goHome")}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setReportOpen(true)}>
           Report an issue

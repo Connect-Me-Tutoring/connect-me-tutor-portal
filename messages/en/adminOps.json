@@ -1,0 +1,125 @@
+{
+  "dashboard": {
+    "title": "Admin Dashboard",
+    "filterPlaceholder": "Filter sessions...",
+    "table": {
+      "date": "Date",
+      "title": "Title",
+      "tutor": "Tutor",
+      "student": "Student",
+      "meeting": "Meeting"
+    },
+    "sessionTitle": "Tutoring Session with Tutor {tutorName} and Student {studentName}",
+    "viewLink": "View Link",
+    "notAvailable": "N/A",
+    "reschedule": "Reschedule",
+    "rescheduleDialogTitle": "Reschedule Session with {tutorName} on {date}",
+    "rowsTotal": "{count} row(s) total.",
+    "rowsPerPage": "Rows per page",
+    "pageOf": "Page {current} of {total}",
+    "mobileTutorLine": "Tutor: {name}",
+    "mobileStudentLine": "Student: {name}"
+  },
+  "emailManager": {
+    "title": "Email Manager",
+    "toasts": {
+      "loadLogsError": "Failed to load email logs",
+      "loadContentError": "Failed to load email content"
+    },
+    "table": {
+      "subject": "Subject",
+      "content": "Content",
+      "createdAt": "Created At",
+      "recipientEmail": "Recipient Email"
+    },
+    "description": "Emails the portal sent successfully through Resend. Failed sends and CC recipients aren't logged.",
+    "refreshLogs": "Refresh Logs",
+    "searchPlaceholder": "Search recipient or subject...",
+    "rowsPerPage": "Rows per page:",
+    "loadingLogs": "Loading email logs...",
+    "noLogsFound": "No email logs found",
+    "tryDifferentKeyword": "Try searching for a different keyword.",
+    "noEntries": "There are no entries in the emails table.",
+    "noSubject": "No subject",
+    "preview": "Preview",
+    "showingEntries": "Showing {from} to {to} of {total} entries",
+    "pageOf": "Page {page} of {totalPages}",
+    "to": "To {email}",
+    "previewTitle": "Email content preview",
+    "noContent": "No content"
+  },
+  "notifications": {
+    "title": "Notification Center",
+    "searchPlaceholder": "Search notifications...",
+    "filterStatusPlaceholder": "Filter Status",
+    "status": {
+      "active": "Active",
+      "resolved": "Resolved",
+      "all": "All"
+    },
+    "toasts": {
+      "loadError": "Failed to load notifications",
+      "updateSuccess": "Notification status updated",
+      "updateError": "Failed to update notification status"
+    },
+    "table": {
+      "status": "Status",
+      "createdAt": "Created At",
+      "summary": "Summary",
+      "previousDate": "Previous Date",
+      "suggestedDate": "Suggested Date",
+      "tutorName": "Tutor Name",
+      "studentName": "Student Name"
+    },
+    "rowsTotal": "{count} row(s) total.",
+    "rowsPerPage": "Rows per page",
+    "pageOf": "Page {current} of {total}",
+    "mobilePreviousDate": "Previous Date: {date}",
+    "mobileSuggestedDate": "Suggested Date: {date}",
+    "mobileTutor": "Tutor: {name}",
+    "mobileStudent": "Student: {name}"
+  },
+  "conversations": {
+    "title": "Create New Conversation",
+    "subtitle": "Start a conversation with a team member",
+    "detailsCardTitle": "Conversation Details",
+    "detailsCardDescription": "Fill in the details below to create a new conversation",
+    "selectProfileLabel": "Select Profile",
+    "selectProfilePlaceholder": "Select a profile...",
+    "searchProfilesPlaceholder": "Search profiles...",
+    "noProfileFound": "No profile found.",
+    "createButton": "Create Conversation",
+    "clearButton": "Clear",
+    "previewTitle": "Preview",
+    "recentTitle": "Recent Conversations",
+    "recentDescription": "Your ongoing conversations",
+    "noConversations": "No conversations yet",
+    "toasts": {
+      "createSuccess": "Successfully created conversation",
+      "createError": "Failed to create conversation",
+      "creating": "Creating..."
+    }
+  },
+  "analytics": {
+    "loading": "Loading map...",
+    "mapTitle": "City Map",
+    "toasts": {
+      "mapFetchError": "Unable to fetch city map of applicants"
+    }
+  },
+  "announcements": {
+    "loading": "Loading...",
+    "roomPlaceholder": "Announcements Room",
+    "roomGroupLabel": "Announcement Rooms",
+    "rooms": {
+      "all": "All",
+      "tutors": "Tutors",
+      "students": "Students"
+    },
+    "roomNames": {
+      "tutor": "Tutor",
+      "student": "Student",
+      "all": "Announcements"
+    }
+  }
+}

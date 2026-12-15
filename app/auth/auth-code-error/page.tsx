@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import Logo from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 
@@ -6,6 +7,8 @@ import { Button } from "@/components/ui/button";
 // Forgot password sends a fresh 6-digit code, which also works for invited users who
 // never set a password, then continues to /set-password.
 export default function AuthError() {
+  const t = useTranslations("auth.authCodeError");
+
   return (
     <>
       <section className="flex flex-row ">
@@ -18,22 +21,15 @@ export default function AuthError() {
           <div className="container h-full mx-auto max-w-lg p-10 flex flex-col items-center justify-center align-center">
             <div className="p-8 flex flex-col items-center justify-center gap-4 border border-gray-300 rounded-xl">
               <div className="flex flex-col gap-3">
-                <h1 className="text-2xl text-center font-bold">This link has expired</h1>
-                <p className="text-sm text-center text-gray-600">
-                  Email links only work for a limited time and can only be used once. If you were
-                  invited to Connect Me, or need to reset your password, get a new 6-digit code sent
-                  to your email and set your password from there.
-                </p>
-                <p className="text-sm text-center text-gray-600">
-                  Using a school or work email? Its security filter may have opened the link before
-                  you did. A 6-digit code avoids that.
-                </p>
+                <h1 className="text-2xl text-center font-bold">{t("title")}</h1>
+                <p className="text-sm text-center text-gray-600">{t("description")}</p>
+                <p className="text-sm text-center text-gray-600">{t("securityFilterNote")}</p>
               </div>
               <Button asChild className="w-full bg-blue-400">
-                <Link href="/forgot-password">Get a new code</Link>
+                <Link href="/forgot-password">{t("getNewCode")}</Link>
               </Button>
               <Link href="/" className="text-sm text-gray-600 hover:underline">
-                Back to login
+                {t("backToLogin")}
               </Link>
             </div>
           </div>

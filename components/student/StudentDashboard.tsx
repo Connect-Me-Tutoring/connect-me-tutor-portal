@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, useCallback, use, Suspense } from "react";
+import { useTranslations } from "next-intl";
 // import StudentCalendar from "../StudentCalendar";
 import { Input } from "@/components/ui/input";
 import ActiveSessionsTable from "./components/ActiveSessionsTable";
@@ -37,6 +38,7 @@ import { useLoadMore } from "@/hooks/useLoadMore";
 
 const StudentDashboard = () => {
   const SC = useDashboardContext();
+  const t = useTranslations("student.dashboard");
 
   const getUserData = useCallback(async () => {
     try {
@@ -45,7 +47,7 @@ const StudentDashboard = () => {
       if (!SC.profile) return;
     } catch (error) {
       console.error("Error fetching user data:", error);
-      SC.setError(error instanceof Error ? error.message : "An unknown error occurred");
+      SC.setError(error instanceof Error ? error.message : t("errors.unknown"));
     } finally {
       SC.setLoading(false);
     }
@@ -153,10 +155,10 @@ const StudentDashboard = () => {
       getUserData();
       SC.setSelectedSession(null);
       SC.setIsDialogOpen(false);
-      toast.success("Session updated successfully");
+      toast.success(t("toasts.sessionUpdated"));
     } catch (error) {
       console.error("Error requesting session reschedule:", error);
-      toast.error("Failed to reschedule session");
+      toast.error(t("toasts.rescheduleError"));
     }
   };
 
@@ -182,13 +184,13 @@ const StudentDashboard = () => {
 
       toast.success(
         updatedSession.status === "Cancelled"
-          ? "Session cancelled"
-          : "Session updated successfully",
+          ? t("toasts.sessionCancelled")
+          : t("toasts.sessionUpdated"),
       );
       return true;
     } catch (error) {
       console.error("Failed to update session:", error);
-      toast.error("Failed to update session");
+      toast.error(t("toasts.updateError"));
       return false;
     }
   };
@@ -223,11 +225,11 @@ const StudentDashboard = () => {
     SC.setNextClassConfirmed(false);
 
     if (outcome.alreadySubmitted) {
-      toast("This Session Exit Form was already submitted.");
+      toast(t("toasts.exitFormAlreadySubmitted"));
       return outcome;
     }
 
-    toast.success("Session Marked Complete");
+    toast.success(t("toasts.sessionMarkedComplete"));
     return outcome;
   };
 
@@ -281,7 +283,7 @@ const StudentDashboard = () => {
   return (
     <>
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">This Week</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("headings.thisWeek")}</h1>
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
             <Suspense fallback={<SkeletonTable />}>
@@ -291,7 +293,7 @@ const StudentDashboard = () => {
         </div>
       </div>{" "}
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">Active Sessions</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("headings.activeSessions")}</h1>
 
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
@@ -299,7 +301,7 @@ const StudentDashboard = () => {
               <div className="flex space-x-2">
                 <Input
                   type="text"
-                  placeholder="Filter sessions..."
+                  placeholder={t("filterPlaceholder")}
                   className="w-64"
                   value={SC.filterValueActiveSessions}
                   onChange={(e) => SC.setFilterValueActiveSessions(e.target.value)}
@@ -326,7 +328,7 @@ const StudentDashboard = () => {
         </div>
       </div>
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">Past Sessions</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("headings.pastSessions")}</h1>
 
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
@@ -334,7 +336,7 @@ const StudentDashboard = () => {
               <div className="flex space-x-2">
                 <Input
                   type="text"
-                  placeholder="Filter sessions..."
+                  placeholder={t("filterPlaceholder")}
                   className="w-64"
                   value={SC.filterValuePastSessions}
                   onChange={(e) => SC.setFilterValuePastSessions(e.target.value)}

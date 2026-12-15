@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import toast, { Toaster } from "react-hot-toast";
@@ -37,6 +38,7 @@ import { Loader2, RefreshCw, Search, Mail, ChevronLeft, ChevronRight } from "luc
 const SEARCH_DEBOUNCE_MS = 300;
 
 const EmailManager = () => {
+  const t = useTranslations("adminOps.emailManager");
   const [emails, setEmails] = useState<EmailLogRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -65,11 +67,11 @@ const EmailManager = () => {
     } catch (error) {
       if (requestId !== latestRequestIdRef.current) return;
       console.error("Error fetching email logs:", error);
-      toast.error("Failed to load email logs");
+      toast.error(t("toasts.loadLogsError"));
     } finally {
       if (requestId === latestRequestIdRef.current) setLoading(false);
     }
-  }, [currentPage, pageSize, searchTerm]);
+  }, [currentPage, pageSize, searchTerm, t]);
 
   useEffect(() => {
     loadEmails();
@@ -92,7 +94,7 @@ const EmailManager = () => {
       setPreviewHtml(await getEmailLogContent(email.id));
     } catch (error) {
       console.error("Error fetching email content:", error);
-      toast.error("Failed to load email content");
+      toast.error(t("toasts.loadContentError"));
     } finally {
       setPreviewLoading(false);
     }
@@ -116,12 +118,9 @@ const EmailManager = () => {
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-gray-900 flex items-center gap-2">
               <Mail className="h-8 w-8 text-connect-me-blue-5" />
-              Email Manager
+              {t("title")}
             </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Emails the portal sent successfully through Resend. Failed sends and CC recipients
-              aren&apos;t logged.
-            </p>
+            <p className="text-sm text-gray-500 mt-1">{t("description")}</p>
           </div>
           <div className="flex items-center gap-3">
             <Button
@@ -132,7 +131,7 @@ const EmailManager = () => {
               className="flex items-center gap-1.5"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              Refresh Logs
+              {t("refreshLogs")}
             </Button>
           </div>
         </div>
@@ -142,7 +141,7 @@ const EmailManager = () => {
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
-              placeholder="Search recipient or subject..."
+              placeholder={t("searchPlaceholder")}
               value={searchInput}
               maxLength={200}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -150,7 +149,7 @@ const EmailManager = () => {
             />
           </div>
           <div className="flex items-center gap-2 text-sm text-gray-600 self-end sm:self-auto">
-            <span>Rows per page:</span>
+            <span>{t("rowsPerPage")}</span>
             <Select value={String(pageSize)} onValueChange={(val) => setPageSize(Number(val))}>
               <SelectTrigger className="w-20">
                 <SelectValue />
@@ -170,26 +169,24 @@ const EmailManager = () => {
           {loading ? (
             <div className="flex flex-col items-center justify-center p-12 text-gray-500">
               <Loader2 className="h-8 w-8 animate-spin text-connect-me-blue-5 mb-2" />
-              <p className="text-sm">Loading email logs...</p>
+              <p className="text-sm">{t("loadingLogs")}</p>
             </div>
           ) : emails.length === 0 ? (
             <div className="p-12 text-center text-gray-500">
               <Mail className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-              <p className="font-medium text-gray-700">No email logs found</p>
+              <p className="font-medium text-gray-700">{t("noLogsFound")}</p>
               <p className="text-xs text-gray-500 mt-1">
-                {searchTerm
-                  ? "Try searching for a different keyword."
-                  : "There are no entries in the emails table."}
+                {searchTerm ? t("tryDifferentKeyword") : t("noEntries")}
               </p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow className="bg-gray-50/50">
-                  <TableHead className="w-[180px]">Created At</TableHead>
-                  <TableHead className="w-[260px]">Recipient Email</TableHead>
-                  <TableHead>Subject</TableHead>
-                  <TableHead className="w-[110px] text-right">Content</TableHead>
+                  <TableHead className="w-[180px]">{t("table.createdAt")}</TableHead>
+                  <TableHead className="w-[260px]">{t("table.recipientEmail")}</TableHead>
+                  <TableHead>{t("table.subject")}</TableHead>
+                  <TableHead className="w-[110px] text-right">{t("table.content")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -202,11 +199,13 @@ const EmailManager = () => {
                       {email.recipient_email}
                     </TableCell>
                     <TableCell className="text-gray-700 max-w-md truncate">
-                      {email.subject || <span className="text-gray-400 italic">No subject</span>}
+                      {email.subject || (
+                        <span className="text-gray-400 italic">{t("noSubject")}</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => openPreview(email)}>
-                        Preview
+                        {t("preview")}
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -219,8 +218,11 @@ const EmailManager = () => {
           {!loading && total > 0 && (
             <div className="flex items-center justify-between px-6 py-4 border-t bg-gray-50/50 text-sm text-gray-500">
               <div>
-                Showing {Math.min((currentPage - 1) * pageSize + 1, total)} to{" "}
-                {Math.min(currentPage * pageSize, total)} of {total} entries
+                {t("showingEntries", {
+                  from: Math.min((currentPage - 1) * pageSize + 1, total),
+                  to: Math.min(currentPage * pageSize, total),
+                  total,
+                })}
               </div>
               <div className="flex items-center gap-2">
                 <Button
@@ -232,7 +234,7 @@ const EmailManager = () => {
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <span className="text-xs font-medium px-2">
-                  Page {currentPage} of {totalPages}
+                  {t("pageOf", { page: currentPage, totalPages })}
                 </span>
                 <Button
                   variant="outline"
@@ -251,9 +253,11 @@ const EmailManager = () => {
       <Dialog open={previewEmail !== null} onOpenChange={(open) => !open && setPreviewEmail(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader className="pr-8">
-            <DialogTitle className="truncate">{previewEmail?.subject || "No subject"}</DialogTitle>
+            <DialogTitle className="truncate">
+              {previewEmail?.subject || t("noSubject")}
+            </DialogTitle>
             <DialogDescription>
-              To {previewEmail?.recipient_email}
+              {t("to", { email: previewEmail?.recipient_email ?? "" })}
               {previewEmail && ` · ${formatDate(previewEmail.created_at)}`}
             </DialogDescription>
           </DialogHeader>
@@ -265,13 +269,13 @@ const EmailManager = () => {
             // Stored emails can include text users wrote (e.g. chat previews), so they are
             // rendered in a fully sandboxed frame: no scripts, no same-origin access.
             <iframe
-              title="Email content preview"
+              title={t("previewTitle")}
               sandbox=""
               srcDoc={previewHtml}
               className="h-[60vh] w-full rounded border bg-white"
             />
           ) : (
-            <p className="py-8 text-center text-sm text-gray-500">No content</p>
+            <p className="py-8 text-center text-sm text-gray-500">{t("noContent")}</p>
           )}
         </DialogContent>
       </Dialog>

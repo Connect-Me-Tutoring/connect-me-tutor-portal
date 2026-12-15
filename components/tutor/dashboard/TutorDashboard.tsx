@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect, use } from "react";
+import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import ActiveSessionsTable from "../components/ActiveSessionsTable";
 import CurrentSessionsTable from "../components/CurrentSessionsTable";
@@ -39,6 +40,7 @@ const upsertSorted = (list: Session[], session: Session, dir: "asc" | "desc") =>
 const isThisWeek = (date: string) => isInEasternWeek(date);
 
 const TutorDashboard = () => {
+  const t = useTranslations("tutorPages.dashboard");
   const TC = useDashboardContext();
 
   useEffect(() => {
@@ -157,10 +159,10 @@ const TutorDashboard = () => {
       }
       TC.setSelectedSession(null);
       TC.setIsDialogOpen(false);
-      toast.success("Session updated successfully");
+      toast.success(t("toasts.sessionUpdated"));
     } catch (error) {
       console.error("Error requesting session reschedule:", error);
-      toast.error("Failed to reschedule session");
+      toast.error(t("toasts.rescheduleError"));
     }
   };
 
@@ -172,10 +174,10 @@ const TutorDashboard = () => {
     const isCancel = updatedSession.status === "Cancelled";
     const isNoShow = updatedSession.status === "Student Did Not Attend";
     const failureMessage = isCancel
-      ? "Couldn't cancel the session. Please try again."
+      ? t("toasts.cancelFailed")
       : isNoShow
-        ? "Couldn't mark the session as a no-show. Please try again."
-        : "Couldn't update the session. Please try again.";
+        ? t("toasts.noShowFailed")
+        : t("toasts.updateFailed");
 
     try {
       let saved: Session;
@@ -215,7 +217,11 @@ const TutorDashboard = () => {
       }
 
       toast.success(
-        isCancel ? "Session cancelled" : isNoShow ? "Session marked as no-show" : "Session updated",
+        isCancel
+          ? t("toasts.sessionCancelled")
+          : isNoShow
+            ? t("toasts.sessionMarkedNoShow")
+            : t("toasts.sessionUpdatedShort"),
       );
       return true;
     } catch (error) {
@@ -261,11 +267,11 @@ const TutorDashboard = () => {
     TC.setNextClassConfirmed(false);
 
     if (outcome.alreadySubmitted) {
-      toast("This Session Exit Form was already submitted.");
+      toast(t("toasts.sefAlreadySubmitted"));
       return outcome;
     }
 
-    toast.success("Session Marked Complete");
+    toast.success(t("toasts.sessionMarkedComplete"));
     // Only after a confirmed save, and only once. Failures toast on their own and don't
     // affect the saved form.
     sendStudentSEFFeedbackEmail(saved).catch(() => {});
@@ -288,14 +294,14 @@ const TutorDashboard = () => {
       // Submit updates currentSessions in place, so the session is only here if it's this week
       TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
 
-      toast.success("Session exit form undone");
+      toast.success(t("toasts.sefUndone"));
     } catch (error) {
       const err = error as Error;
       console.error("Undo exit form failed:", err);
       if (err.message === "Undo Expired") {
-        toast.error("Time To Undo Expired");
+        toast.error(t("toasts.undoExpired"));
       } else {
-        toast.error("Could not undo session exit form");
+        toast.error(t("toasts.undoSefError"));
       }
     }
   };
@@ -325,10 +331,10 @@ const TutorDashboard = () => {
       TC.setCurrentSessions((prev) => prev.map((s) => (s.id === sessionId ? restored : s)));
       TC.setSessions((prev) => upsertSorted(prev, restored, "asc"));
       TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      toast.success("Session cancellation undone");
+      toast.success(t("toasts.cancellationUndone"));
     } catch (error) {
       console.error("Failed to undo session cancellation", error);
-      toast.error("Failed to undo session cancellation");
+      toast.error(t("toasts.undoCancelError"));
     }
   };
 
@@ -389,7 +395,7 @@ const TutorDashboard = () => {
         />
       )}
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">This Week</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("thisWeek")}</h1>
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
             <CurrentSessionsTable
@@ -406,7 +412,7 @@ const TutorDashboard = () => {
         </div>
       </div>{" "}
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">Active Sessions</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("activeSessions")}</h1>
 
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
@@ -414,7 +420,7 @@ const TutorDashboard = () => {
               <div className="flex space-x-2">
                 <Input
                   type="text"
-                  placeholder="Filter sessions..."
+                  placeholder={t("filterSessionsPlaceholder")}
                   className="w-64"
                   value={TC.filterValueActiveSessions}
                   onChange={(e) => TC.setFilterValueActiveSessions(e.target.value)}
@@ -439,7 +445,7 @@ const TutorDashboard = () => {
         </div>
       </div>
       <div className="p-8">
-        <h1 className="text-3xl font-bold mb-6">Past Sessions</h1>
+        <h1 className="text-3xl font-bold mb-6">{t("pastSessions")}</h1>
 
         <div className="flex space-x-6">
           <div className="flex-grow bg-white rounded-lg shadow p-6">
@@ -447,7 +453,7 @@ const TutorDashboard = () => {
               <div className="flex space-x-2">
                 <Input
                   type="text"
-                  placeholder="Filter sessions..."
+                  placeholder={t("filterSessionsPlaceholder")}
                   className="w-64"
                   value={TC.filterValuePastSessions}
                   onChange={(e) => TC.setFilterValuePastSessions(e.target.value)}

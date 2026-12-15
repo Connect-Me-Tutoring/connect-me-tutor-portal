@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React, { useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IntlWrapper } from "@/lib/test-utils/intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Session } from "@/types";
 import { cancelSession } from "@/lib/actions/session/server.actions";
@@ -129,6 +130,8 @@ function setup(session = { ...originalSession }, thisWeek = true) {
       <ObserveContext />
       <TutorDashboard />
     </DashboardContextProvider>,
+
+    { wrapper: IntlWrapper },
   );
   return session;
 }

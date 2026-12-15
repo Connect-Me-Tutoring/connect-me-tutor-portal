@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   format,
   startOfWeek,
@@ -97,6 +98,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const Schedule = () => {
+  const t = useTranslations("adminSchedule");
   const queryClient = useQueryClient();
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [calendarView, setCalendarView] = useState<"day" | "week" | "month">("week");
@@ -354,7 +356,7 @@ const Schedule = () => {
       // setSessions(fetchedSessions);
     } catch (error) {
       console.error("Failed to fetch sessions:", error);
-      toast.error("Failed to load sessions");
+      toast.error(t("scheduleManagement.toasts.sessionsLoadError"));
     }
   };
 
@@ -370,7 +372,7 @@ const Schedule = () => {
       // return fetchedStudents;
     } catch (error) {
       console.error("Failed to fetch students:", error);
-      toast.error("Failed to load students");
+      toast.error(t("scheduleManagement.toasts.studentsLoadError"));
     }
   };
 
@@ -385,7 +387,7 @@ const Schedule = () => {
       // return fetchedEnrollments;
     } catch (error) {
       console.error("Failed to fetch enrollments:", error);
-      toast.error("Failed to load enrollments");
+      toast.error(t("scheduleManagement.toasts.enrollmentsLoadError"));
     }
   };
 
@@ -401,7 +403,7 @@ const Schedule = () => {
       // return fetchedMeetings
     } catch (error) {
       console.error("Failed to fetch meetings:", error);
-      toast.error("Failed to load meetings");
+      toast.error(t("scheduleManagement.toasts.meetingsLoadError"));
     }
   };
 
@@ -416,7 +418,7 @@ const Schedule = () => {
       // }
     } catch (error) {
       console.error("Failed to fetch students:", error);
-      toast.error("Failed to load students");
+      toast.error(t("scheduleManagement.toasts.studentsLoadError"));
     }
   };
 
@@ -437,7 +439,7 @@ const Schedule = () => {
       const updatedMeetingAvailability = await checkAvailableMeeting(session, meetings);
       setMeetingAvailabilityMap(updatedMeetingAvailability);
     } catch (error) {
-      toast.error("Unable to find available meeting links");
+      toast.error(t("scheduleManagement.toasts.meetingAvailabilityError"));
       console.error("Unable to find available meeting links", error);
     } finally {
       setIsCheckingMeetingAvailability(false);
@@ -450,12 +452,14 @@ const Schedule = () => {
     onMutate: async () => {},
     onSuccess: (newSessions: Session[]) => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // broad invalidation catches any date range
-      toast.success(`${newSessions.length} new sessions added successfully`);
+      toast.success(t("scheduleManagement.toasts.sessionsAdded", { count: newSessions.length }));
     },
     onError: (error: any, _, context) => {
       error?.digest === "4161161223"
-        ? toast.error("Please wait until adding new sessions")
-        : toast.error(getErrorMessage(error, "Failed to add sessions. Please try again."));
+        ? toast.error(t("scheduleManagement.toasts.waitAddingSessions"))
+        : toast.error(
+            getErrorMessage(error, t("scheduleManagement.toasts.addSessionsFailedFallback")),
+          );
     },
     onSettled: () => {},
   });
@@ -505,14 +509,14 @@ const Schedule = () => {
     },
     onSuccess: () => {
       setIsModalOpen(false);
-      toast.success("Session removed successfully");
+      toast.success(t("scheduleManagement.toasts.sessionRemoved"));
     },
     onError: (error: any, sessionId, context) => {
       if (context) {
         queryClient.setQueryData(["sessions", queryStart, queryEnd], context.prevSessions);
       }
       console.error("Failed to remove session", error);
-      toast.error("Failed to remove session");
+      toast.error(t("scheduleManagement.toasts.sessionRemoveFailed"));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
@@ -526,14 +530,14 @@ const Schedule = () => {
   const handleUpdateSession = async (updatedSession: Session) => {
     try {
       await updateSession(updatedSession);
-      toast.success("Session updated successfully");
+      toast.success(t("scheduleManagement.toasts.sessionUpdated"));
       setIsModalOpen(false);
       // the old call refetched into a discarded promise, so changing a status here never
       // repainted the grid or the counts. Invalidate instead, like the remove flow does.
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
     } catch (error) {
       console.error("Failed to update session:", error);
-      toast.error("Failed to update session");
+      toast.error(t("scheduleManagement.toasts.sessionUpdateFailed"));
     }
   };
 
@@ -554,12 +558,12 @@ const Schedule = () => {
     try {
       await addStandaloneSession(newSession as Session);
       fetchSessions(weekStart, weekEnd);
-      toast.success("Added Session");
+      toast.success(t("scheduleManagement.toasts.sessionAdded"));
       setIsAddSessionOpen(false);
       // Don't carry "First Session" over to the next session added from this dialog.
       setNewSession((prev) => ({ ...prev, isFirstSession: false }));
     } catch (error) {
-      toast.error("Unable to add session");
+      toast.error(t("scheduleManagement.toasts.sessionAddError"));
     }
   };
 
@@ -620,6 +624,15 @@ const Schedule = () => {
   const getSessionMinutes = (dateStr: string) => {
     const d = toZonedTime(parseISO(dateStr), "America/New_York");
     return d.getMinutes();
+  };
+
+  const formatHourLabel = (hour: number) => {
+    const amLabel = t("time.am");
+    const pmLabel = t("time.pm");
+    if (hour === 0) return `12:00 ${amLabel}`;
+    if (hour < 12) return `${hour}:00 ${amLabel}`;
+    if (hour === 12) return `12:00 ${pmLabel}`;
+    return `${hour - 12}:00 ${pmLabel}`;
   };
 
   const monthStart = startOfMonth(currentWeek);
@@ -699,13 +712,13 @@ const Schedule = () => {
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" size="sm">
-                    Today
+                    {t("scheduleManagement.toolbar.today")}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-3" align="start">
                   <div className="flex flex-col gap-2">
                     <Button variant="ghost" size="sm" onClick={() => goToDate(new Date())}>
-                      Go to today
+                      {t("scheduleManagement.toolbar.goToToday")}
                     </Button>
                     <Input
                       type="date"
@@ -731,16 +744,16 @@ const Schedule = () => {
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
                 {[
-                  { color: "bg-green-500", label: "Complete" },
-                  { color: "bg-red-500", label: "Cancelled" },
-                  { color: "bg-orange-500", label: "No-show" },
-                  { color: "bg-amber-500", label: "Unconfirmed" },
-                  { color: "bg-blue-500", label: "Active" },
-                  { color: "bg-purple-500", label: "Standalone" },
-                ].map(({ color, label }) => (
-                  <span key={label} className="flex items-center gap-1">
+                  { color: "bg-green-500", labelKey: "complete" },
+                  { color: "bg-red-500", labelKey: "cancelled" },
+                  { color: "bg-orange-500", labelKey: "noShow" },
+                  { color: "bg-amber-500", labelKey: "unconfirmed" },
+                  { color: "bg-blue-500", labelKey: "active" },
+                  { color: "bg-purple-500", labelKey: "standalone" },
+                ].map(({ color, labelKey }) => (
+                  <span key={labelKey} className="flex items-center gap-1">
                     <span className={`inline-block h-2 w-2 rounded-full ${color}`} />
-                    {label}
+                    {t(`scheduleManagement.legend.${labelKey}`)}
                   </span>
                 ))}
                 <span className="flex items-center gap-1.5 border-l pl-3">
@@ -764,7 +777,7 @@ const Schedule = () => {
                           : "text-gray-500 hover:text-gray-700",
                       )}
                     >
-                      {view}
+                      {t(`scheduleManagement.views.${view}`)}
                     </button>
                   ))}
                 </div>
@@ -778,27 +791,27 @@ const Schedule = () => {
                   {isLoading ? (
                     <>
                       <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                      Loading
+                      {t("scheduleManagement.toolbar.loading")}
                     </>
                   ) : (
-                    "Update Week"
+                    t("scheduleManagement.toolbar.updateWeek")
                   )}
                 </Button>
 
                 <Dialog open={isAddSessionOpen} onOpenChange={setIsAddSessionOpen}>
                   <DialogTrigger asChild>
                     <Button size="sm" className="bg-connect-me-blue-4 hover:bg-connect-me-blue-5">
-                      Add Session
+                      {t("scheduleManagement.addSessionDialog.title")}
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle>Add Session</DialogTitle>
+                      <DialogTitle>{t("scheduleManagement.addSessionDialog.title")}</DialogTitle>
                     </DialogHeader>
                     <ScrollArea className="pr-4">
                       <div className="grid gap-4 py-4">
                         <ProfileSelector
-                          label="Student"
+                          label={t("scheduleManagement.addSessionDialog.studentLabel")}
                           profiles={students}
                           selectedId={selectedStudentId}
                           onSelect={(id) => {
@@ -807,10 +820,10 @@ const Schedule = () => {
                               target: { name: "student.id", value: id },
                             });
                           }}
-                          placeholder="Select a student"
+                          placeholder={t("scheduleManagement.shared.selectAStudent")}
                         />
                         <ProfileSelector
-                          label="Tutor"
+                          label={t("scheduleManagement.addSessionDialog.tutorLabel")}
                           profiles={tutors}
                           selectedId={selectedTutorId}
                           onSelect={(id) => {
@@ -819,10 +832,12 @@ const Schedule = () => {
                               target: { name: "tutor.id", value: id },
                             });
                           }}
-                          placeholder="Select a tutor"
+                          placeholder={t("scheduleManagement.shared.selectATutor")}
                         />
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionDay">Day</Label>
+                          <Label htmlFor="sessionDay">
+                            {t("scheduleManagement.addSessionDialog.dayLabel")}
+                          </Label>
                           <Input
                             id="sessionDay"
                             name="sessionDay"
@@ -840,7 +855,9 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionStartTime">Start Time (EST)</Label>
+                          <Label htmlFor="sessionStartTime">
+                            {t("scheduleManagement.addSessionDialog.startTimeLabel")}
+                          </Label>
                           <Input
                             id="sessionStartTime"
                             name="sessionStartTime"
@@ -858,7 +875,9 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionEndTime">End Time (EST)</Label>
+                          <Label htmlFor="sessionEndTime">
+                            {t("scheduleManagement.addSessionDialog.endTimeLabel")}
+                          </Label>
                           <Input
                             id="sessionEndTime"
                             name="sessionEndTime"
@@ -882,7 +901,7 @@ const Schedule = () => {
                           </p>
                         ) : null}
                         <div className="grid gap-1.5">
-                          <Label>Meeting Link</Label>
+                          <Label>{t("scheduleManagement.addSessionDialog.meetingLinkLabel")}</Label>
                           <div>
                             <Select
                               value={newSession?.meeting?.id || ""}
@@ -897,8 +916,9 @@ const Schedule = () => {
                               <SelectTrigger>
                                 <SelectValue>
                                   {!newSession.duration
-                                    ? "Set a start and end time first"
-                                    : newSession?.meeting?.name || "Select a meeting"}
+                                    ? t("scheduleManagement.addSessionDialog.setTimesFirst")
+                                    : newSession?.meeting?.name ||
+                                      t("scheduleManagement.shared.selectAMeeting")}
                                 </SelectValue>
                               </SelectTrigger>
                               <SelectContent>
@@ -953,11 +973,11 @@ const Schedule = () => {
                         >
                           {isCheckingMeetingAvailability ? (
                             <>
-                              Checking Meeting Availability
+                              {t("scheduleManagement.addSessionDialog.checkingAvailability")}
                               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             </>
                           ) : (
-                            "Add Session"
+                            t("scheduleManagement.addSessionDialog.title")
                           )}
                         </Button>
                       </div>
@@ -971,19 +991,19 @@ const Schedule = () => {
           <div className="flex items-center gap-6 mt-3 pt-3 border-t text-sm text-gray-500">
             <span>
               <span className="font-medium text-gray-700">{sessionStats.totalSessions}</span>{" "}
-              sessions
+              {t("scheduleManagement.stats.sessions")}
             </span>
             <span>
               <span className="font-medium text-gray-700">{sessionStats.completedSessions}</span>{" "}
-              completed
+              {t("scheduleManagement.stats.completed")}
             </span>
             <span>
               <span className="font-medium text-gray-700">{sessionStats.tutorsInvolved}</span>{" "}
-              tutors
+              {t("scheduleManagement.stats.tutors")}
             </span>
             <span>
               <span className="font-medium text-gray-700">{sessionStats.studentsThisWeek}</span> /{" "}
-              {sessionStats.totalStudents} students
+              {sessionStats.totalStudents} {t("scheduleManagement.stats.students")}
             </span>
           </div>
         </div>
@@ -992,7 +1012,9 @@ const Schedule = () => {
           <div className="bg-white rounded-xl shadow-sm p-10">
             <div className="text-center">
               <Calendar className="w-8 h-8 animate-spin mx-auto text-blue-500" />
-              <p className="mt-3 text-gray-500 text-sm">Loading sessions...</p>
+              <p className="mt-3 text-gray-500 text-sm">
+                {t("scheduleManagement.loadingSessions")}
+              </p>
             </div>
           </div>
         ) : (
@@ -1027,15 +1049,7 @@ const Schedule = () => {
                     {HOURS.map((hour) => (
                       <React.Fragment key={hour}>
                         <div className="flex min-h-[36px] items-start justify-end border-r border-b pr-2 pt-1">
-                          <span className="text-[11px] text-gray-400">
-                            {hour === 0
-                              ? "12:00 AM"
-                              : hour < 12
-                                ? `${hour}:00 AM`
-                                : hour === 12
-                                  ? "12:00 PM"
-                                  : `${hour - 12}:00 PM`}
-                          </span>
+                          <span className="text-[11px] text-gray-400">{formatHourLabel(hour)}</span>
                         </div>
                         {weekDays.map((day) => {
                           const daySessions = getValidSessionsForDay(day).filter(
@@ -1087,15 +1101,7 @@ const Schedule = () => {
                     return (
                       <React.Fragment key={hour}>
                         <div className="border-r border-b min-h-[36px] flex items-start justify-end pr-2 pt-1">
-                          <span className="text-[11px] text-gray-400">
-                            {hour === 0
-                              ? "12:00 AM"
-                              : hour < 12
-                                ? `${hour}:00 AM`
-                                : hour === 12
-                                  ? "12:00 PM"
-                                  : `${hour - 12}:00 PM`}
-                          </span>
+                          <span className="text-[11px] text-gray-400">{formatHourLabel(hour)}</span>
                         </div>
                         <div
                           className={cn(
@@ -1118,12 +1124,12 @@ const Schedule = () => {
               <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
                 <div className="min-w-[960px] overflow-hidden rounded-xl">
                   <div className="grid grid-cols-7 border-b">
-                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                    {(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const).map((d) => (
                       <div
                         key={d}
                         className="border-r py-2 text-center text-xs font-medium uppercase text-gray-500 last:border-r-0"
                       >
-                        {d}
+                        {t(`scheduleManagement.monthView.dayAbbrev.${d}`)}
                       </div>
                     ))}
                   </div>
@@ -1199,10 +1205,10 @@ const Schedule = () => {
             <DialogHeader>
               {/* pr-8 keeps the badge clear of the dialog's close button */}
               <div className="flex items-center justify-between pr-8">
-                <DialogTitle>Session Details</DialogTitle>
+                <DialogTitle>{t("scheduleManagement.sessionDetailsDialog.title")}</DialogTitle>
                 {selectedSession?.isFirstSession && (
                   <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 hover:bg-indigo-100 text-xs font-semibold">
-                    First Session
+                    {t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
                   </Badge>
                 )}
               </div>
@@ -1210,7 +1216,7 @@ const Schedule = () => {
             {selectedSession && (
               <div className="space-y-4">
                 <div>
-                  <Label>Status</Label>
+                  <Label>{t("scheduleManagement.sessionDetailsDialog.statusLabel")}</Label>
                   <Select
                     value={selectedSession?.status}
                     onValueChange={(
@@ -1225,18 +1231,34 @@ const Schedule = () => {
                     }}
                   >
                     <SelectTrigger>
-                      <SelectValue>{selectedSession?.status || "Select status"}</SelectValue>
+                      <SelectValue>
+                        {selectedSession?.status
+                          ? t(
+                              `scheduleManagement.sessionDetailsDialog.statusOptions.${selectedSession.status.toLowerCase()}`,
+                            )
+                          : t("scheduleManagement.sessionDetailsDialog.statusPlaceholder")}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Active">Active</SelectItem>
-                      <SelectItem value="Complete">Complete</SelectItem>
-                      <SelectItem value="Cancelled">Cancelled</SelectItem>
-                      <SelectItem value="Student Did Not Attend">Student Did Not Attend</SelectItem>
+                      <SelectItem value="Active">
+                        {t("scheduleManagement.sessionDetailsDialog.statusOptions.active")}
+                      </SelectItem>
+                      <SelectItem value="Complete">
+                        {t("scheduleManagement.sessionDetailsDialog.statusOptions.complete")}
+                      </SelectItem>
+                      <SelectItem value="Cancelled">
+                        {t("scheduleManagement.sessionDetailsDialog.statusOptions.cancelled")}
+                      </SelectItem>
+                      <SelectItem value="Student Did Not Attend">
+                        {t(
+                          "scheduleManagement.sessionDetailsDialog.statusOptions.studentDidNotAttend",
+                        )}
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div>
-                  <Label>Tutor</Label>
+                  <Label>{t("scheduleManagement.sessionDetailsDialog.tutorLabel")}</Label>
                   <Select
                     value={selectedSession.tutor?.id}
                     onValueChange={async (value) => {
@@ -1252,7 +1274,7 @@ const Schedule = () => {
                       <SelectValue>
                         {selectedSession.tutor
                           ? `${selectedSession.tutor.firstName} ${selectedSession.tutor.lastName}`
-                          : "Select a tutor"}
+                          : t("scheduleManagement.shared.selectATutor")}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -1268,7 +1290,7 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Student</Label>
+                  <Label>{t("scheduleManagement.sessionDetailsDialog.studentLabel")}</Label>
                   <Select
                     value={selectedSession.student?.id}
                     onValueChange={async (value) => {
@@ -1284,7 +1306,7 @@ const Schedule = () => {
                       <SelectValue>
                         {selectedSession.student
                           ? `${selectedSession.student.firstName} ${selectedSession.student.lastName}`
-                          : "Select a student"}
+                          : t("scheduleManagement.shared.selectAStudent")}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -1300,7 +1322,7 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Date</Label>
+                  <Label>{t("scheduleManagement.sessionDetailsDialog.dateLabel")}</Label>
                   <Input
                     type="datetime-local"
                     defaultValue={format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")}
@@ -1340,7 +1362,7 @@ const Schedule = () => {
                   />
                 </div>
                 <div>
-                  <Label>Meeting</Label>
+                  <Label>{t("scheduleManagement.sessionDetailsDialog.meetingLabel")}</Label>
                   <Select
                     value={selectedSession?.meeting?.id || ""}
                     onValueChange={async (value) =>
@@ -1352,7 +1374,8 @@ const Schedule = () => {
                   >
                     <SelectTrigger>
                       <SelectValue>
-                        {selectedSession?.meeting?.name || "Select a meeting"}
+                        {selectedSession?.meeting?.name ||
+                          t("scheduleManagement.shared.selectAMeeting")}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -1374,7 +1397,9 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label className="text-right">Notes (Only viewable Admin Side)</Label>
+                  <Label className="text-right">
+                    {t("scheduleManagement.sessionDetailsDialog.notesLabel")}
+                  </Label>
                   <Textarea
                     value={selectedSession?.summary}
                     onChange={(e) =>
@@ -1407,12 +1432,19 @@ const Schedule = () => {
                     string | null | undefined;
                   const sefFlags: string[] = [];
                   if ((selectedSession as any)?.isQuestionOrConcern)
-                    sefFlags.push("question/concern");
-                  if ((selectedSession as any)?.isFirstSession) sefFlags.push("first session");
-                  if (selectedSession.status === "Cancelled") sefFlags.push("cancelled");
+                    sefFlags.push(
+                      t("scheduleManagement.sessionDetailsDialog.flags.questionOrConcern"),
+                    );
+                  if ((selectedSession as any)?.isFirstSession)
+                    sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.firstSession"));
+                  if (selectedSession.status === "Cancelled")
+                    sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.cancelled"));
                   if (selectedSession.status === "Student Did Not Attend")
-                    sefFlags.push("student did not attend");
-                  if (selectedSession.status === "Unconfirmed") sefFlags.push("unconfirmed");
+                    sefFlags.push(
+                      t("scheduleManagement.sessionDetailsDialog.flags.studentDidNotAttend"),
+                    );
+                  if (selectedSession.status === "Unconfirmed")
+                    sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.unconfirmed"));
                   let sefReasonText = rawSef ?? "";
                   if (rawSef && rawSef.trim().startsWith("{")) {
                     try {
@@ -1432,16 +1464,26 @@ const Schedule = () => {
                   return (
                     <div>
                       {selectedSession.subject && (
-                        <p className="text-sm mb-2">Subject: {selectedSession.subject}</p>
+                        <p className="text-sm mb-2">
+                          {t("scheduleManagement.sessionDetailsDialog.subjectLabel", {
+                            subject: selectedSession.subject,
+                          })}
+                        </p>
                       )}
-                      <Label>SEF Exit Reason</Label>
+                      <Label>{t("scheduleManagement.sessionDetailsDialog.sefReasonLabel")}</Label>
                       <Textarea
                         readOnly
                         value={sefReasonText || ""}
-                        placeholder="no session exit form yet"
+                        placeholder={t(
+                          "scheduleManagement.sessionDetailsDialog.sefReasonPlaceholder",
+                        )}
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        SEF boxes: {sefFlags.length ? sefFlags.join(", ") : "none"}
+                        {t("scheduleManagement.sessionDetailsDialog.sefBoxesLabel", {
+                          boxes: sefFlags.length
+                            ? sefFlags.join(", ")
+                            : t("scheduleManagement.sessionDetailsDialog.sefBoxesNone"),
+                        })}
                       </p>
                     </div>
                   );
@@ -1457,7 +1499,7 @@ const Schedule = () => {
                   >
                     <Button variant="outline" className="w-full">
                       <Users className="mr-2 h-4 w-4" />
-                      View Session Participation
+                      {t("scheduleManagement.sessionDetailsDialog.viewParticipation")}
                     </Button>
                   </Link>
                   <div className="flex flex-row justify-between">
@@ -1467,18 +1509,20 @@ const Schedule = () => {
                     >
                       {isCheckingMeetingAvailability ? (
                         <>
-                          Checking Available Meeting Links
+                          {t(
+                            "scheduleManagement.sessionDetailsDialog.checkingAvailableMeetingLinks",
+                          )}
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         </>
                       ) : (
-                        "Update Session"
+                        t("scheduleManagement.sessionDetailsDialog.updateSession")
                       )}
                     </Button>
                     <Button
                       variant="destructive"
                       onClick={() => handleRemoveSession(selectedSession.id)}
                     >
-                      Delete Session
+                      {t("scheduleManagement.sessionDetailsDialog.deleteSession")}
                     </Button>
                   </div>
                 </div>
