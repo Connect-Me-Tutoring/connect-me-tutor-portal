@@ -15,7 +15,14 @@
       "undoExpired": "Time To Undo Expired",
       "undoSefError": "Could not undo session exit form",
       "cancellationUndone": "Session cancellation undone",
-      "undoCancelError": "Failed to undo session cancellation"
+      "undoCancelError": "Failed to undo session cancellation",
+      "sessionCancelled": "Session cancelled",
+      "sessionMarkedNoShow": "Session marked as no-show",
+      "sessionUpdatedShort": "Session updated",
+      "sefAlreadySubmitted": "This Session Exit Form was already submitted.",
+      "cancelFailed": "Couldn't cancel the session. Please try again.",
+      "noShowFailed": "Couldn't mark the session as a no-show. Please try again.",
+      "updateFailed": "Couldn't update the session. Please try again."
     }
   },
   "calendar": {
@@ -106,8 +113,8 @@
     },
     "manual": {
       "title": "Tutor Manual",
-      "description": "Manual that tutors can refer to",
-      "body": "This manual contains helpful information for tutors.",
+      "description": "How to use the tutor portal",
+      "body": "Step-by-step help with pairing, sessions, exit forms, enrollments, and hours.",
       "button": "Open Tutor Manual"
     },
     "faqs": {
@@ -145,7 +152,7 @@
     "remaining": "{count, plural, one {# more question in the queue} other {# more questions in the queue}}",
     "lastQuestion": "Last question!",
     "complete": {
-      "title": "Quiz Complete!",
+      "title": "Wahoo! Quiz Completed",
       "subtitle": "You've mastered all the policies & FAQs",
       "questions": "Questions",
       "totalAttempts": "Total Attempts",
@@ -154,7 +161,9 @@
       "perfectBody": "You answered every question correctly on your first try. You're ready to start tutoring!",
       "goodJobBody": "Great job working through the tricky questions! You now have a solid understanding of Connect Me's policies.",
       "retakeQuiz": "Retake Quiz"
-    }
+    },
+    "categoryProtocol": "Protocol",
+    "selectAllThatApply": "Select all that apply"
   },
   "aiChatbot": {
     "pageTitle": "AI Chatbot",

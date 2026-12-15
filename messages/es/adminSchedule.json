@@ -35,7 +35,9 @@
       "complete": "Completada",
       "cancelled": "Cancelada",
       "active": "Activa",
-      "standalone": "Independiente"
+      "standalone": "Independiente",
+      "noShow": "Inasistencia",
+      "unconfirmed": "Sin confirmar"
     },
     "views": {
       "day": "Día",
@@ -76,7 +78,11 @@
       "hours": "horas",
       "minutes": "minutos",
       "meetingLinkLabel": "Enlace de Reunión",
-      "checkingAvailability": "Verificando Disponibilidad de la Reunión"
+      "checkingAvailability": "Verificando Disponibilidad de la Reunión",
+      "dayLabel": "Día",
+      "startTimeLabel": "Hora de inicio (EST)",
+      "endTimeLabel": "Hora de finalización (EST)",
+      "setTimesFirst": "Primero defina la hora de inicio y de finalización"
     },
     "sessionDetailsDialog": {
       "title": "Detalles de la Sesión",
@@ -85,7 +91,8 @@
       "statusOptions": {
         "active": "Activa",
         "complete": "Completada",
-        "cancelled": "Cancelada"
+        "cancelled": "Cancelada",
+        "studentDidNotAttend": "El estudiante no asistió"
       },
       "tutorLabel": "Tutor",
       "studentLabel": "Estudiante",
@@ -99,12 +106,16 @@
       "flags": {
         "questionOrConcern": "pregunta/inquietud",
         "firstSession": "primera sesión",
-        "cancelled": "cancelada"
+        "cancelled": "cancelada",
+        "studentDidNotAttend": "el estudiante no asistió",
+        "unconfirmed": "sin confirmar"
       },
       "viewParticipation": "Ver Participación de la Sesión",
       "checkingAvailableMeetingLinks": "Verificando Enlaces de Reunión Disponibles",
       "updateSession": "Actualizar Sesión",
-      "deleteSession": "Eliminar Sesión"
+      "deleteSession": "Eliminar Sesión",
+      "firstSessionBadge": "Primera sesión",
+      "subjectLabel": "Materia: {subject}"
     },
     "toasts": {
       "sessionsLoadError": "No se pudieron cargar las sesiones",
@@ -120,7 +131,8 @@
       "sessionUpdated": "Sesión actualizada correctamente",
       "sessionUpdateFailed": "No se pudo actualizar la sesión",
       "sessionAdded": "Sesión agregada",
-      "sessionAddError": "No se pudo agregar la sesión"
+      "sessionAddError": "No se pudo agregar la sesión",
+      "addSessionsFailedFallback": "No se pudieron agregar las sesiones. Inténtelo de nuevo."
     }
   },
   "hqSchedule": {
@@ -160,7 +172,8 @@
       "eventSaved": "Evento guardado",
       "eventSaveError": "No se pudo guardar el evento",
       "eventUpdated": "Evento actualizado",
-      "eventUpdateError": "No se pudo actualizar el evento"
+      "eventUpdateError": "No se pudo actualizar el evento",
+      "loadSchedulesFallback": "No se pudieron cargar los horarios. Inténtelo de nuevo."
     }
   },
   "hoursManager": {
@@ -183,7 +196,9 @@
         "additionalTutoringHours": "Horas Adicionales de Tutoría",
         "schoolTutoring": "Tutoría Escolar",
         "biweeklyMeeting": "Reunión Quincenal",
-        "other": "Otro"
+        "other": "Otro",
+        "marketing": "Mercadeo",
+        "volunteer": "Voluntariado"
       },
       "datePlaceholder": "Fecha",
       "hoursPlaceholder": "Horas",

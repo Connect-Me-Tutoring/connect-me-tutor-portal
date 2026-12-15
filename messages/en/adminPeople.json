@@ -55,7 +55,12 @@
       "reactivateSuccess": "Student reactivated successfully",
       "reactivateError": "Failed to deactivate student",
       "resendSuccess": "Resent Email Confirmation",
-      "resendError": "Failed to resend email"
+      "resendError": "Failed to resend email",
+      "addErrorFallback": "Failed to add student. Please try again.",
+      "addErrorRequiredFields": "Failed to add student. Please fill in all required fields.",
+      "deactivateDone": "Student deactivated",
+      "reactivateDone": "Student reactivated",
+      "reactivateFailed": "Failed to reactivate student"
     }
   },
   "tutorList": {
@@ -102,7 +107,12 @@
       "deactivateSuccess": "Tutor deactivated successfully",
       "deactivateError": "Failed to deactivate tutor",
       "editSuccess": "Tutor Edited Successfully",
-      "editError": "Failed to edit tutor"
+      "editError": "Failed to edit tutor",
+      "addErrorRequiredFields": "Failed to add tutor. Please fill in all required fields.",
+      "addErrorFallback": "Failed to add tutor. Please try again.",
+      "deactivateDone": "Tutor deactivated",
+      "reactivateDone": "Tutor reactivated",
+      "reactivateError": "Failed to reactivate tutor"
     }
   },
   "forms": {
@@ -301,9 +311,30 @@
     },
     "deleteTutor": {
       "trigger": "Delete Tutor",
-      "dialogTitle": "Select a Tutor to Delete",
-      "tutorLabel": "Tutor",
-      "confirm": "Confirm Deletion"
+      "dialogTitle": "Delete Tutor — onboarding recovery only",
+      "confirm": "Permanently Delete Tutor",
+      "dialogDescription": "Deactivate Tutor is the standard option for removing portal access while keeping tutoring records.",
+      "warning": {
+        "recommendDeactivate": "WE HIGHLY RECOMMEND DEACTIVATING TUTORS INSTEAD OF DELETING THEM.",
+        "lastResort": "Permanent deletion should only be used as a last-resort troubleshooting measure for onboarding issues, specifically when a newly registered tutor is unable to access the portal for the first time and all standard account recovery methods have failed.",
+        "permanent": "Deleting a tutor may permanently remove associated records, including enrollments, pairings, tutoring hours, and session associations. This action cannot be undone.",
+        "existingActivity": "For tutors who have already begun tutoring or have existing activity, use Deactivate Tutor instead."
+      },
+      "confirmationLegend": "Onboarding recovery confirmation",
+      "searchLabel": "Search tutors by name or email",
+      "comboboxCategory": "tutors to delete",
+      "selected": "Selected:",
+      "reasonLabel": "Onboarding issue and attempted recovery methods",
+      "reasonPlaceholder": "Describe the first portal access failure and why the recovery attempts failed.",
+      "reasonHint": "At least 20 characters. This reason is saved in the deletion audit.",
+      "firstAccessCheckbox": "This newly registered tutor has never successfully accessed the portal and needs a first-access onboarding reset.",
+      "recoveryCheckbox": "I have attempted all standard account recovery methods and they have failed.",
+      "emailConfirmLabel": "Type the tutor’s email address to confirm permanent deletion",
+      "cancel": "Cancel",
+      "deleting": "Deleting Tutor…",
+      "errors": {
+        "deletionFailed": "Unable to complete deletion. Refresh All Tutors before retrying or reinviting."
+      }
     },
     "manageTutorSessions": {
       "trigger": "Manage Sessions",
@@ -352,6 +383,7 @@
     "indochina": "Indochina Time (UTC+7)",
     "china": "China Standard Time (UTC+8)",
     "japan": "Japan Standard Time (UTC+9)",
-    "australianEastern": "Australian Eastern Standard Time (UTC+10)"
+    "australianEastern": "Australian Eastern Standard Time (UTC+10)",
+    "afghanistan": "Afghanistan Time (UTC+4:30)"
   }
 }

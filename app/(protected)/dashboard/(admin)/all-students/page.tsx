@@ -7,7 +7,7 @@ import { getTranslations } from "next-intl/server";
 async function MyStudentsData() {
   const students = await getAllProfiles("Student", "created_at", false);
 
-  return <StudentList initialStudents={students} />;
+  return <StudentList initialStudents={students ?? []} />;
 }
 
 export default async function MyStudentsPage() {
@@ -18,7 +18,7 @@ export default async function MyStudentsPage() {
       <h1 className="text-3xl font-bold mb-6">{t("heading")}</h1>
 
       <div className="flex space-x-6">
-        <div className="flex-grow bg-white rounded-lg shadow p-6">
+        <div className="flex-grow min-w-0 bg-white rounded-lg shadow p-6">
           <Suspense fallback={<SkeletonTable />}>
             <MyStudentsData />
           </Suspense>

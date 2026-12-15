@@ -12,7 +12,9 @@
       "updateError": "Failed to update session",
       "sessionMarkedComplete": "Session Marked Complete",
       "questionConcernError": "Unable to record question or concern",
-      "exitFormError": "Failed to record Session Exit Form"
+      "exitFormError": "Failed to record Session Exit Form",
+      "sessionCancelled": "Session cancelled",
+      "exitFormAlreadySubmitted": "This Session Exit Form was already submitted."
     },
     "errors": {
       "unknown": "An unknown error occurred"
@@ -43,7 +45,8 @@
         "meeting": "Meeting",
         "feedback": "Feedback",
         "actions": "Actions",
-        "meetingNotes": "Meeting Notes"
+        "meetingNotes": "Meeting Notes",
+        "status": "Status"
       },
       "status": {
         "active": "Active",

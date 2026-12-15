@@ -41,9 +41,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   Circle,
-  CircleCheckBig,
-  CircleX,
-  Clock,
   Loader2,
   ChevronsLeft,
   ChevronsRight,
@@ -56,11 +53,13 @@ import {
   CalendarX,
   Video,
 } from "lucide-react";
+import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import { format, parseISO, isAfter } from "date-fns";
 import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
 import CancellationForm from "../../tutor/components/CancellationForm";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 // import SessionExitForm from "./SessionExitForm";
 // import RescheduleForm from "./RescheduleDialog";
 // import CancellationForm from "./CancellationForm";
@@ -91,6 +90,8 @@ interface CurrentSessionTableProps {
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
+    subject: string,
+    category?: string,
   ) => void;
   handlePageChange: (page: number) => void;
   handleRowsPerPageChange: (value: string) => void;
@@ -102,6 +103,7 @@ const CurrentSessionsTable = ({
 }: {
   handleStatusChange: (session: Session) => void;
 }) => {
+  const timeZone = useSessionTimeZone();
   const SC = useDashboardContext();
   const t = useTranslations("student.tables.common");
 
@@ -111,7 +113,7 @@ const CurrentSessionsTable = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("headers.markStatus")}</TableHead>
+              <TableHead>{t("headers.status")}</TableHead>
               <TableHead>{t("headers.date")}</TableHead>
               <TableHead>{t("headers.title")}</TableHead>
               <TableHead>{t("headers.tutor")}</TableHead>
@@ -121,29 +123,12 @@ const CurrentSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {SC.currentSessions.map((session, index) => (
-              <TableRow key={index}>
+            {SC.currentSessions.map((session) => (
+              <TableRow key={session.id}>
                 <TableCell>
-                  {session.status === "Active" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                      <Clock size={14} className="mr-1" />
-                      {t("status.active")}
-                    </span>
-                  ) : session.status === "Complete" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200">
-                      <CircleCheckBig size={14} className="mr-1" />
-                      {t("status.complete")}
-                    </span>
-                  ) : session.status === "Cancelled" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-                      <CircleX size={14} className="mr-1" />
-                      {t("status.cancelled")}
-                    </span>
-                  ) : (
-                    ""
-                  )}
+                  <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   {t("sessionTitle", {
                     firstName: session.tutor?.firstName ?? "",
@@ -207,8 +192,8 @@ const CurrentSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {SC.currentSessions.map((session, index) => (
-          <MobileCard key={index}>
+        {SC.currentSessions.map((session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 {t("sessionTitle", {
@@ -216,26 +201,11 @@ const CurrentSessionsTable = ({
                   lastName: session.tutor?.lastName ?? "",
                 })}
               </div>
-              {session.status === "Active" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
-                  <Clock size={14} className="mr-1" />
-                  {t("status.active")}
-                </span>
-              ) : session.status === "Complete" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200 whitespace-nowrap">
-                  <CircleCheckBig size={14} className="mr-1" />
-                  {t("status.complete")}
-                </span>
-              ) : session.status === "Cancelled" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200 whitespace-nowrap">
-                  <CircleX size={14} className="mr-1" />
-                  {t("status.cancelled")}
-                </span>
-              ) : (
-                ""
-              )}
+              <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm">
               {session?.meeting?.meetingId ? (
                 <button

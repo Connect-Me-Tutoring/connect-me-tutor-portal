@@ -40,14 +40,14 @@ import {
   ChevronsRight,
   ChevronLeft,
   ChevronRight,
-  CircleCheckBig,
-  CircleX,
   TableCellsMerge,
 } from "lucide-react";
+import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import { format, parseISO, isAfter } from "date-fns";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface SessionsTableProps {
   paginatedSessions: Session[];
@@ -75,6 +75,7 @@ const CompletedSessionsTable = ({
   handlePageChange,
   handleRowsPerPageChange,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
   const SC = useDashboardContext();
   const t = useTranslations("student.tables.common");
@@ -85,7 +86,7 @@ const CompletedSessionsTable = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("headers.markStatus")}</TableHead>
+              <TableHead>{t("headers.status")}</TableHead>
               <TableHead>{t("headers.date")}</TableHead>
               <TableHead>{t("headers.title")}</TableHead>
               <TableHead>{t("headers.tutor")}</TableHead>
@@ -96,21 +97,9 @@ const CompletedSessionsTable = ({
             {paginatedSessions.map((session: Session, index: number) => (
               <TableRow key={index}>
                 <TableCell>
-                  {session.status === "Complete" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200">
-                      <CircleCheckBig size={14} className="mr-1" />
-                      {t("status.complete")}
-                    </span>
-                  ) : session.status === "Cancelled" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-                      <CircleX size={14} className="mr-1" />
-                      {t("status.cancelled")}
-                    </span>
-                  ) : (
-                    ""
-                  )}
+                  <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   {t("sessionTitle", {
                     firstName: session.tutor?.firstName ?? "",
@@ -138,6 +127,9 @@ const CompletedSessionsTable = ({
                       <DialogHeader>
                         <DialogTitle>{t("headers.meetingNotes")}</DialogTitle>
                       </DialogHeader>
+                      {SC.selectedSession?.subject && (
+                        <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                      )}
                       <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
                     </DialogContent>
                   </Dialog>
@@ -164,9 +156,7 @@ const CompletedSessionsTable = ({
                 <SelectItem value="20">20</SelectItem>
               </SelectContent>
             </Select>
-            <span>
-              {t("pageOf", { page: SC.currentPagePastSessions, total: totalPages })}
-            </span>
+            <span>{t("pageOf", { page: SC.currentPagePastSessions, total: totalPages })}</span>
             <div className="flex space-x-1">
               <Button
                 variant="ghost"
@@ -214,21 +204,11 @@ const CompletedSessionsTable = ({
                   lastName: session.tutor?.lastName ?? "",
                 })}
               </div>
-              {session.status === "Complete" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200 whitespace-nowrap">
-                  <CircleCheckBig size={14} className="mr-1" />
-                  {t("status.complete")}
-                </span>
-              ) : session.status === "Cancelled" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200 whitespace-nowrap">
-                  <CircleX size={14} className="mr-1" />
-                  {t("status.cancelled")}
-                </span>
-              ) : (
-                ""
-              )}
+              <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <Dialog open={isMeetingNotesOpen} onOpenChange={setIsMeetingNotesOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -246,6 +226,9 @@ const CompletedSessionsTable = ({
                 <DialogHeader>
                   <DialogTitle>{t("headers.meetingNotes")}</DialogTitle>
                 </DialogHeader>
+                {SC.selectedSession?.subject && (
+                  <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                )}
                 <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
               </DialogContent>
             </Dialog>

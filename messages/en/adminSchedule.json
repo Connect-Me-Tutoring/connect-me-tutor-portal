@@ -35,7 +35,9 @@
       "complete": "Complete",
       "cancelled": "Cancelled",
       "active": "Active",
-      "standalone": "Standalone"
+      "standalone": "Standalone",
+      "noShow": "No-show",
+      "unconfirmed": "Unconfirmed"
     },
     "views": {
       "day": "Day",
@@ -76,7 +78,11 @@
       "hours": "hours",
       "minutes": "minutes",
       "meetingLinkLabel": "Meeting Link",
-      "checkingAvailability": "Checking Meeting Availability"
+      "checkingAvailability": "Checking Meeting Availability",
+      "dayLabel": "Day",
+      "startTimeLabel": "Start Time (EST)",
+      "endTimeLabel": "End Time (EST)",
+      "setTimesFirst": "Set a start and end time first"
     },
     "sessionDetailsDialog": {
       "title": "Session Details",
@@ -85,7 +91,8 @@
       "statusOptions": {
         "active": "Active",
         "complete": "Complete",
-        "cancelled": "Cancelled"
+        "cancelled": "Cancelled",
+        "studentDidNotAttend": "Student Did Not Attend"
       },
       "tutorLabel": "Tutor",
       "studentLabel": "Student",
@@ -99,12 +106,16 @@
       "flags": {
         "questionOrConcern": "question/concern",
         "firstSession": "first session",
-        "cancelled": "cancelled"
+        "cancelled": "cancelled",
+        "studentDidNotAttend": "student did not attend",
+        "unconfirmed": "unconfirmed"
       },
       "viewParticipation": "View Session Participation",
       "checkingAvailableMeetingLinks": "Checking Available Meeting Links",
       "updateSession": "Update Session",
-      "deleteSession": "Delete Session"
+      "deleteSession": "Delete Session",
+      "firstSessionBadge": "First Session",
+      "subjectLabel": "Subject: {subject}"
     },
     "toasts": {
       "sessionsLoadError": "Failed to load sessions",
@@ -120,7 +131,8 @@
       "sessionUpdated": "Session updated successfully",
       "sessionUpdateFailed": "Failed to update session",
       "sessionAdded": "Added Session",
-      "sessionAddError": "Unable to add session"
+      "sessionAddError": "Unable to add session",
+      "addSessionsFailedFallback": "Failed to add sessions. Please try again."
     }
   },
   "hqSchedule": {
@@ -160,7 +172,8 @@
       "eventSaved": "Event saved",
       "eventSaveError": "Failed to save event",
       "eventUpdated": "Event updated",
-      "eventUpdateError": "Failed to update event"
+      "eventUpdateError": "Failed to update event",
+      "loadSchedulesFallback": "Failed to load schedules. Please try again."
     }
   },
   "hoursManager": {
@@ -183,7 +196,9 @@
         "additionalTutoringHours": "Additional Tutoring Hours",
         "schoolTutoring": "School Tutoring",
         "biweeklyMeeting": "Biweekly Meeting",
-        "other": "Other"
+        "other": "Other",
+        "marketing": "Marketing",
+        "volunteer": "Volunteer"
       },
       "datePlaceholder": "Date",
       "hoursPlaceholder": "Hours",

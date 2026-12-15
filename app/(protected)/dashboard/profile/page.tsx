@@ -28,7 +28,7 @@ import {
   Languages,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { updateProfile } from "@/lib/actions/user/actions";
+import { updateProfile } from "@/lib/actions/user/client.actions";
 import { updateProfileDetails } from "@/lib/actions/profile/client.actions";
 import { createClient } from "@/lib/supabase/client";
 import { useFetchProfile } from "@/hooks/auth";
@@ -182,9 +182,7 @@ export default function ProfileUpdateForm() {
                   <Calendar className="h-5 w-5 text-blue-600" />
                   {t("profilePage.availability.cardTitle")}
                 </CardTitle>
-                <CardDescription>
-                  {t("profilePage.availability.cardDescription")}
-                </CardDescription>
+                <CardDescription>{t("profilePage.availability.cardDescription")}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {availability.map((slot, index) => (

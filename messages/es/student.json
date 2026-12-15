@@ -12,7 +12,9 @@
       "updateError": "No se pudo actualizar la sesión",
       "sessionMarkedComplete": "Sesión marcada como completada",
       "questionConcernError": "No se pudo registrar la pregunta o inquietud",
-      "exitFormError": "No se pudo registrar el formulario de salida de la sesión"
+      "exitFormError": "No se pudo registrar el formulario de salida de la sesión",
+      "sessionCancelled": "Sesión cancelada",
+      "exitFormAlreadySubmitted": "Este formulario de salida de sesión ya fue enviado."
     },
     "errors": {
       "unknown": "Ocurrió un error desconocido"
@@ -43,7 +45,8 @@
         "meeting": "Reunión",
         "feedback": "Comentarios",
         "actions": "Acciones",
-        "meetingNotes": "Notas de la Reunión"
+        "meetingNotes": "Notas de la Reunión",
+        "status": "Estado"
       },
       "status": {
         "active": "Activa",

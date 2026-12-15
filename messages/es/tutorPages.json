@@ -15,7 +15,14 @@
       "undoExpired": "El tiempo para deshacer expiró",
       "undoSefError": "No se pudo deshacer el formulario de salida de sesión",
       "cancellationUndone": "Cancelación de sesión deshecha",
-      "undoCancelError": "No se pudo deshacer la cancelación de la sesión"
+      "undoCancelError": "No se pudo deshacer la cancelación de la sesión",
+      "sessionCancelled": "Sesión cancelada",
+      "sessionMarkedNoShow": "Sesión marcada como inasistencia",
+      "sessionUpdatedShort": "Sesión actualizada",
+      "sefAlreadySubmitted": "Este formulario de salida de sesión ya fue enviado.",
+      "cancelFailed": "No se pudo cancelar la sesión. Inténtelo de nuevo.",
+      "noShowFailed": "No se pudo marcar la sesión como inasistencia. Inténtelo de nuevo.",
+      "updateFailed": "No se pudo actualizar la sesión. Inténtelo de nuevo."
     }
   },
   "calendar": {
@@ -106,8 +113,8 @@
     },
     "manual": {
       "title": "Guía del Tutor",
-      "description": "Guía de referencia para los tutores",
-      "body": "Esta guía contiene información útil para los tutores.",
+      "description": "Cómo usar el portal de tutores",
+      "body": "Ayuda paso a paso con emparejamientos, sesiones, formularios de salida, inscripciones y horas.",
       "button": "Abrir Guía del Tutor"
     },
     "faqs": {
@@ -145,7 +152,7 @@
     "remaining": "{count, plural, one {queda # pregunta más} other {quedan # preguntas más}}",
     "lastQuestion": "¡Última pregunta!",
     "complete": {
-      "title": "¡Cuestionario Completado!",
+      "title": "¡Bravo! Cuestionario completado",
       "subtitle": "Has dominado todas las políticas y preguntas frecuentes",
       "questions": "Preguntas",
       "totalAttempts": "Intentos Totales",
@@ -154,7 +161,9 @@
       "perfectBody": "Respondiste todas las preguntas correctamente en tu primer intento. ¡Estás listo para comenzar a dar tutorías!",
       "goodJobBody": "¡Buen trabajo con las preguntas difíciles! Ahora tienes un conocimiento sólido de las políticas de Connect Me.",
       "retakeQuiz": "Repetir Cuestionario"
-    }
+    },
+    "categoryProtocol": "Protocolo",
+    "selectAllThatApply": "Seleccione todas las que correspondan"
   },
   "aiChatbot": {
     "pageTitle": "Chatbot de IA",

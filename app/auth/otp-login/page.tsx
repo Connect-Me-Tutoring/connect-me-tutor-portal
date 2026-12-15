@@ -8,6 +8,7 @@ import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
+import { classifyOtpSendError, otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -22,6 +23,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/utils/error";
 
 function OTPLogin() {
   const router = useRouter();
@@ -40,7 +42,10 @@ function OTPLogin() {
 
   const otpSchema = z.object({
     email: z.string().email(),
-    token: z.string().min(6, { message: t("errors.otpLength") }).max(6),
+    token: z
+      .string()
+      .min(6, { message: t("errors.otpLength") })
+      .max(6),
   });
 
   const emailForm = useForm<z.infer<typeof emailSchema>>({
@@ -85,17 +90,27 @@ function OTPLogin() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: values.email,
-        // options: {
-        // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        // },
+        options: {
+          // Accounts are created by admins only; never sign up a new email from here.
+          shouldCreateUser: false,
+          // emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
       });
 
-      if (error) {
-        toast.error(error.message);
+      // Unknown emails count as sent so the page doesn't reveal which emails have accounts.
+      // If a code went out moments ago (e.g. the page was reloaded), that code still
+      // works, so go to the code step instead of leaving them stuck on this one.
+      const outcome = classifyOtpSendError(error);
+      if (outcome.kind === "rate_limited" || outcome.kind === "failed") {
+        toast.error(otpSendErrorMessage(outcome)!);
         throw error;
       }
 
-      toast.success(t("toasts.otpSent"));
+      if (outcome.kind === "recently_sent") {
+        toast(otpSendErrorMessage(outcome)!);
+      } else {
+        toast.success(t("toasts.otpSentIfExists"));
+      }
       setOtpSent(true);
       emailForm.reset();
 
@@ -124,8 +139,8 @@ function OTPLogin() {
       });
 
       if (error) {
-        toast.error(error.message);
-        throw error;
+        toast.error(getErrorMessage(error, "Invalid code. Please check and try again."));
+        return;
       }
 
       if (session) {

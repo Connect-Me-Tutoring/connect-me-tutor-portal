@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 import {
   format,
   startOfMonth,
@@ -45,11 +46,12 @@ import {
   getEventsWithTutorMonth,
   createEvent,
   createEventsBatch,
-  removeEvent,
 } from "@/lib/actions/admin.actions";
+import { removeEvent } from "@/lib/actions/event/server.actions";
 import { getEvents } from "@/lib/actions/event/client.actions";
 import { getTutorSessions } from "@/lib/actions/tutor/actions";
 import { Profile, Session, Event } from "@/types";
+import { Constants } from "@/types/database.types";
 import { toast, Toaster } from "react-hot-toast";
 import { Combobox } from "../ui/combobox";
 import { Combobox2 } from "../ui/combobox2";
@@ -76,6 +78,34 @@ import { useEvents } from "@/hooks/events";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
+
+// Event types offered when adding an event, from the generated enum.
+const EVENT_TYPE_OPTIONS = Constants.public.Enums.event_type;
+
+// Message keys (under hoursManager.addEventDialog.types) for each event type.
+const EVENT_TYPE_LABEL_KEYS: Record<(typeof EVENT_TYPE_OPTIONS)[number], string> = {
+  "Sub Hotline": "subHotline",
+  "Tutor Referral": "tutorReferral",
+  "Additional Tutoring Hours": "additionalTutoringHours",
+  "School Tutoring": "schoolTutoring",
+  "Biweekly Meeting": "biweeklyMeeting",
+  Other: "other",
+  Marketing: "marketing",
+  Volunteer: "volunteer",
+};
+
+// Label for the tutor pickers. Duplicate profiles can share a name and email,
+// so include role, status, start date and a short profile id to tell them apart
+// (the combobox also matches items by label, so labels must be unique).
+const tutorPickerLabel = (tutor: Profile) => {
+  const details = [
+    tutor.role,
+    tutor.status,
+    tutor.startDate ? `started ${tutor.startDate.slice(0, 10)}` : null,
+    `ID ${tutor.id.slice(0, 8)}`,
+  ].filter(Boolean);
+  return `${tutor.firstName} ${tutor.lastName} - ${tutor.email} (${details.join(", ")})`;
+};
 
 const HoursManager = () => {
   const t = useTranslations("adminSchedule");
@@ -750,7 +780,7 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
                       onValueChange={(value) => setNewEvent({ ...newEvent, tutorId: value })}
@@ -763,27 +793,16 @@ const HoursManager = () => {
                       }}
                     >
                       <SelectTrigger className="">
-                        <SelectValue placeholder={t("hoursManager.addEventDialog.typePlaceholder")} />
+                        <SelectValue
+                          placeholder={t("hoursManager.addEventDialog.typePlaceholder")}
+                        />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="Tutor Referral">
-                          {t("hoursManager.addEventDialog.types.tutorReferral")}
-                        </SelectItem>
-                        <SelectItem value="Sub Hotline">
-                          {t("hoursManager.addEventDialog.types.subHotline")}
-                        </SelectItem>
-                        <SelectItem value="Additional Tutoring Hours">
-                          {t("hoursManager.addEventDialog.types.additionalTutoringHours")}
-                        </SelectItem>
-                        <SelectItem value="School Tutoring">
-                          {t("hoursManager.addEventDialog.types.schoolTutoring")}
-                        </SelectItem>
-                        <SelectItem value="Biweekly Meeting">
-                          {t("hoursManager.addEventDialog.types.biweeklyMeeting")}
-                        </SelectItem>
-                        <SelectItem value="Other">
-                          {t("hoursManager.addEventDialog.types.other")}
-                        </SelectItem>
+                        {EVENT_TYPE_OPTIONS.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {t(`hoursManager.addEventDialog.types.${EVENT_TYPE_LABEL_KEYS[type]}`)}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <Input
@@ -830,7 +849,7 @@ const HoursManager = () => {
                         // .filter((student) => student.status === "Active")
                         .map((tutor) => ({
                           value: tutor.id,
-                          label: `${tutor.firstName} ${tutor.lastName} - ${tutor.email}`,
+                          label: tutorPickerLabel(tutor),
                         }))}
                       category="tutor"
                       onValueChange={(value) => handleFetchEvents(value)}
@@ -1041,7 +1060,13 @@ const HoursManager = () => {
                 {filteredTutors.map((tutor) => (
                   <TableRow key={tutor.id}>
                     <TableCell className="sticky left-0 z-10 bg-white">
-                      {tutor.firstName} {tutor.lastName}
+                      <Link
+                        href={`/dashboard/hours-manager/${tutor.id}`}
+                        className="block text-blue-700 hover:underline"
+                        title="View event history"
+                      >
+                        {tutor.firstName} {tutor.lastName}
+                      </Link>
                     </TableCell>
                     {allTimeView ? (
                       <>

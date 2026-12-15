@@ -35,6 +35,7 @@ const TimeZoneSelector = ({ profile, handleTimeZone }: TimeZoneSelectorProps) =>
         <SelectItem value="UTC+02">{t("easternEuropean")}</SelectItem>
         <SelectItem value="UTC+03">{t("easternEuropeanSummer")}</SelectItem>
         <SelectItem value="UTC+04">{t("moscow")}</SelectItem>
+        <SelectItem value="UTC+04:30">{t("afghanistan")}</SelectItem>
         <SelectItem value="UTC+05">{t("pakistan")}</SelectItem>
         <SelectItem value="UTC+05:30">{t("indian")}</SelectItem>
         <SelectItem value="UTC+06">{t("bangladesh")}</SelectItem>

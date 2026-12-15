@@ -4,7 +4,6 @@ import { Enrollment, Meeting, Session } from "@/types";
 import type { Database } from "@/types/database.types";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
-import { toast } from "react-hot-toast";
 import { Client } from "@upstash/qstash";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import {
@@ -13,6 +12,7 @@ import {
   requireAuthenticatedProfile,
   requireEnrollmentAccess,
   requireSessionAccess,
+  requireSessionAccessById,
   requireStudentProfileAccess,
   requireTutorProfileAccess,
 } from "../auth/authz.server";
@@ -28,17 +28,24 @@ import { normalizeZoomParticipationEvents } from "@/lib/zoom/participation-norma
 import { tableToInterfaceEnrollments, tableToInterfaceSessions } from "../../utils/type-utils";
 import {
   deleteScheduledEmailBeforeSessions,
-  sendScheduledEmailsBeforeSessions,
   sendStudentSessionCancellationEmail,
   sendTutorSessionCancellationEmail,
   updateScheduledEmailBeforeSessions,
 } from "../email/server.actions";
-import { logError } from "@/lib/posthog";
+import { logDestructiveActivity, logError, logEvent } from "@/lib/posthog";
+import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import {
+  buildSessionDeletionSnapshot,
+  SESSION_DELETION_AUDIT_SELECT,
+} from "@/lib/audit/deletion-audit";
 
 import { startOfWeek, endOfWeek, subDays, parseISO, format, addDays } from "date-fns"; // Only use date-fns
 
 import * as DateFNS from "date-fns-tz";
 import { ZoomSessionResolution } from "./actions";
+import { assertRoomFreeForSession } from "../meeting/room-conflicts.server";
+import { getErrorMessage } from "@/lib/utils/error";
+import { getEasternWeekDays } from "@/lib/utils/timezone";
 const { fromZonedTime } = DateFNS;
 
 async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
@@ -79,6 +86,7 @@ export async function addSessionsForCron(
   try {
     // Cron context has no user session; callers must gate with isCronRequestAuthorized.
     const supabase = await createAdminClient();
+    const now = new Date();
     const weekStart = parseISO(weekStartString);
     const weekEnd = parseISO(weekEndString);
 
@@ -151,24 +159,10 @@ export async function addSessionsForCron(
       }
 
       const startDate_asDate = new Date(startDate);
-      let currentDate = new Date(weekStart);
       const dayLower = day.toLowerCase();
 
-      while (currentDate <= weekEnd) {
-        const currentDay = format(currentDate, "EEEE").toLowerCase();
-
-        if (currentDay !== dayLower) {
-          currentDate = addDays(currentDate, 1);
-          continue;
-        }
-
-        if (currentDate < weekStart) {
-          currentDate = addDays(currentDate, 7);
-        }
-
-        if (currentDate > weekEnd) {
-          currentDate = addDays(currentDate, -7);
-        }
+      for (const { date: sessionDay, day: weekday } of getEasternWeekDays(weekStart)) {
+        if (weekday !== dayLower) continue;
 
         try {
           const [startHour, startMinute] = startTime.split(":").map(Number);
@@ -178,8 +172,18 @@ export async function addSessionsForCron(
             throw new Error(`Invalid time format: start=${startTime}, end=${endTime}`);
           }
 
-          const dateString = `${format(currentDate, "yyyy-MM-dd")}T${startTime}:00`;
+          if (!isEnrollmentSessionDate(enrollment, sessionDay)) {
+            continue;
+          }
+
+          const dateString = `${sessionDay}T${startTime}:00`;
           const sessionStartTime = fromZonedTime(dateString, "America/New_York");
+
+          // Never backfill: a session created after its slot has passed is flipped to
+          // Unconfirmed by markUnconfirmedSEFCron and counts as a missed exit form.
+          if (sessionStartTime < now) {
+            continue;
+          }
 
           if (sessionStartTime < startDate_asDate) {
             throw new Error("Session occurs before start date");
@@ -208,13 +212,17 @@ export async function addSessionsForCron(
           console.error("Error processing time for %s %s-%s:", day, startTime, endTime, err);
           await logError(err, { enrollment_id: id, day, startTime, endTime }, "session_error");
         }
-
-        currentDate = addDays(currentDate, 1);
       }
     }
 
     if (sessionsToCreate.length > 0) {
-      const { data, error } = await supabase.from(Table.Sessions).insert(sessionsToCreate).select(`
+      // A single slot that already has a row (unique_sessions: tutor_id, student_id, date)
+      // used to fail the whole batch with a 409, so the week got no sessions at all (seen on
+      // the 2026-11-01 run). Skip existing slots instead; only new rows are returned.
+      const { data, error } = await supabase.from(Table.Sessions).upsert(sessionsToCreate, {
+        onConflict: "tutor_id,student_id,date",
+        ignoreDuplicates: true,
+      }).select(`
           *,
           student:Profiles!student_id(*),
           tutor:Profiles!tutor_id(*),
@@ -422,7 +430,7 @@ export async function cancelSession(session: Session, actor: "tutor" | "student"
 }
 
 export async function removeSessionServer(sessionId: string, updateEmail: boolean = true) {
-  await requireAdmin();
+  const auth = await requireAdmin();
   const supabase = await createAdminClient();
 
   const { error: notificationError } = await supabase
@@ -439,9 +447,32 @@ export async function removeSessionServer(sessionId: string, updateEmail: boolea
 
   if (participantEventError) throw participantEventError;
 
-  const { error: sessionError } = await supabase.from(Table.Sessions).delete().eq("id", sessionId);
+  const { data: deletedSession, error: sessionError } = await supabase
+    .from(Table.Sessions)
+    .delete()
+    .eq("id", sessionId)
+    .select(SESSION_DELETION_AUDIT_SELECT)
+    .maybeSingle();
 
   if (sessionError) throw sessionError;
+
+  // Already deleted (e.g. another admin got there first): nothing new to audit, but the
+  // scheduled reminder cleanup below is still safe to run.
+  if (deletedSession) {
+    await logDestructiveActivity({
+      actor: {
+        type: "user",
+        userId: auth.user.id,
+        profileId: auth.profile.id,
+        role: auth.profile.role,
+      },
+      source: "removeSessionServer",
+      reason: "manual_session_deletion",
+      resourceType: "session",
+      resourceId: sessionId,
+      deletedObject: buildSessionDeletionSnapshot(deletedSession),
+    });
+  }
 
   if (updateEmail) {
     await deleteScheduledEmailBeforeSessions(sessionId);
@@ -1245,6 +1276,15 @@ export async function rescheduleSession(
   if (!existing) {
     throw new Error("Session not found");
   }
+  // No meetingId means the session keeps its current room, which still has to be free at
+  // the new time.
+  const roomId = meetingId || existing.meeting?.id;
+  if (roomId) {
+    await assertRoomFreeForSession(
+      { meetingId: roomId, date: newDate, durationHours: existing.duration || 1 },
+      { sessionId, enrollmentId: existing.enrollmentId },
+    );
+  }
   const supabase = await createClient();
   try {
     const { data: sessionData, error } = await supabase
@@ -1264,9 +1304,12 @@ export async function rescheduleSession(
 
     if (error) throw error;
 
+    // The session has already moved, so a notification failure must not surface as a
+    // failed reschedule. previous_date comes from the pre-update row; sessionData.date
+    // is already the new date.
     const { error: notificationError } = await supabase.from("Notifications").insert({
       session_id: sessionId,
-      previous_date: sessionData.date,
+      previous_date: existing.date,
       suggested_date: newDate,
       tutor_id: sessionData.tutor_id,
       student_id: sessionData.student_id,
@@ -1274,7 +1317,13 @@ export async function rescheduleSession(
       status: "Active",
     });
 
-    if (notificationError) throw notificationError;
+    if (notificationError) {
+      await logError(
+        notificationError,
+        { function: "rescheduleSession", step: "notification", session_id: sessionId },
+        "session_error",
+      );
+    }
     if (sessionData) {
       return tableToInterfaceSessions(sessionData);
     }
@@ -1284,6 +1333,90 @@ export async function rescheduleSession(
     throw error;
   }
 }
+export type EditSessionResult = { ok: true; session: Session } | { ok: false; error: string };
+
+const EDIT_SESSION_FALLBACK_ERROR = "Couldn't update the session. Please try again.";
+
+/**
+ * Tutor edit of a session's date and Zoom link. Writes only those two columns: duration and
+ * participants are admin-only (guard_session_columns), so resending them from a stale client
+ * copy made tutor saves fail. Returns the outcome instead of throwing because Next.js redacts
+ * thrown server-action errors in production, which would hide e.g. the room-taken message.
+ */
+export async function editSession(
+  sessionId: string,
+  date: string,
+  meetingId: string,
+): Promise<EditSessionResult> {
+  try {
+    const requestedDate = new Date(date);
+    if (!date || Number.isNaN(requestedDate.getTime())) {
+      return { ok: false, error: "Please choose a valid date and time." };
+    }
+    if (!meetingId) {
+      return { ok: false, error: "Please choose a Zoom link." };
+    }
+
+    const supabase = await createClient();
+    const { data: existing, error: existingError } = await supabase
+      .from(Table.Sessions)
+      .select("id, tutor_id, enrollment_id, status, duration")
+      .eq("id", sessionId)
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+    if (!existing) return { ok: false, error: "Session not found." };
+
+    // Only the session's tutor (or an admin) may edit it, not its student.
+    await requireSessionAccess({ tutor_id: existing.tutor_id });
+
+    if (existing.status !== "Active") {
+      return { ok: false, error: "Only active sessions can be edited." };
+    }
+
+    await assertRoomFreeForSession(
+      { meetingId, date: requestedDate.toISOString(), durationHours: existing.duration || 1 },
+      { sessionId, enrollmentId: existing.enrollment_id },
+    );
+
+    const { data, error } = await supabase
+      .from(Table.Sessions)
+      .update({ date: requestedDate.toISOString(), meeting_id: meetingId })
+      .eq("id", sessionId)
+      // Repeat the Active check in the write: the session may have been cancelled or completed
+      // (another tab, the SEF) since it was read above.
+      .eq("status", "Active")
+      .select(
+        `*,
+        tutor:Profiles!tutor_id(*),
+        student:Profiles!student_id(*),
+        meeting:Meetings!meeting_id(*)`,
+      )
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return { ok: false, error: "Only active sessions can be edited." };
+
+    const session = tableToInterfaceSessions(data);
+
+    // The edit is saved; a reminder reschedule failure must not report it as failed.
+    try {
+      await updateScheduledEmailBeforeSessions(session.id);
+    } catch (emailError) {
+      console.error("Session edited, but reminder update failed:", emailError);
+      await logError(emailError, { session_id: sessionId }, "email_error").catch(console.error);
+    }
+
+    return { ok: true, session };
+  } catch (error) {
+    console.error("Unable to edit session:", error);
+    await logError(error, { session_id: sessionId, date, meetingId }, "session_error").catch(
+      console.error,
+    );
+    return { ok: false, error: getErrorMessage(error, EDIT_SESSION_FALLBACK_ERROR) };
+  }
+}
+
 export async function addStandaloneSession(
   session: Session,
   scheduleEmail: boolean = true,
@@ -1300,6 +1433,16 @@ export async function addStandaloneSession(
       throw new Error("Unauthorized");
     }
   }
+  if (session.meeting?.id && session.date) {
+    await assertRoomFreeForSession(
+      {
+        meetingId: session.meeting.id,
+        date: session.date,
+        durationHours: session.duration || 1,
+      },
+      { enrollmentId: session.enrollmentId },
+    );
+  }
   const supabase = await createClient();
 
   try {
@@ -1313,6 +1456,7 @@ export async function addStandaloneSession(
       meeting_id: session.meeting?.id,
       duration: session.duration || 1,
       is_standalone: true,
+      is_first_session: session.isFirstSession ?? false,
     };
 
     const { data, error } = await supabase
@@ -1327,13 +1471,9 @@ export async function addStandaloneSession(
       .single();
 
     if (error) throw error;
-    if (!data) toast.error("No Data");
+    if (!data) throw new Error("Unable to create session");
 
-    if (data && scheduleEmail) {
-      const addedSession: Session = tableToInterfaceSessions(data);
-
-      sendScheduledEmailsBeforeSessions([addedSession]);
-    }
+    // Reminders are sent by the send-session-reminders cron once the session is 20 minutes out.
   } catch (error) {
     console.error("Unable to add one session", error);
     await logError(
@@ -1345,29 +1485,17 @@ export async function addStandaloneSession(
   }
 }
 
-export async function cancelUnsubmittedSEF(profile: Profile) {
-  try {
-    const supabase = await createClient();
-    const now = new Date();
-    const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
-
-    await supabase
-      .from("Sessions")
-      .update({ status: "Cancelled" })
-      .eq("tutor_id", profile.id)
-      .lt("date", fortyEightHoursAgo);
-  } catch (error) {
-    console.error("Unable to cancel unsubmitted SEF");
-    await logError(error, { tutor_id: profile.id }, "session_error");
-  }
-}
-
-export async function cancelUnsubmittedSEFCron() {
+/**
+ * Sessions whose tutor never submitted a session exit form are left Unconfirmed
+ * rather than Cancelled, so an unfilled form stays distinguishable from a session
+ * the tutor actually called off.
+ */
+export async function markUnconfirmedSEFCron() {
   const supabase = await createAdminClient();
   const now = new Date();
   const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000).toISOString();
 
-  // First, fetch sessions that need to be cancelled
+  // First, fetch sessions that are still missing an exit form
   const { data: sessions, error: fetchError } = await supabase
     .from("Sessions")
     .select("id")
@@ -1375,26 +1503,26 @@ export async function cancelUnsubmittedSEFCron() {
     .lt("date", fortyEightHoursAgo);
 
   if (fetchError) {
-    return { success: false, error: fetchError.message, cancelled: 0 };
+    return { success: false, error: fetchError.message, unconfirmed: 0 };
   }
 
   if (!sessions || sessions.length === 0) {
-    return { success: true, error: undefined, cancelled: 0 };
+    return { success: true, error: undefined, unconfirmed: 0 };
   }
 
   // Then update them
   const { error: updateError } = await supabase
     .from("Sessions")
-    .update({ status: "Cancelled" })
+    .update({ status: "Unconfirmed" })
     .eq("status", "Active")
     .eq("is_standalone", false)
     .lt("date", fortyEightHoursAgo);
 
   if (updateError) {
-    return { success: false, error: updateError.message, cancelled: 0 };
+    return { success: false, error: updateError.message, unconfirmed: 0 };
   }
 
-  return { success: true, error: undefined, cancelled: sessions.length };
+  return { success: true, error: undefined, unconfirmed: sessions.length };
 }
 
 export async function updateSessionsStatus(sessionIds: string[], status: SessionStatus) {
@@ -1425,7 +1553,7 @@ export async function updateSession(updatedSession: Session, updateEmail: boolea
       isQuestionOrConcern,
       isFirstSession,
     } = updatedSession;
-    const supabase = await createClient();
+    const supabase = await requireSessionAccessById(id);
     const { data, error } = await supabase
       .from(Table.Sessions)
       .update({
@@ -1449,26 +1577,29 @@ export async function updateSession(updatedSession: Session, updateEmail: boolea
       )
       .single();
 
-    if (error) {
-      console.error("Error updating session:", error);
-      await logError(error, { session_id: id }, "session_error");
-      return null;
-    }
-
-    if (!data) {
-      console.error("NO DATA");
-      await logError(
-        new Error("No data returned when updating session"),
-        { session_id: id },
-        "session_error",
-      );
-      return null;
-    }
+    // Throw rather than return null: callers ignore the return value, so a null
+    // here showed a success toast for writes the DB rejected (e.g. guard triggers).
+    if (error) throw error;
+    if (!data) throw new Error("No data returned when updating session");
 
     const newSession: Session = tableToInterfaceSessions(data);
 
+    // The session is already saved. Reminder cleanup must not turn that into a save failure.
     if (updateEmail) {
-      await updateScheduledEmailBeforeSessions(newSession);
+      try {
+        await updateScheduledEmailBeforeSessions(newSession.id);
+      } catch (error) {
+        console.error("Session saved, but reminder cleanup failed:", error);
+        await logError(error, { session_id: id }, "email_error").catch(console.error);
+      }
+    }
+
+    if (newSession.status === "Complete") {
+      await logEvent("session_exit_form_saved", {
+        session_id: newSession.id,
+        tutor_id: newSession.tutor?.id,
+        late: Date.now() > new Date(newSession.date).getTime() + 48 * 60 * 60 * 1000,
+      }).catch(console.error);
     }
 
     return newSession;

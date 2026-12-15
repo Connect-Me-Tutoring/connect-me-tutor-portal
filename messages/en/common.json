@@ -7,7 +7,10 @@
     "settings": "Settings",
     "logout": "Logout",
     "reportIssue": "Report an Issue",
-    "tutorPortalManual": "Tutor Portal Manual"
+    "tutorPortalManual": "Tutor Portal Manual",
+    "accountMenu": "Account menu",
+    "account": "Account",
+    "getHelp": "Get Help"
   },
   "toasts": {
     "logoutSuccess": "Successfully logging out",
@@ -41,6 +44,22 @@
     "conversations": "Conversations",
     "analytics": "Analytics",
     "completeYourAccount": "Complete your account",
-    "manageAccountSettings": "Manage your account settings and preferences."
+    "manageAccountSettings": "Manage your account settings and preferences.",
+    "orientation": "Orientation",
+    "tutorOrientation": "Tutor Orientation",
+    "tickets": "Tickets",
+    "groups": {
+      "scheduling": "Scheduling",
+      "people": "People",
+      "communication": "Communication",
+      "insights": "Insights"
+    }
+  },
+  "sessionStatus": {
+    "active": "Active",
+    "complete": "Complete",
+    "cancelled": "Cancelled",
+    "noShow": "No-show",
+    "unconfirmed": "Unconfirmed"
   }
 }

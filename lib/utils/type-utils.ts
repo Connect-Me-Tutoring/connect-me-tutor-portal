@@ -13,6 +13,8 @@ export const tableToInterfaceProfiles = (data: any) => {
       userId: data.user_id,
       firstName: data.first_name,
       lastName: data.last_name,
+      age: data.age,
+      grade: data.grade,
       dateOfBirth: data.date_of_birth,
       startDate: data.start_date,
       availability: data.availability,
@@ -28,6 +30,7 @@ export const tableToInterfaceProfiles = (data: any) => {
       status: data.status,
       studentNumber: data.student_number,
       settingsId: data.settings_id,
+      orientationCompletedAt: data.orientation_completed_at,
     };
     return userProfile;
   } catch (error) {
@@ -120,11 +123,12 @@ export const tableToInterfaceSessions = (data: any): Session => {
     createdAt: data.created_at,
     date: data.date,
     summary: data.summary,
-    meeting: tableToInterfaceMeetings(data.meeting),
+    meeting: data.meeting ? tableToInterfaceMeetings(data.meeting) : null,
     status: data.status,
-    student: tableToInterfaceProfiles(data.student),
-    tutor: tableToInterfaceProfiles(data.tutor),
+    student: data.student ? tableToInterfaceProfiles(data.student) : null,
+    tutor: data.tutor ? tableToInterfaceProfiles(data.tutor) : null,
     session_exit_form: data.session_exit_form,
+    subject: data.subject ?? null,
     isQuestionOrConcern: data.is_question_or_concern,
     isFirstSession: data.is_first_session,
     isStandalone: data.is_standalone,

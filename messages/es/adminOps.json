@@ -22,18 +22,31 @@
   },
   "emailManager": {
     "title": "Gestor de Correos",
-    "sendEmail": "Enviar Correo",
-    "showSchedules": "Mostrar Programaciones",
     "toasts": {
-      "fetchError": "No se pudieron obtener las programaciones"
+      "loadLogsError": "No se pudieron cargar los registros de correo",
+      "loadContentError": "No se pudo cargar el contenido del correo"
     },
     "table": {
-      "sendDate": "Fecha de Envío",
-      "recipient": "Destinatario",
       "subject": "Asunto",
       "content": "Contenido",
-      "status": "Estado"
-    }
+      "createdAt": "Fecha de creación",
+      "recipientEmail": "Correo del destinatario"
+    },
+    "description": "Correos que el portal envió correctamente a través de Resend. Los envíos fallidos y los destinatarios en CC no se registran.",
+    "refreshLogs": "Actualizar registros",
+    "searchPlaceholder": "Buscar destinatario o asunto...",
+    "rowsPerPage": "Filas por página:",
+    "loadingLogs": "Cargando registros de correo...",
+    "noLogsFound": "No se encontraron registros de correo",
+    "tryDifferentKeyword": "Intente buscar con otra palabra clave.",
+    "noEntries": "No hay entradas en la tabla de correos.",
+    "noSubject": "Sin asunto",
+    "preview": "Vista previa",
+    "showingEntries": "Mostrando {from} a {to} de {total} entradas",
+    "pageOf": "Página {page} de {totalPages}",
+    "to": "Para {email}",
+    "previewTitle": "Vista previa del contenido del correo",
+    "noContent": "Sin contenido"
   },
   "notifications": {
     "title": "Centro de Notificaciones",

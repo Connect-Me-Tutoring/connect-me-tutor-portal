@@ -3,14 +3,25 @@
     "heading": "All Enrollments"
   },
   "filters": {
-    "searchPlaceholder": "Filter enrollments..."
+    "searchPlaceholder": "Filter enrollments...",
+    "byDay": "Filter by day",
+    "anyDay": "Any day",
+    "timeFromLabel": "Filter time from",
+    "timeFromTitle": "From time",
+    "timeToLabel": "Filter time to",
+    "timeToTitle": "To time",
+    "byZoomLink": "Filter by Zoom link",
+    "anyZoomLink": "Any Zoom link",
+    "noZoomLink": "No Zoom link",
+    "clear": "Clear"
   },
   "actions": {
     "addEnrollment": "Add Enrollment"
   },
   "frequency": {
     "weekly": "Weekly",
-    "biweekly": "Biweekly"
+    "biweekly": "Biweekly",
+    "monthly": "Monthly"
   },
   "table": {
     "columns": {
@@ -24,7 +35,8 @@
       "frequency": "Frequency",
       "actions": "Actions",
       "status": "Status",
-      "chat": "Chat"
+      "chat": "Chat",
+      "activity": "Activity"
     },
     "noMeetingLink": "No Meeting Link",
     "durationUnit": "hr(s)",
@@ -35,7 +47,11 @@
     "rowsPerPage": "Rows per page",
     "pageOf": "Page {current} of {total}",
     "loading": "Loading...",
-    "errorPrefix": "Error: {message}"
+    "errorPrefix": "Error: {message}",
+    "moreOptions": "More options",
+    "resumeEnrollment": "Resume enrollment",
+    "pauseEnrollment": "Pause enrollment",
+    "activity": "Activity"
   },
   "dialogs": {
     "add": {
@@ -90,11 +106,15 @@
     "updateError": "Failed to update enrollment",
     "deleteSuccess": "Enrollment deleted successfully",
     "deleteError": "Failed to delete enrollment",
-    "summerPlanChanged": "Enrollment summer plan changed",
     "meetingNotFound": "Meeting not found",
     "noZoomLink": "No Zoom link available",
     "meetingLinkCopied": "Meeting link copied!",
-    "copyLinkFailed": "Failed to copy link"
+    "copyLinkFailed": "Failed to copy link",
+    "meetingAvailabilityError": "Unable to check meeting link availability",
+    "addErrorFallback": "Failed to add enrollment. Please try again.",
+    "paused": "Enrollment paused",
+    "resumed": "Enrollment resumed",
+    "statusUpdateErrorFallback": "Failed to update enrollment status. Please try again."
   },
   "validation": {
     "durationPositive": "Duration must be a positive number",

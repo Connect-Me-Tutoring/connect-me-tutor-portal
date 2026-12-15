@@ -14,7 +14,9 @@
       "meetingNotFound": "Reunión no encontrada",
       "noZoomLink": "No hay enlace de Zoom disponible",
       "meetingLinkCopied": "¡Enlace de la reunión copiado!",
-      "copyLinkError": "No se pudo copiar el enlace"
+      "copyLinkError": "No se pudo copiar el enlace",
+      "addErrorFallback": "No se pudo agregar la inscripción. Inténtelo de nuevo.",
+      "updateErrorFallback": "No se pudo actualizar la inscripción. Inténtelo de nuevo."
     },
     "copyLink": "Copiar Enlace",
     "filters": {
@@ -75,7 +77,8 @@
         "meeting": "Reunión",
         "sessionExitForm": "Formulario de Cierre de Sesión",
         "actions": "Acciones",
-        "meetingNotes": "Notas de la Reunión"
+        "meetingNotes": "Notas de la Reunión",
+        "status": "Estado"
       },
       "status": {
         "active": "Activa",
@@ -105,7 +108,9 @@
     "completed": {
       "viewSessionNotes": "Ver Notas de la Sesión",
       "meetingNotesDialogTitle": "Notas de la Reunión",
-      "undo": "Deshacer"
+      "undo": "Deshacer",
+      "submitOverdueSef": "Enviar SEF atrasado",
+      "subjectLabel": "Materia: {subject}"
     },
     "current": {
       "requestSubstituteHover": "Solicitar un Sustituto",
@@ -115,19 +120,35 @@
   "forms": {
     "cancellation": {
       "dialogTitle": "Cancelar Sesión",
-      "studentDescription": "Proporciona un breve motivo para cancelar esta sesión",
+      "studentDescription": "Indique brevemente el motivo de la cancelación de esta sesión.",
       "studentPlaceholder": "Escribe aquí el motivo de la cancelación...",
-      "tutorDescription": "Proporciona una explicación de por qué se cancela esta sesión",
+      "tutorDescription": "Elija por qué se cancela esta sesión.",
       "reasons": {
         "studentWithPriorNotice": "El estudiante canceló con aviso previo",
         "studentWithoutPriorNotice": "El estudiante no asistió sin aviso previo",
         "tutorWithPriorNotice": "Estoy cancelando con aviso previo",
         "emergency": "Emergencia de último momento",
-        "other": "Otro"
+        "other": "Otro",
+        "studentDidNotAttend": "El estudiante no asistió"
       },
       "otherPlaceholder": "Escribe aquí...",
       "back": "Volver",
-      "submit": "Enviar"
+      "submit": "Enviar",
+      "hints": {
+        "enterReason": "Ingrese un motivo para enviar.",
+        "chooseReason": "Elija un motivo para enviar.",
+        "describeReason": "Describa el motivo para enviar."
+      },
+      "undoHints": {
+        "cannotUndo": "Esta acción no se puede deshacer.",
+        "upcoming": "Si cambia de opinión, puede deshacer la cancelación desde su panel.",
+        "noShow": "Esto marca la sesión como inasistencia. Si fue un error, deshágalo pronto desde su panel: la opción caduca.",
+        "past": "Si fue un error, puede enviar un formulario de salida de sesión desde su panel."
+      },
+      "sessionDetails": "Esto cancelará su sesión con {name} el {date}. {undoHint}",
+      "reasonAriaLabel": "Motivo de cancelación",
+      "otherReasonAriaLabel": "Otro motivo de cancelación",
+      "submitting": "Enviando..."
     },
     "editSession": {
       "dialogTitle": "Editar Información de la Sesión",
@@ -145,7 +166,9 @@
       "updating": "Actualizando...",
       "checkingStatus": "Verificando Estado",
       "editSessionLabel": "Editar Sesión",
-      "availabilityError": "No se pudo verificar la disponibilidad de la reunión."
+      "availabilityError": "No se pudo verificar la disponibilidad de la reunión.",
+      "availabilityErrorInline": "No se pudo comprobar qué enlaces de reunión están libres.",
+      "retry": "Reintentar"
     },
     "sessionExit": {
       "submitByLabel": "Enviar antes de las 11:59pm EST",
@@ -163,8 +186,26 @@
         "dueToday": "El FCS vence HOY antes de las 11:59pm EST",
         "dueTomorrow": "El FCS vence Mañana",
         "dueInDays": "El FCS vence en {days} días",
-        "dueOn": "El FCS vence el {date}"
-      }
+        "dueOn": "El FCS vence el {date}",
+        "submitted": "SEF enviado",
+        "overdue": "Enviar SEF atrasado"
+      },
+      "errors": {
+        "noLongerActive": "Esta sesión ya no está activa, por lo que no se puede enviar un formulario de salida de sesión.",
+        "notStartedYet": "El formulario de salida de sesión se habilita cuando comienza su sesión.",
+        "saveFailed": "No pudimos guardar su formulario de salida de sesión. Sus notas siguen aquí. Inténtelo de nuevo.",
+        "openFailed": "Algo salió mal al abrir este formulario. Ciérrelo e inténtelo de nuevo.",
+        "categoryRequired": "Seleccione una categoría del problema.",
+        "subjectRequired": "Seleccione una materia.",
+        "questionRequired": "Describa su pregunta o inquietud.",
+        "notesRequired": "Describa lo que cubrió en esta sesión.",
+        "nextClassRequired": "Confirme que su estudiante sabe de su próxima clase."
+      },
+      "subjectLabel": "Materia",
+      "selectSubjectPlaceholder": "Seleccione una materia...",
+      "questionLabel": "Pregunta o inquietud",
+      "notesLabel": "Notas de la sesión",
+      "saving": "Guardando…"
     },
     "deletePairing": {
       "removeAriaLabel": "Eliminar la asignación del estudiante",

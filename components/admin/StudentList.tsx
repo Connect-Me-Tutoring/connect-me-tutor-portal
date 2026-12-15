@@ -36,17 +36,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getProfile } from "@/lib/actions/user/actions";
+import { getProfile } from "@/lib/actions/user/client.actions";
 import {
   getAllProfiles,
-  deactivateUser,
-  reactivateUser,
   getUserFromId,
   resendEmailConfirmation,
 } from "@/lib/actions/admin.actions";
-import { editProfile } from "@/lib/actions/profile/server.actions";
-import { deleteUser } from "@/lib/actions/auth/server.actions";
-import { addUser } from "@/lib/actions/auth/client.actions";
+import {
+  editProfile,
+  deactivateProfile,
+  reactivateProfile,
+} from "@/lib/actions/profile/server.actions";
+import { addUser, addedUserMessage } from "@/lib/actions/auth/client.actions";
 import { createClient } from "@/lib/supabase/client";
 import { Profile } from "@/types";
 import {
@@ -62,10 +63,13 @@ import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { useLoadMore } from "@/hooks/useLoadMore";
 import { ResponsiveList, ResponsiveListColumn } from "@/components/ui/responsive-list";
 import toast, { Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import { set } from "date-fns";
 import { AlertDialogCancel } from "@radix-ui/react-alert-dialog";
+import LegacyConsentBanner from "./components/LegacyConsentBanner";
 import AddStudentForm from "./components/AddStudentForm";
-import DeleteStudentForm from "./components/DeleteStudentForm";
+import ProfileStatusForm from "./components/ProfileStatusForm";
+import { inactiveLast } from "@/lib/utils/inactive-last";
 import EditStudentForm from "./components/EditStudentForm";
 import { UserAvailabilities } from "../ui/UserAvailabilities";
 
@@ -95,8 +99,8 @@ const StudentList = ({ initialStudents }: any) =>
   {
     const t = useTranslations("adminPeople.studentList");
     const supabase = createClient();
-    const [students, setStudents] = useState<Profile[]>(initialStudents);
-    const [filteredStudents, setFilteredStudents] = useState<Profile[]>(initialStudents);
+    const [students, setStudents] = useState<Profile[]>(initialStudents ?? []);
+    const [filteredStudents, setFilteredStudents] = useState<Profile[]>(initialStudents ?? []);
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -127,9 +131,7 @@ const StudentList = ({ initialStudents }: any) =>
     const [selectedStudent, setSelectedStudent] = useState<Profile | null>(null);
 
     //---Modals
-    const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
     const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
-    const [isReactivateModalOpen, setIsReactivateModalOpen] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
     const [addingStudent, setAddingStudent] = useState(false);
@@ -151,8 +153,8 @@ const StudentList = ({ initialStudents }: any) =>
 
         setProfile(profileData);
 
-        const studentsData = await getAllProfiles("Student", "created_at", false);
-        if (!studentsData) throw new Error("No students found");
+        // getAllProfiles returns null for "no rows" as well as errors.
+        const studentsData = (await getAllProfiles("Student", "created_at", false)) ?? [];
 
         setStudents(studentsData);
         setFilteredStudents(studentsData);
@@ -186,7 +188,8 @@ const StudentList = ({ initialStudents }: any) =>
         );
       });
 
-      setFilteredStudents(filtered);
+      // Inactive students go to the bottom (#807), before pagination so it holds across pages.
+      setFilteredStudents(inactiveLast(filtered));
       setCurrentPage(1);
     }, [filterValue, students]);
 
@@ -284,15 +287,22 @@ const StudentList = ({ initialStudents }: any) =>
     const handleAddStudentWithParam = async (student: Partial<Profile>) => {
       try {
         setAddingStudent(true);
-        // Ensure addStudent returns a Profile
-        const addedStudent: Profile = await addUser(student, "Student", true);
+        const result = await addUser(student, "Student", true);
+        if (!result.ok) {
+          toast.error(getErrorMessage(result.error, t("toasts.addErrorFallback")), {
+            duration: 10000,
+          });
+          return;
+        }
+        const addedStudent = result.profile;
 
         if (addedStudent) {
           // Close modal and show success toast
           setIsModalOpen(false);
           setStudents((prevStudents) => [...prevStudents, addedStudent]);
           setFilteredStudents((prev) => [...prev, addedStudent]);
-          toast.success(t("toasts.addSuccess"));
+          toast.success(addedUserMessage(result, "Student"), { duration: 8000 });
+          if (result.warning) toast.error(result.warning, { duration: 10000 });
 
           // Reset form
           setNewStudent({
@@ -322,123 +332,29 @@ const StudentList = ({ initialStudents }: any) =>
         if (err.message.includes("Email")) {
           toast.error(t("toasts.addErrorEmail"));
         } else if (err.message.includes("required")) {
-          toast.error(t("toasts.addErrorRequired", { message: err.message }));
+          toast.error(t("toasts.addErrorRequiredFields"));
         } else {
-          toast.error(
-            t("toasts.addErrorGeneric", {
-              message: err.message || t("toasts.addErrorGenericFallback"),
-            }),
-          );
+          toast.error(getErrorMessage(err, t("toasts.addErrorFallback")));
         }
       } finally {
         setAddingStudent(false);
       }
     };
 
-    const handleAddStudent = async () => {
+    const handleAddStudent = () => handleAddStudentWithParam(newStudent);
+
+    // #807: students are deactivated, never deleted. Deleting cascades away
+    // their enrollments and pairings, and nulls student_id on sessions.
+    const handleDeactivateStudent = async (profileId: string) => {
       try {
-        setAddingStudent(true);
-        // Ensure addStudent returns a Profile
-        const addedStudent: Profile = await addUser(newStudent, "Student", true);
-
-        // Update local state
-        setStudents((prevStudents) => {
-          // Check if addedStudent is valid
-          if (addedStudent) {
-            return [...prevStudents, addedStudent]; // Ensure returning an array of Profile
-          }
-          return prevStudents; // Return previous state if addedStudent is not valid
-        });
-
-        setFilteredStudents((prevFiltered) => {
-          // Check if addedStudent is valid
-          if (addedStudent) {
-            return [...prevFiltered, addedStudent]; // Ensure returning an array of Profile
-          }
-          return prevFiltered; // Return previous state if addedStudent is not valid
-        });
-
-        if (addedStudent) {
-          // Close modal and show success toast
-          setIsModalOpen(false);
-          setStudents((prevStudents) => [...prevStudents, addedStudent]);
-
-          toast.success(t("toasts.addSuccess"));
-
-          // Reset form
-          setNewStudent({
-            role: "Student",
-            firstName: "",
-            lastName: "",
-            age: "",
-            grade: "",
-            gender: "",
-            startDate: "",
-            availability: [],
-            email: "",
-            parentName: "",
-            parentPhone: "",
-            parentEmail: "",
-            timeZone: "",
-            subjects_of_interest: [],
-            status: "Active",
-            tutorIds: [],
-            studentNumber: "",
-          });
-        }
+        await deactivateProfile(profileId);
+        toast.success(t("toasts.deactivateDone"));
+        getStudentData();
       } catch (error) {
-        const err = error as Error;
-        console.error("Error adding student:", err.message);
-
-        // Provide more descriptive error messages
-        if (err.message.includes("Email")) {
-          toast.error(t("toasts.addErrorEmail"));
-        } else if (err.message.includes("required")) {
-          toast.error(t("toasts.addErrorRequired", { message: err.message }));
-        } else {
-          toast.error(
-            t("toasts.addErrorGeneric", {
-              message: err.message || t("toasts.addErrorGenericFallback"),
-            }),
-          );
-        }
-      } finally {
-        setAddingStudent(false);
+        toast.error(t("toasts.deactivateError"));
+        throw error;
       }
     };
-
-    const handleDeleteStudent = async () => {
-      if (selectedStudentId) {
-        try {
-          console.log("Deleting User");
-          await deleteUser(selectedStudentId);
-          toast.success(t("toasts.deleteSuccess"));
-          setIsDeactivateModalOpen(false);
-          setSelectedStudentId(null);
-          getStudentData();
-        } catch (error) {
-          toast.error(t("toasts.deleteError"));
-        }
-      }
-    };
-
-    //----Deprecated--->
-    const handleDeactivateStudent = async () => {
-      if (selectedStudentId) {
-        try {
-          const data = await deactivateUser(selectedStudentId); // Call deactivateUser function with studentId
-          if (data) {
-            toast.success(t("toasts.deactivateSuccess"));
-            setIsDeactivateModalOpen(false);
-            setSelectedStudentId(null);
-            getStudentData();
-          }
-        } catch (error) {
-          toast.error(t("toasts.deactivateError"));
-        }
-      }
-    };
-    //<---
 
     const handleGetSelectedStudent = async (profileId: string | null) => {
       if (profileId) {
@@ -466,19 +382,14 @@ const StudentList = ({ initialStudents }: any) =>
       }
     };
 
-    const handleReactivateStudent = async () => {
-      if (selectedStudentId) {
-        try {
-          const data = await reactivateUser(selectedStudentId); // Call deactivateUser function with studentId
-          if (data) {
-            toast.success(t("toasts.reactivateSuccess"));
-            setIsReactivateModalOpen(false);
-            setSelectedStudentId(null);
-            getStudentData();
-          }
-        } catch (error) {
-          toast.error(t("toasts.reactivateError"));
-        }
+    const handleReactivateStudent = async (profileId: string) => {
+      try {
+        await reactivateProfile(profileId);
+        toast.success(t("toasts.reactivateDone"));
+        getStudentData();
+      } catch (error) {
+        toast.error(t("toasts.reactivateFailed"));
+        throw error;
       }
     };
 
@@ -539,15 +450,15 @@ const StudentList = ({ initialStudents }: any) =>
 
     const columns: ResponsiveListColumn<Profile>[] = [
       {
-        key: "studentNumber",
-        header: t("table.studentNumber"),
-        cell: (student) => student.studentNumber,
-        mobileCell: null,
-      },
-      {
         key: "status",
         header: t("table.status"),
         cell: (student) => student.status,
+        mobileCell: null,
+      },
+      {
+        key: "studentNumber",
+        header: "Student #",
+        cell: (student) => student.studentNumber,
         mobileCell: null,
       },
       {
@@ -630,6 +541,7 @@ const StudentList = ({ initialStudents }: any) =>
 
     return (
       <>
+        <LegacyConsentBanner />
         <div className="flex justify-between items-center mb-4">
           <div className="flex space-x-2">
             <Input
@@ -653,13 +565,18 @@ const StudentList = ({ initialStudents }: any) =>
               addingStudent={addingStudent}
             />
 
-            <DeleteStudentForm
-              students={students}
-              selectedStudentId={selectedStudentId}
-              setSelectedStudentId={setSelectedStudentId}
-              handleDeleteStudent={handleDeleteStudent}
+            <ProfileStatusForm
+              profiles={students}
+              roleLabel="Student"
+              mode="deactivate"
+              onConfirm={handleDeactivateStudent}
             />
-            {/*Reactivate Student*/}
+            <ProfileStatusForm
+              profiles={students}
+              roleLabel="Student"
+              mode="reactivate"
+              onConfirm={handleReactivateStudent}
+            />
 
             <EditStudentForm
               students={students}
@@ -680,6 +597,7 @@ const StudentList = ({ initialStudents }: any) =>
         </div>
 
         <ResponsiveList
+          desktopWrapperClassName="overflow-x-auto"
           columns={columns}
           rows={paginatedStudents}
           mobileRows={visibleStudents}

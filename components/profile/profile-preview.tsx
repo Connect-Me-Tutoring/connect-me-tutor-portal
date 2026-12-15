@@ -85,7 +85,9 @@ export function ProfilePreview() {
                   </Badge>
                 ))
               ) : (
-                <p className="text-sm text-muted-foreground">{t("profilePreview.subjects.empty")}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t("profilePreview.subjects.empty")}
+                </p>
               )}
             </div>
           </div>

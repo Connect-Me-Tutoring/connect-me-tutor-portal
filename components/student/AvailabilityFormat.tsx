@@ -6,10 +6,10 @@ import { formatMilitaryToStandardTime } from "@/lib/utils";
 // Single Availability component that takes an array and formats it
 const Availability = ({
   availability,
-  card,
+  card = false,
 }: {
   availability: { day: string; startTime: string; endTime: string }[];
-  card: boolean;
+  card?: boolean;
 }) => {
   const t = useTranslations("student.availabilityFormat");
 

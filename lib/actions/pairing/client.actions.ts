@@ -2,8 +2,7 @@
 
 import { PairingLog, PairingRequest, SharedPairing } from "@/types/pairing";
 import { mapRpcPairingLog } from "@/lib/pairing/mapDisplayLogs";
-import { createClient } from "@supabase/supabase-js";
-import { getProfile, getProfileRole } from "../user/actions";
+import { getProfile, getProfileRole } from "../user/client.actions";
 import { supabase } from "../../supabase/client";
 import { getAccountEnrollments } from "../enrollment/client.actions";
 import { Table } from "../../supabase/tables";
@@ -18,11 +17,11 @@ import {
   sendStudentPairingConfirmationEmail,
   sendTutorPairingConfirmationEmail,
 } from "../email/server.actions";
-import { addEnrollment } from "../enrollment/server.actions";
+import { addEnrollment, removeEnrollment } from "../enrollment/server.actions";
 import { getOverlappingAvailabilites } from "../enrollment/client.actions";
-import { getProfileWithProfileId } from "../user/actions";
+import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
-import { sendPairingAlertToWebhook } from "./server.actions";
+import { deletePairingServer, sendPairingAlertToWebhook } from "./server.actions";
 
 export const getAllPairingRequests = async (profileType: "student" | "tutor") => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -173,15 +172,6 @@ export type MyPairingRequest = {
 };
 
 export const getProfilePairingQueueState = async (profileId: string): Promise<boolean> => {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-
   const { data, error } = await supabase
     .from(Table.PairingRequests)
     .select("in_queue")
@@ -246,15 +236,6 @@ export const createPairingRequest = async (
   notes: string,
   excludeRejectedTutors: boolean = true,
 ) => {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-
   const [profile, enrollments] = await Promise.all([
     getProfile(userId),
     getAccountEnrollments(userId),
@@ -356,16 +337,11 @@ export const updatePairingRequest = async (
     priority?: number;
   },
 ) => {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-
-  const payload: Record<string, unknown> = {};
+  const payload: {
+    notes?: string;
+    exclude_rejected_tutors?: boolean;
+    priority?: number;
+  } = {};
   if (updates.notes !== undefined) payload.notes = updates.notes;
   if (updates.exclude_rejected_tutors !== undefined)
     payload.exclude_rejected_tutors = updates.exclude_rejected_tutors;
@@ -382,15 +358,6 @@ export const setExcludeRejectedTutorsPreference = async (
   userId: string,
   excludeRejectedTutors: boolean,
 ) => {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    throw new Error("Missing Supabase environment variables");
-  }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
-
   const [profile, enrollments] = await Promise.all([
     getProfile(userId),
     getAccountEnrollments(userId),
@@ -486,50 +453,7 @@ export const getIncomingPairingMatches = async (profileId: string) => {
 };
 
 export const deletePairing = async (tutorId: string, studentId: string) => {
-  try {
-    const { data: enrollments, error: enrollmentsError } = await supabase
-      .from("Enrollments")
-      .select("id")
-      .eq("tutor_id", tutorId)
-      .eq("student_id", studentId);
-
-    if (enrollmentsError) throw enrollmentsError;
-
-    if (enrollments && enrollments.length > 0) {
-      const now = new Date().toISOString();
-      const enrollmentIds = enrollments.map((enrollment: any) => enrollment.id).filter(Boolean);
-
-      const { error: deleteSessionsError } = await supabase
-        .from("Sessions")
-        .delete()
-        .in("enrollment_id", enrollmentIds)
-        .neq("status", "Complete")
-        .gte("date", now);
-
-      if (deleteSessionsError) throw deleteSessionsError;
-
-      // Delete enrollments
-      const { error: deleteEnrollmentsError } = await supabase
-        .from("Enrollments")
-        .delete()
-        .eq("tutor_id", tutorId)
-        .eq("student_id", studentId);
-
-      if (deleteEnrollmentsError) throw deleteEnrollmentsError;
-    }
-
-    // Delete Pairings
-    const { data, error } = await supabase
-      .from("Pairings")
-      .delete()
-      .eq("tutor_id", tutorId)
-      .eq("student_id", studentId);
-
-    if (error) throw error;
-  } catch (error) {
-    console.error("Failed to delete pairing", error);
-    throw error;
-  }
+  return deletePairingServer(tutorId, studentId);
 };
 
 export const handleResolveQueues = () => {
@@ -808,18 +732,18 @@ export const updatePairingMatchStatus = async (
       await sendStudentPairingConfirmationEmail(emailData, studentData.email);
       await sendTutorPairingConfirmationEmail(emailData, tutorData.email);
     } catch (error) {
-      //rollback if error
-      await supabase
+      //rollback if error. removeEnrollment also removes the first session addEnrollment created.
+      const { data: createdEnrollments } = await supabase
         .from("Enrollments")
-        .delete()
+        .select("id")
         .eq("tutor_id", tutor.id)
         .eq("student_id", student.id);
 
-      await supabase
-        .from("Pairings")
-        .delete()
-        .eq("tutor_id", tutor.id)
-        .eq("student_id", student.id);
+      await Promise.all(
+        (createdEnrollments ?? []).map((enrollment) => removeEnrollment(enrollment.id)),
+      );
+
+      await deletePairingServer(tutor.id, student.id);
     }
     // Replace the fetch with:
 

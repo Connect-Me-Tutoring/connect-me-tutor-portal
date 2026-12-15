@@ -107,7 +107,9 @@ export default function CondensedProfileForm({
       {/* Profile Header */}
       <div className="text-center mb-4">
         <h3 className="text-lg font-semibold text-gray-900">
-          {isStudent ? t("forms.condensedProfile.studentTitle") : t("forms.condensedProfile.tutorTitle")}
+          {isStudent
+            ? t("forms.condensedProfile.studentTitle")
+            : t("forms.condensedProfile.tutorTitle")}
         </h3>
         <p className="text-sm text-gray-600">
           {localProfile.firstName} {localProfile.lastName} - {localProfile.email}
@@ -130,9 +132,7 @@ export default function CondensedProfileForm({
                 className="flex flex-col sm:flex-row gap-2 p-3 border rounded-md bg-gray-50"
               >
                 <div className="flex-1">
-                  <Label className="text-xs text-gray-500">
-                    {t("forms.condensedProfile.day")}
-                  </Label>
+                  <Label className="text-xs text-gray-500">{t("forms.condensedProfile.day")}</Label>
                   <Select
                     value={slot.day}
                     onValueChange={(value) => updateAvailabilitySlot(index, "day", value)}
@@ -161,9 +161,7 @@ export default function CondensedProfileForm({
                   />
                 </div>
                 <div className="flex-1">
-                  <Label className="text-xs text-gray-500">
-                    {t("forms.condensedProfile.end")}
-                  </Label>
+                  <Label className="text-xs text-gray-500">{t("forms.condensedProfile.end")}</Label>
                   <Input
                     type="time"
                     value={slot.endTime}

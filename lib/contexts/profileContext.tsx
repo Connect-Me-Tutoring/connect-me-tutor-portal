@@ -4,7 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import type { ReactNode } from "react";
 import type { Profile } from "@/types";
-import { getProfile } from "@/lib/actions/user/actions";
+import { getProfile } from "@/lib/actions/user/client.actions";
 
 type ProfileContextValue = {
   profile: Profile | null;
@@ -41,4 +41,9 @@ export function useProfile(): ProfileContextValue {
     throw new Error("useProfile must be used within ProfileContextProvider");
   }
   return context;
+}
+
+/** Like useProfile, but returns null outside ProfileContextProvider instead of throwing. */
+export function useOptionalProfile(): Profile | null {
+  return useContext(ProfileContext)?.profile ?? null;
 }

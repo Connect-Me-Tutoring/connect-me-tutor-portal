@@ -166,11 +166,11 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
       });
     }
 
-    const promise = myRequest
+    const promise: Promise<void> = myRequest
       ? updatePairingRequest(myRequest.id, {
           exclude_rejected_tutors: checked,
         })
-      : setExcludeRejectedTutorsPreference(userId, checked);
+      : setExcludeRejectedTutorsPreference(userId, checked).then(() => undefined);
 
     toast.promise(promise, {
       loading: t("toasts.preferenceUpdating"),
@@ -318,9 +318,7 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
                 <Label htmlFor="block-rejected" className="text-base">
                   {t("blockRejected.label")}
                 </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t("blockRejected.description")}
-                </p>
+                <p className="text-sm text-muted-foreground">{t("blockRejected.description")}</p>
               </div>
               <Switch
                 id="block-rejected"
@@ -411,9 +409,7 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
                 <Label htmlFor="block-rejected-form" className="text-base">
                   {t("blockRejected.label")}
                 </Label>
-                <p className="text-sm text-muted-foreground">
-                  {t("blockRejected.description")}
-                </p>
+                <p className="text-sm text-muted-foreground">{t("blockRejected.description")}</p>
               </div>
               <Switch
                 id="block-rejected-form"

@@ -7,7 +7,10 @@
     "settings": "Configuración",
     "logout": "Cerrar sesión",
     "reportIssue": "Reportar un problema",
-    "tutorPortalManual": "Manual del portal de tutores"
+    "tutorPortalManual": "Manual del portal de tutores",
+    "accountMenu": "Menú de la cuenta",
+    "account": "Cuenta",
+    "getHelp": "Obtener ayuda"
   },
   "toasts": {
     "logoutSuccess": "Sesión cerrada con éxito",
@@ -41,6 +44,22 @@
     "conversations": "Conversaciones",
     "analytics": "Analítica",
     "completeYourAccount": "Completa tu cuenta",
-    "manageAccountSettings": "Administra la configuración y preferencias de tu cuenta."
+    "manageAccountSettings": "Administra la configuración y preferencias de tu cuenta.",
+    "orientation": "Orientación",
+    "tutorOrientation": "Orientación de tutores",
+    "tickets": "Tickets",
+    "groups": {
+      "scheduling": "Programación",
+      "people": "Personas",
+      "communication": "Comunicación",
+      "insights": "Análisis"
+    }
+  },
+  "sessionStatus": {
+    "active": "Activa",
+    "complete": "Completada",
+    "cancelled": "Cancelada",
+    "noShow": "No asistió",
+    "unconfirmed": "Sin confirmar"
   }
 }

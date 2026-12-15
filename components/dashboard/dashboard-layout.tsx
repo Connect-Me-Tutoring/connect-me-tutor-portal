@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { logoutUser } from "@/lib/actions/user/actions";
+import { logoutUser } from "@/lib/actions/user/client.actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfile } from "@/lib/contexts/profileContext";
 import {
@@ -43,7 +43,11 @@ import {
   FileSpreadsheet,
   FileText,
   Sparkles,
-  Flag,
+  GraduationCap,
+  Ticket,
+  LifeBuoy,
+  ChevronDown,
+  MoreHorizontal,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -70,13 +74,24 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
 import { Profile } from "@/types";
 import { getUserProfiles, switchProfile } from "@/lib/actions/profile/server.actions";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { isTutorNavigationRestricted } from "@/lib/orientation/navigation";
+import ReportIssueDialog from "@/components/dashboard/ReportIssueDialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export default function DashboardLayout({
   children,
+  orientationEnabled,
   profile,
   userProfilesPromise,
 }: {
   children: React.ReactNode;
+  orientationEnabled: boolean;
   profile: Profile | null;
   userProfilesPromise: Promise<Partial<Profile>[]>;
 }) {
@@ -86,6 +101,7 @@ export default function DashboardLayout({
 
   const [loading, setLoading] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [reportIssueOpen, setReportIssueOpen] = useState(false);
   // const [profile, setProfile] = useState<{
   //   firstName: string;
   //   lastName: string;
@@ -95,6 +111,7 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
   const isSettingsPage = pathname === "/dashboard/settings";
+  const orientationNavigationRestricted = isTutorNavigationRestricted(orientationEnabled, profile);
 
   useEffect(() => {
     if (!profile && !isSettingsPage) {
@@ -138,140 +155,230 @@ export default function DashboardLayout({
     },
   ];
 
-  const tutorSidebarItems = [
+  const tutorOrientationSidebarItem = {
+    title: t("sidebar.orientation"),
+    href: "/orientation",
+    icon: <GraduationCap className="h-5 w-5" />,
+  };
+
+  const tutorSidebarItems = orientationNavigationRestricted
+    ? [tutorOrientationSidebarItem]
+    : [
+        {
+          title: t("nav.dashboard"),
+          href: "/dashboard",
+          icon: <LayoutDashboardIcon className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.announcements"),
+          href: "/dashboard/announcements",
+          icon: <BellPlus className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.myStudents"),
+          href: "/dashboard/my-students",
+          icon: <Users className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.myEnrollments"),
+          href: "/dashboard/my-enrollments",
+          icon: <BookOpenText className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.chats"),
+          href: "/dashboard/chats",
+          icon: <MessageCircleIcon className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.myHours"),
+          href: "/dashboard/my-stats",
+          icon: <TrendingUp className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.resources"),
+          href: "/dashboard/resources",
+          icon: <Layers className="h-5 w-5" />,
+        },
+        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
+        {
+          title: t("sidebar.worksheets"),
+          href: "/dashboard/worksheets",
+          icon: <FileText className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.pairings"),
+          href: "/dashboard/pairings",
+          icon: <LinkIcon className="h-5 w-5" />,
+        },
+        // {
+        //   title: "AI Chatbot",
+        //   href: "/dashboard/ai-chatbot",
+        //   icon: <Sparkles className="h-5 w-5" />,
+        // },
+        {
+          title: t("sidebar.profile"),
+          href: "/dashboard/profile",
+          icon: <User className="h-5 w-5" />,
+        },
+      ];
+
+  type SidebarItem = { title: string; href: string; icon: React.ReactNode };
+
+  const adminTopItems: SidebarItem[] = [
     {
       title: t("nav.dashboard"),
       href: "/dashboard",
       icon: <LayoutDashboardIcon className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.announcements"),
-      href: "/dashboard/announcements",
-      icon: <BellPlus className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.myStudents"),
-      href: "/dashboard/my-students",
-      icon: <Users className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.myEnrollments"),
-      href: "/dashboard/my-enrollments",
-      icon: <BookOpenText className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.chats"),
-      href: "/dashboard/chats",
-      icon: <MessageCircleIcon className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.myHours"),
-      href: "/dashboard/my-stats",
-      icon: <TrendingUp className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.resources"),
-      href: "/dashboard/resources",
-      icon: <Layers className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.worksheets"),
-      href: "/dashboard/worksheets",
-      icon: <FileText className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.pairings"),
-      href: "/dashboard/pairings",
-      icon: <LinkIcon className="h-5 w-5" />,
-    },
-    // {
-    //   title: "AI Chatbot",
-    //   href: "/dashboard/ai-chatbot",
-    //   icon: <Sparkles className="h-5 w-5" />,
-    // },
-    {
-      title: t("sidebar.profile"),
-      href: "/dashboard/profile",
-      icon: <User className="h-5 w-5" />,
     },
   ];
 
-  const adminSidebarItems = [
+  const adminSidebarGroups: { title: string; items: SidebarItem[] }[] = [
     {
-      title: t("nav.dashboard"),
-      href: "/dashboard",
-      icon: <LayoutDashboardIcon className="h-5 w-5" />,
-    },
-
-    {
-      title: t("sidebar.notifications"),
-      href: "/dashboard/notifications",
-      icon: <Bell className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.schedule"),
-      href: "/dashboard/schedule",
-      icon: <Calendar className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.enrollments"),
-      href: "/dashboard/enrollments",
-      icon: <BookOpenText className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.meetingSchedule"),
-      href: "/dashboard/hq-schedule",
-      icon: <CalendarRange className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.hoursManager"),
-      href: "/dashboard/hours-manager",
-      icon: <Clock className="h-5 w-5" />,
+      title: t("sidebar.groups.scheduling"),
+      items: [
+        {
+          title: t("sidebar.schedule"),
+          href: "/dashboard/schedule",
+          icon: <Calendar className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.enrollments"),
+          href: "/dashboard/enrollments",
+          icon: <BookOpenText className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.meetingSchedule"),
+          href: "/dashboard/hq-schedule",
+          icon: <CalendarRange className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.hoursManager"),
+          href: "/dashboard/hours-manager",
+          icon: <Clock className="h-5 w-5" />,
+        },
+      ],
     },
     {
-      title: t("sidebar.allTutors"),
-      href: "/dashboard/all-tutors",
-      icon: <Users className="h-5 w-5" />,
+      title: t("sidebar.groups.people"),
+      items: [
+        {
+          title: t("sidebar.allTutors"),
+          href: "/dashboard/all-tutors",
+          icon: <Users className="h-5 w-5" />,
+        },
+        ...(orientationEnabled
+          ? [
+              {
+                title: t("sidebar.tutorOrientation"),
+                href: "/orientation",
+                icon: <GraduationCap className="h-5 w-5" />,
+              },
+            ]
+          : []),
+        {
+          title: t("sidebar.allStudents"),
+          href: "/dashboard/all-students",
+          icon: <Users className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.pairingQueue"),
+          href: "/dashboard/pairing-que",
+          icon: <ListOrdered className="h-5 w-5" />,
+        },
+      ],
     },
     {
-      title: t("sidebar.allStudents"),
-      href: "/dashboard/all-students",
-      icon: <Users className="h-5 w-5" />,
+      title: t("sidebar.groups.communication"),
+      items: [
+        {
+          title: t("sidebar.emailManager"),
+          href: "/dashboard/email-manager",
+          icon: <Mail className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.announcements"),
+          href: "/dashboard/announcements",
+          icon: <BellPlus className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.conversations"),
+          href: "/dashboard/admin-conversations",
+          icon: <Book className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.tickets"),
+          href: "/dashboard/tickets",
+          icon: <Ticket className="h-5 w-5" />,
+        },
+      ],
     },
     {
-      title: t("sidebar.emailManager"),
-      href: "/dashboard/email-manager",
-      icon: <Mail className="h-5 w-5" />,
+      title: t("sidebar.groups.insights"),
+      items: [
+        {
+          title: t("sidebar.analytics"),
+          href: "/dashboard/data-analytics",
+          icon: <ChartColumn className="h-5 w-5" />,
+        },
+      ],
     },
-    {
-      title: t("sidebar.pairingQueue"),
-      href: "/dashboard/pairing-que",
-      icon: <ListOrdered className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.announcements"),
-      href: "/dashboard/announcements",
-      icon: <BellPlus className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.conversations"),
-      href: "/dashboard/admin-conversations",
-      icon: <Book className="h-5 w-5" />,
-    },
-    {
-      title: t("sidebar.analytics"),
-      href: "/dashboard/data-analytics",
-      icon: <ChartColumn className="h-5 w-5" />,
-    },
-    // {
-    //   title: "Migrate Profiles",
-    //   href: "/dashboard/migrate",
-    //   icon: <CirclePlus className="h-5 w-5" />,
-    // },
   ];
 
   const [isOpen, setIsOpen] = useState(true);
   const toggleSidebar = () => setIsOpen(!isOpen);
+
+  // A group starts expanded when it contains the current page; after that the
+  // admin's own toggles win.
+  const activeAdminGroup = adminSidebarGroups.find((group) =>
+    group.items.some((item) => item.href === pathname),
+  )?.title;
+  const [openAdminGroups, setOpenAdminGroups] = useState<Record<string, boolean>>({});
+  const isAdminGroupOpen = (title: string) => openAdminGroups[title] ?? title === activeAdminGroup;
+  const toggleAdminGroup = (title: string) =>
+    setOpenAdminGroups((current) => ({ ...current, [title]: !isAdminGroupOpen(title) }));
+
+  const renderMobileNavItem = (item: SidebarItem) => (
+    <Link
+      key={item.href}
+      href={item.href}
+      onClick={() => setMobileOpen(false)}
+      className={cn(
+        "flex items-center gap-3 p-2 rounded-md hover:bg-muted",
+        pathname === item.href && "bg-blue-400/10 text-blue-500",
+      )}
+    >
+      {item.icon}
+      <span>{item.title}</span>
+    </Link>
+  );
+
+  const renderNavItem = (item: SidebarItem) => (
+    <Tooltip key={item.href}>
+      <TooltipTrigger asChild>
+        <Button
+          asChild
+          variant="ghost"
+          className={cn(
+            "w-full justify-start",
+            pathname === item.href
+              ? "bg-blue-400/10 text-blue-500"
+              : "text-primary-dark hover:bg-muted hover:text-foreground",
+            !isOpen && "justify-center px-2",
+          )}
+        >
+          <Link href={item.href}>
+            {item.icon}
+            {isOpen && <span className="ml-3">{item.title}</span>}
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      {!isOpen && (
+        <TooltipContent side="right">
+          <p>{item.title}</p>
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
 
   const handleLogout = async () => {
     await logoutUser();
@@ -322,7 +429,7 @@ export default function DashboardLayout({
             {/* Logo */}
             <div className="h-16 p-4 flex items-center">
               <Link
-                href="/dashboard"
+                href={orientationNavigationRestricted ? "/orientation" : "/dashboard"}
                 className="flex items-center px-1 text-sm font-medium rounded-md transition-colors"
               >
                 <div className="text-white p-1 rounded">
@@ -350,9 +457,7 @@ export default function DashboardLayout({
                 {isOpen && (
                   <div className="px-4 py-2">
                     <div className="relative">
-                      <p className="text-sm text-gray-500">
-                        {t("sidebar.manageAccountSettings")}
-                      </p>
+                      <p className="text-sm text-gray-500">{t("sidebar.manageAccountSettings")}</p>
                     </div>
                   </div>
                 )}
@@ -429,7 +534,7 @@ export default function DashboardLayout({
 
             {/* Navigation */}
             {!isSettingsPage && profile && (
-              <nav className="flex-grow space-y-1 px-3">
+              <nav className="flex-grow space-y-1 px-3 overflow-y-auto">
                 {profile.role === "Student" && (
                   <>
                     {studentSidebarItems.map((item) => (
@@ -498,125 +603,108 @@ export default function DashboardLayout({
                 {/* Admin Role Navigation */}
                 {profile.role === "Admin" && (
                   <>
-                    {adminSidebarItems.map((item) => (
-                      <Tooltip key={item.href}>
-                        <TooltipTrigger asChild>
-                          <Button
-                            asChild
-                            variant="ghost"
-                            className={cn(
-                              "w-full justify-start",
-                              pathname === item.href
-                                ? "bg-blue-400/10 text-blue-500"
-                                : "text-primary-dark hover:bg-muted hover:text-foreground",
-                              !isOpen && "justify-center px-2",
-                            )}
+                    {adminTopItems.map(renderNavItem)}
+                    {adminSidebarGroups.map((group) =>
+                      isOpen ? (
+                        <div key={group.title} className="pt-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleAdminGroup(group.title)}
+                            aria-expanded={isAdminGroupOpen(group.title)}
+                            className="flex w-full items-center justify-between rounded-md px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-foreground"
                           >
-                            <Link href={item.href}>
-                              {item.icon}
-                              {isOpen && <span className="ml-3">{item.title}</span>}
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        {!isOpen && (
-                          <TooltipContent side="right">
-                            <p>{item.title}</p>
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    ))}
+                            {group.title}
+                            <ChevronDown
+                              className={cn(
+                                "h-4 w-4 transition-transform",
+                                !isAdminGroupOpen(group.title) && "-rotate-90",
+                              )}
+                            />
+                          </button>
+                          {isAdminGroupOpen(group.title) && (
+                            <div className="mt-1 space-y-1">{group.items.map(renderNavItem)}</div>
+                          )}
+                        </div>
+                      ) : (
+                        <div key={group.title} className="space-y-1 border-t pt-1">
+                          {group.items.map(renderNavItem)}
+                        </div>
+                      ),
+                    )}
                   </>
                 )}
               </nav>
             )}
 
-            {/* Settings and Logout */}
-            <div className="px-3 space-y-2 mb-2">
-              <Tooltip>
-                <TooltipTrigger asChild>
+            {/* Account menu: Settings, then help (Manual, Get Help), then Logout */}
+            <div className="px-3 mb-2 border-t pt-2">
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
                   <Button
-                    asChild
                     variant="ghost"
-                    className={cn("w-full justify-start", !isOpen && "justify-center px-2")}
+                    className={cn(
+                      "w-full h-auto py-2 justify-start",
+                      !isOpen && "justify-center px-2",
+                    )}
+                    aria-label={t("nav.accountMenu")}
                   >
-                    <a
-                      href="https://docs.google.com/forms/d/e/1FAIpQLSdWtwkfILDsd6o6skBhUoeEa0SprHxk4-B1ZjRpa3zPPiwTzw/viewform?usp=sharing"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Flag className="h-5 w-5" />
-                      {isOpen && <span className="ml-3">{t("nav.reportIssue")}</span>}
-                    </a>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-400/10 text-sm font-semibold text-blue-500">
+                      {profile?.firstName?.[0]?.toUpperCase() ?? <User className="h-4 w-4" />}
+                    </span>
+                    {isOpen && (
+                      <>
+                        <span className="ml-3 flex min-w-0 flex-1 flex-col text-left">
+                          <span
+                            className="truncate text-sm font-medium"
+                            title={profile ? `${profile.firstName} ${profile.lastName}` : undefined}
+                          >
+                            {profile
+                              ? `${profile.firstName} ${profile.lastName}`
+                              : t("nav.account")}
+                          </span>
+                          {profile && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {profile.role}
+                            </span>
+                          )}
+                        </span>
+                        <MoreHorizontal className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
+                      </>
+                    )}
                   </Button>
-                </TooltipTrigger>
-                {!isOpen && (
-                  <TooltipContent side="right">
-                    <p>{t("nav.reportIssue")}</p>
-                  </TooltipContent>
-                )}
-              </Tooltip>
-
-              {!isSettingsPage && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      asChild
-                      variant="ghost"
-                      className={cn("w-full justify-start", !isOpen && "justify-center px-2")}
-                    >
-                      <Link href="/dashboard/settings">
-                        <Settings className="h-5 w-5" />
-                        {isOpen && <span className="ml-3">{t("nav.settings")}</span>}
-                      </Link>
-                    </Button>
-                  </TooltipTrigger>
-                  {!isOpen && (
-                    <TooltipContent side="right">
-                      <p>{t("nav.settings")}</p>
-                    </TooltipContent>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side={isOpen ? "top" : "right"} align="start" className="w-56">
+                  {!isSettingsPage && !orientationNavigationRestricted && (
+                    <>
+                      <DropdownMenuItem asChild>
+                        <Link href="/dashboard/settings">
+                          <Settings className="mr-2 h-4 w-4" />
+                          {t("nav.settings")}
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
                   )}
-                </Tooltip>
-              )}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    asChild
-                    variant="ghost"
-                    className={cn("w-full justify-start", !isOpen && "justify-center px-2")}
-                  >
-                    <a
-                      href="https://docs.google.com/document/d/1Tzc0JA90Ghy76UdBPCRFrUcT27jOxTvqh4yxq1_xVXY/edit?tab=t.0#heading=h.kk1966kbedef"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <HelpCircleIcon className="h-5 w-5" />
-                      {isOpen && <span className="ml-3">{t("nav.tutorPortalManual")}</span>}
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                {!isOpen && (
-                  <TooltipContent side="right">
-                    <p>{t("nav.tutorPortalManual")}</p>
-                  </TooltipContent>
-                )}
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className={cn("w-full justify-start", !isOpen && "justify-center px-2")}
-                    onClick={handleLogout}
-                  >
-                    <LogOut className="h-5 w-5" />
-                    {isOpen && <span className="ml-3">{t("nav.logout")}</span>}
-                  </Button>
-                </TooltipTrigger>
-                {!isOpen && (
-                  <TooltipContent side="right">
-                    <p>{t("nav.logout")}</p>
-                  </TooltipContent>
-                )}
-              </Tooltip>
+                  {/* The manual is written for tutors; students shouldn't see it. */}
+                  {profile && profile.role !== "Student" && (
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard/manual">
+                        <HelpCircleIcon className="mr-2 h-4 w-4" />
+                        {t("nav.tutorPortalManual")}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => setReportIssueOpen(true)}>
+                    <LifeBuoy className="mr-2 h-4 w-4" />
+                    {t("nav.getHelp")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={handleLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    {t("nav.logout")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </aside>
@@ -624,7 +712,7 @@ export default function DashboardLayout({
           <div className="fixed inset-0 z-50 flex sm:hidden">
             <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
 
-            <div className="relative w-64 bg-card h-full p-6 z-50">
+            <div className="relative w-64 bg-card h-full p-6 z-50 overflow-y-auto">
               <Button
                 onClick={() => setMobileOpen(false)}
                 variant="ghost"
@@ -636,47 +724,50 @@ export default function DashboardLayout({
 
               <nav className="space-y-2">
                 {profile &&
-                  (profile.role === "Student"
-                    ? studentSidebarItems
-                    : profile.role === "Tutor"
-                      ? tutorSidebarItems
-                      : adminSidebarItems
-                  ).map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileOpen(false)}
-                      className="flex items-center gap-3 p-2 rounded:bg-muted"
-                    >
-                      {item.icon}
-                      <span>{item.title}</span>
-                    </Link>
-                  ))}
-                <a
-                  href="https://docs.google.com/forms/d/e/1FAIpQLSdWtwkfILDsd6o6skBhUoeEa0SprHxk4-B1ZjRpa3zPPiwTzw/viewform?usp=sharing"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark"
+                  (profile.role === "Admin"
+                    ? [
+                        ...adminTopItems.map(renderMobileNavItem),
+                        ...adminSidebarGroups.map((group) => (
+                          <div key={group.title} className="space-y-2 pt-2">
+                            <p className="px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                              {group.title}
+                            </p>
+                            {group.items.map(renderMobileNavItem)}
+                          </div>
+                        )),
+                      ]
+                    : (profile.role === "Student" ? studentSidebarItems : tutorSidebarItems).map(
+                        renderMobileNavItem,
+                      ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setReportIssueOpen(true);
+                  }}
+                  className="flex w-full items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark"
                 >
-                  <Flag className="h-5 w-5" />
-                  <span>{t("nav.reportIssue")}</span>
-                </a>
-                <Link
-                  href="/dashboard/settings"
-                  onClick={() => setMobileOpen(false)}
-                  className={cn(
-                    "flex items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark",
-                    pathname === "/dashboard/settings" && "bg-blue-400/10 text-blue-500",
-                  )}
-                >
-                  <Settings className="h-5 w-5" />
-                  <span>{t("nav.settings")}</span>
-                </Link>
+                  <LifeBuoy className="h-5 w-5" />
+                  <span>{t("nav.getHelp")}</span>
+                </button>
+                {!orientationNavigationRestricted && (
+                  <Link
+                    href="/dashboard/settings"
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      "flex items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark",
+                      pathname === "/dashboard/settings" && "bg-blue-400/10 text-blue-500",
+                    )}
+                  >
+                    <Settings className="h-5 w-5" />
+                    <span>{t("nav.settings")}</span>
+                  </Link>
+                )}
               </nav>
             </div>
           </div>
         )}
+        <ReportIssueDialog open={reportIssueOpen} onOpenChange={setReportIssueOpen} />
       </TooltipProvider>
 
       <div className="flex-1 overflow-auto">
@@ -697,17 +788,21 @@ export default function DashboardLayout({
                   <PanelLeftOpenIcon className="h-4 w-4" />
                 </Button>
               )}
-              <div className="flex items-center space-x-2 absolute tpo-4 right-8">
+              {/* Capped width so long names truncate instead of covering the mobile menu button */}
+              <div className="flex items-center space-x-2 absolute right-4 sm:right-8 max-w-[calc(100%-5rem)] sm:max-w-xs">
                 <LanguageSwitcher />
                 {profile ? (
                   <Select onValueChange={handleSwitchProfile}>
-                    <SelectTrigger className="space-x-2 z-50">
-                      <User className="w-4 h-4" />
-                      <span className="font-semibold">
+                    <SelectTrigger className="z-50 min-w-0 gap-2 [&>svg]:shrink-0">
+                      <User className="w-4 h-4 shrink-0" />
+                      <span
+                        className="min-w-0 truncate font-semibold"
+                        title={`${profile.firstName} ${profile.lastName}`}
+                      >
                         {profile.firstName} {profile.lastName}
                       </span>
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="max-w-[calc(100vw-2rem)]">
                       {userProfiles.map((p) => (
                         <SelectItem key={p.id} value={p.id || ""}>
                           {p.firstName} {p.lastName}

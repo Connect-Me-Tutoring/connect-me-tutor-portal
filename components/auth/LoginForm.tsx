@@ -23,7 +23,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { getProfileRole } from "@/lib/actions/user/actions";
+import { getProfileRole } from "@/lib/actions/user/client.actions";
+import { getErrorMessage } from "@/lib/utils/error";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -78,11 +79,8 @@ export default function LoginForm() {
         toast.error(t("toasts.genericError"));
       }
     } catch (error) {
-      if (error instanceof Error) {
-        toast.error(error.message);
-      } else {
-        toast.error(t("toasts.unknownError"));
-      }
+      console.error("Login error:", error);
+      toast.error(getErrorMessage(error, t("toasts.loginFailedFallback")));
     } finally {
       setIsLoading(false);
     }

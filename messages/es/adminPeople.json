@@ -55,7 +55,12 @@
       "reactivateSuccess": "Estudiante reactivado correctamente",
       "reactivateError": "No se pudo desactivar al estudiante",
       "resendSuccess": "Confirmación de correo reenviada",
-      "resendError": "No se pudo reenviar el correo"
+      "resendError": "No se pudo reenviar el correo",
+      "addErrorFallback": "No se pudo agregar al estudiante. Inténtelo de nuevo.",
+      "addErrorRequiredFields": "No se pudo agregar al estudiante. Complete todos los campos obligatorios.",
+      "deactivateDone": "Estudiante desactivado",
+      "reactivateDone": "Estudiante reactivado",
+      "reactivateFailed": "No se pudo reactivar al estudiante"
     }
   },
   "tutorList": {
@@ -102,7 +107,12 @@
       "deactivateSuccess": "Tutor desactivado correctamente",
       "deactivateError": "No se pudo desactivar al tutor",
       "editSuccess": "Tutor editado correctamente",
-      "editError": "No se pudo editar al tutor"
+      "editError": "No se pudo editar al tutor",
+      "addErrorRequiredFields": "No se pudo agregar al tutor. Complete todos los campos obligatorios.",
+      "addErrorFallback": "No se pudo agregar al tutor. Inténtelo de nuevo.",
+      "deactivateDone": "Tutor desactivado",
+      "reactivateDone": "Tutor reactivado",
+      "reactivateError": "No se pudo reactivar al tutor"
     }
   },
   "forms": {
@@ -301,9 +311,30 @@
     },
     "deleteTutor": {
       "trigger": "Eliminar Tutor",
-      "dialogTitle": "Selecciona un Tutor para Eliminar",
-      "tutorLabel": "Tutor",
-      "confirm": "Confirmar Eliminación"
+      "dialogTitle": "Eliminar tutor — solo para recuperación de incorporación",
+      "confirm": "Eliminar tutor permanentemente",
+      "dialogDescription": "Desactivar tutor es la opción estándar para quitar el acceso al portal conservando los registros de tutoría.",
+      "warning": {
+        "recommendDeactivate": "RECOMENDAMOS ENCARECIDAMENTE DESACTIVAR A LOS TUTORES EN LUGAR DE ELIMINARLOS.",
+        "lastResort": "La eliminación permanente solo debe usarse como último recurso para resolver problemas de incorporación, específicamente cuando un tutor recién registrado no puede acceder al portal por primera vez y todos los métodos estándar de recuperación de cuenta han fallado.",
+        "permanent": "Eliminar a un tutor puede borrar permanentemente los registros asociados, incluidas inscripciones, emparejamientos, horas de tutoría y asociaciones de sesiones. Esta acción no se puede deshacer.",
+        "existingActivity": "Para tutores que ya comenzaron a dar tutorías o tienen actividad, use Desactivar tutor."
+      },
+      "confirmationLegend": "Confirmación de recuperación de incorporación",
+      "searchLabel": "Buscar tutores por nombre o correo",
+      "comboboxCategory": "tutores para eliminar",
+      "selected": "Seleccionado:",
+      "reasonLabel": "Problema de incorporación y métodos de recuperación intentados",
+      "reasonPlaceholder": "Describa la falla del primer acceso al portal y por qué fallaron los intentos de recuperación.",
+      "reasonHint": "Al menos 20 caracteres. Este motivo se guarda en la auditoría de eliminación.",
+      "firstAccessCheckbox": "Este tutor recién registrado nunca ha accedido correctamente al portal y necesita un restablecimiento de primer acceso.",
+      "recoveryCheckbox": "He intentado todos los métodos estándar de recuperación de cuenta y han fallado.",
+      "emailConfirmLabel": "Escriba el correo del tutor para confirmar la eliminación permanente",
+      "cancel": "Cancelar",
+      "deleting": "Eliminando tutor…",
+      "errors": {
+        "deletionFailed": "No se pudo completar la eliminación. Actualice Todos los tutores antes de reintentar o volver a invitar."
+      }
     },
     "manageTutorSessions": {
       "trigger": "Gestionar Sesiones",
@@ -352,6 +383,7 @@
     "indochina": "Hora de Indochina (UTC+7)",
     "china": "Hora Estándar de China (UTC+8)",
     "japan": "Hora Estándar de Japón (UTC+9)",
-    "australianEastern": "Hora Estándar del Este de Australia (UTC+10)"
+    "australianEastern": "Hora Estándar del Este de Australia (UTC+10)",
+    "afghanistan": "Hora de Afganistán (UTC+4:30)"
   }
 }

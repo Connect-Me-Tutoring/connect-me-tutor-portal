@@ -334,9 +334,7 @@ function MeetingParticipationInner() {
               <AlertCircle className="w-5 h-5" />
               <div>
                 <h3 className="font-semibold">{t("errorCard.title")}</h3>
-                <p className="text-sm text-muted-foreground">
-                  {error || t("errors.loadFailed")}
-                </p>
+                <p className="text-sm text-muted-foreground">{error || t("errors.loadFailed")}</p>
               </div>
             </div>
             <Button onClick={handleRefresh} variant="outline" className="mt-4">

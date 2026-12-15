@@ -1,4 +1,6 @@
 "use client";
+
+import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -239,16 +241,8 @@ const ResourceList = () => {
             </CardContent>
 
             <CardFooter>
-              <Button
-                className="w-full"
-                onClick={() =>
-                  window.open(
-                    "https://docs.google.com/document/d/1Tzc0JA90Ghy76UdBPCRFrUcT27jOxTvqh4yxq1_xVXY/edit?tab=t.0",
-                    "_blank",
-                  )
-                }
-              >
-                {t("manual.button")}
+              <Button className="w-full" asChild>
+                <Link href="/dashboard/manual">{t("manual.button")}</Link>
               </Button>
             </CardFooter>
           </Card>

@@ -6,9 +6,9 @@ import { Input } from "@/components/ui/input";
 import ActiveSessionsTable from "./components/ActiveSessionsTable";
 import CurrentSessionsTable from "./components/CurrentSessionsTable";
 import CompletedSessionsTable from "./components/CompletedSessionsTable";
-import { getProfile } from "@/lib/actions/user/actions";
+import { getProfile } from "@/lib/actions/user/client.actions";
 import { getMeetings } from "@/lib/actions/admin.actions";
-import { getTutorSessions, recordSessionExitForm } from "@/lib/actions/tutor/actions";
+import { getTutorSessions } from "@/lib/actions/tutor/actions";
 import { getAllSessions } from "@/lib/actions/session/client.actions";
 import {
   rescheduleSession,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/actions/session/server.actions";
 import { Session, Profile, Meeting } from "@/types";
 import toast from "react-hot-toast";
+import { submitSessionExitFormFlow, type SessionExitFormOutcome } from "@/lib/session-exit-form";
 import {
   parseISO,
   addHours,
@@ -161,7 +162,11 @@ const StudentDashboard = () => {
     }
   };
 
-  const handleStatusChange = async (updatedSession: Session) => {
+  /**
+   * Returns whether the change saved, so the shared cancellation form stays open (keeping the
+   * typed reason) when it fails, as it does on the tutor dashboard.
+   */
+  const handleStatusChange = async (updatedSession: Session): Promise<boolean> => {
     try {
       // Cancellations go through the consolidated server action, which updates
       // the session and notifies the tutor in one round trip.
@@ -177,65 +182,55 @@ const StudentDashboard = () => {
         SC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
       );
 
-      toast.success(t("toasts.sessionUpdated"));
+      toast.success(
+        updatedSession.status === "Cancelled"
+          ? t("toasts.sessionCancelled")
+          : t("toasts.sessionUpdated"),
+      );
+      return true;
     } catch (error) {
       console.error("Failed to update session:", error);
       toast.error(t("toasts.updateError"));
+      return false;
     }
   };
 
+  /**
+   * Returns the outcome instead of swallowing it, so the Session Exit Form knows whether to
+   * close. Dashboard state is only updated from the session the server sends back.
+   */
   const handleSessionComplete = async (
-    updatedSession: Session,
+    session: Session,
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
-  ) => {
-    try {
-      await recordSessionExitForm(updatedSession.id, notes);
-      updatedSession.status = "Complete";
-      updatedSession.isQuestionOrConcern = isQuestionOrConcern;
-      updatedSession.isFirstSession = isFirstSession;
-      await updateSession(updatedSession);
-      SC.setCurrentSessions(
-        SC.currentSessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
-      SC.setSessions(
-        SC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
-      );
-      toast.success(t("toasts.sessionMarkedComplete"));
-      SC.setIsSessionExitFormOpen(false);
-      SC.setNotes("");
-      SC.setNextClassConfirmed(false);
+    subject: string,
+    category?: string,
+  ): Promise<SessionExitFormOutcome> => {
+    const outcome = await submitSessionExitFormFlow({
+      session,
+      notes,
+      isQuestionOrConcern,
+      isFirstSession,
+      subject,
+      category,
+    });
+    if (!outcome.ok) return outcome;
 
-      //API Call to update operation logs
+    const saved = outcome.session;
+    SC.setCurrentSessions(SC.currentSessions.map((e: Session) => (e.id === saved.id ? saved : e)));
+    SC.setSessions(SC.sessions.map((e: Session) => (e.id === saved.id ? saved : e)));
+    SC.setIsSessionExitFormOpen(false);
+    SC.setNotes("");
+    SC.setNextClassConfirmed(false);
 
-      if (isQuestionOrConcern) {
-        const response = await fetch("/api/session-exit-form/questions-concerns", {
-          headers: {
-            "Content-Type": "application/json",
-          },
-          method: "POST",
-          body: JSON.stringify({
-            tutorFirstName: updatedSession.tutor?.firstName,
-            tutorLastName: updatedSession.tutor?.lastName,
-            studentFirstName: updatedSession.student?.firstName,
-            studentLastName: updatedSession.student?.lastName,
-            formContent: notes,
-            tutorEmail: updatedSession.tutor?.email,
-            studentEmail: updatedSession.student?.email,
-          }),
-        });
-        const data = await response.json();
-
-        if (!data.success) {
-          toast.error(t("toasts.questionConcernError"));
-          throw new Error(data.error);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to record Session Exit Form", error);
-      toast.error(t("toasts.exitFormError"));
+    if (outcome.alreadySubmitted) {
+      toast(t("toasts.exitFormAlreadySubmitted"));
+      return outcome;
     }
+
+    toast.success(t("toasts.sessionMarkedComplete"));
+    return outcome;
   };
 
   const paginatedSessions = SC.filteredSessions.slice(

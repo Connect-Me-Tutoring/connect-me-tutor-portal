@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { formatSessionDate, formatSessionDuration } from "@/lib/utils";
 import { Session, Meeting } from "@/types";
+import type { SessionExitFormOutcome } from "@/lib/session-exit-form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -24,16 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import {
   Circle,
   Loader2,
@@ -43,16 +35,13 @@ import {
   ChevronRight,
   CalendarX,
   UserRoundPlus,
-  Clock,
-  CircleCheckBig,
-  CircleX,
   Copy,
   Ellipsis,
   Video,
 } from "lucide-react";
+import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import { format, parseISO, isAfter } from "date-fns";
-import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
-import SessionExitForm from "./SessionExitForm";
+import { SessionExitFormTrigger } from "./SessionExitForm";
 import CancellationForm from "./CancellationForm";
 import EditSessionForm from "./EditSessionForm";
 import { boolean } from "zod";
@@ -67,6 +56,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface SessionsTableProps {
   paginatedSessions: Session[];
@@ -94,8 +84,9 @@ interface SessionsTableProps {
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
+    subject: string,
     category?: string,
-  ) => void;
+  ) => Promise<SessionExitFormOutcome>;
   handlePageChange: (page: number) => void;
   handleRowsPerPageChange: (value: string) => void;
   handleInputChange: (e: { target: { name: string; value: string } }) => void;
@@ -108,48 +99,20 @@ const ActiveSessionsTable = ({
   loadMore,
   meetings,
   totalPages,
-  setNextClassConfirmed,
   handleStatusChange,
-  handleSessionComplete,
   handlePageChange,
   handleRowsPerPageChange,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
   const t = useTranslations("tutorSessions.tables");
-  const markSessionComplete = async (
-    updatedSession: Session,
-    notes: string,
-    isQuestionOrConcern: boolean,
-    isFirstSession: boolean,
-    category?: string,
-  ) => {
-    await handleSessionComplete(
-      updatedSession,
-      notes,
-      isQuestionOrConcern,
-      isFirstSession,
-      category,
-    );
-    try {
-      await fetch("/api/send-feedback-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentEmail: updatedSession.student?.email,
-          studentName: updatedSession.student?.firstName,
-        }),
-      });
-    } catch (emailError) {
-      console.error("Failed to send feedback email:", emailError);
-    }
-  };
   return (
     <>
       <div className="hidden md:block w-full">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("common.columns.markStatus")}</TableHead>
+              <TableHead>{t("common.columns.status")}</TableHead>
               <TableHead>{t("common.columns.date")}</TableHead>
               <TableHead>{t("common.columns.title")}</TableHead>
               <TableHead>{t("common.columns.student")}</TableHead>
@@ -160,29 +123,12 @@ const ActiveSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {paginatedSessions.map((session: Session, index: number) => (
-              <TableRow key={index}>
+            {paginatedSessions.map((session: Session) => (
+              <TableRow key={session.id}>
                 <TableCell>
-                  {session.status === "Active" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                      <Clock size={14} className="mr-1" />
-                      {t("common.status.active")}
-                    </span>
-                  ) : session.status === "Complete" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200">
-                      <CircleCheckBig size={14} className="mr-1" />
-                      {t("common.status.complete")}
-                    </span>
-                  ) : session.status === "Cancelled" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-                      <CircleX size={14} className="mr-1" />
-                      {t("common.status.cancelled")}
-                    </span>
-                  ) : (
-                    ""
-                  )}
+                  <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   {t("common.sessionTitle", {
                     firstName: session.student?.firstName ?? "",
@@ -203,21 +149,18 @@ const ActiveSessionsTable = ({
                       {t("common.meetingLinkLabel")}
                     </button>
                   ) : (
-                    <span className="text-sm text-muted-foreground/50">{t("common.noMeetingLink")}</span>
+                    <span className="text-sm text-muted-foreground/50">
+                      {t("common.noMeetingLink")}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>
-                  <SessionExitForm
-                    currSession={session}
-                    setNextClassConfirmed={setNextClassConfirmed}
-                    handleSessionComplete={markSessionComplete}
-                    handleStatusChange={handleStatusChange}
-                  />
+                  <SessionExitFormTrigger currSession={session} />
                 </TableCell>
                 <TableCell className="flex content-center">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon">
+                      <Button variant="ghost" size="icon" aria-label="Session actions">
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
@@ -249,25 +192,11 @@ const ActiveSessionsTable = ({
                               {t("active.cancelDialog.trigger")}
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>{t("active.cancelDialog.title")}</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                {t("active.cancelDialog.description", {
-                                  name: `${session.student?.firstName} ${session.student?.lastName}`,
-                                  date: formatSessionDate(session.date),
-                                })}
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>
-                                {t("active.cancelDialog.cancelButton")}
-                              </AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleStatusChange(session)}>
-                                {t("active.cancelDialog.confirmButton")}
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
+                          <CancellationForm
+                            session={session}
+                            handleStatusChange={handleStatusChange}
+                            onClose={() => {}}
+                          />
                         </AlertDialog>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
@@ -340,8 +269,8 @@ const ActiveSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {(visibleSessions ?? []).map((session: Session, index: number) => (
-          <MobileCard key={index}>
+        {(visibleSessions ?? []).map((session: Session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 {t("common.sessionTitle", {
@@ -349,26 +278,11 @@ const ActiveSessionsTable = ({
                   lastName: session.student?.lastName ?? "",
                 })}
               </div>
-              {session.status === "Active" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
-                  <Clock size={14} className="mr-1" />
-                  {t("common.status.active")}
-                </span>
-              ) : session.status === "Complete" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200 whitespace-nowrap">
-                  <CircleCheckBig size={14} className="mr-1" />
-                  {t("common.status.complete")}
-                </span>
-              ) : session.status === "Cancelled" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200 whitespace-nowrap">
-                  <CircleX size={14} className="mr-1" />
-                  {t("common.status.cancelled")}
-                </span>
-              ) : (
-                ""
-              )}
+              <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm space-y-1">
               <div>
                 {t("common.columns.duration")}: {formatSessionDuration(session.duration)}
@@ -390,17 +304,12 @@ const ActiveSessionsTable = ({
               </div>
             </div>
             <div>
-              <SessionExitForm
-                currSession={session}
-                setNextClassConfirmed={setNextClassConfirmed}
-                handleSessionComplete={markSessionComplete}
-                handleStatusChange={handleStatusChange}
-              />
+              <SessionExitFormTrigger currSession={session} />
             </div>
             <div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon">
+                  <Button variant="ghost" size="icon" aria-label="Session actions">
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
@@ -430,23 +339,11 @@ const ActiveSessionsTable = ({
                           {t("active.cancelDialog.trigger")}
                         </DropdownMenuItem>
                       </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>{t("active.cancelDialog.title")}</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            {t("active.cancelDialog.description", {
-                              name: `${session.student?.firstName} ${session.student?.lastName}`,
-                              date: formatSessionDate(session.date),
-                            })}
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>{t("active.cancelDialog.cancelButton")}</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => handleStatusChange(session)}>
-                            {t("active.cancelDialog.confirmButton")}
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
+                      <CancellationForm
+                        session={session}
+                        handleStatusChange={handleStatusChange}
+                        onClose={() => {}}
+                      />
                     </AlertDialog>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>

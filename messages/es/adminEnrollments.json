@@ -3,14 +3,25 @@
     "heading": "Todas las Inscripciones"
   },
   "filters": {
-    "searchPlaceholder": "Filtrar inscripciones..."
+    "searchPlaceholder": "Filtrar inscripciones...",
+    "byDay": "Filtrar por día",
+    "anyDay": "Cualquier día",
+    "timeFromLabel": "Filtrar hora desde",
+    "timeFromTitle": "Desde",
+    "timeToLabel": "Filtrar hora hasta",
+    "timeToTitle": "Hasta",
+    "byZoomLink": "Filtrar por enlace de Zoom",
+    "anyZoomLink": "Cualquier enlace de Zoom",
+    "noZoomLink": "Sin enlace de Zoom",
+    "clear": "Borrar"
   },
   "actions": {
     "addEnrollment": "Agregar Inscripción"
   },
   "frequency": {
     "weekly": "Semanal",
-    "biweekly": "Quincenal"
+    "biweekly": "Quincenal",
+    "monthly": "Mensual"
   },
   "table": {
     "columns": {
@@ -24,7 +35,8 @@
       "frequency": "Frecuencia",
       "actions": "Acciones",
       "status": "Estado",
-      "chat": "Chat"
+      "chat": "Chat",
+      "activity": "Actividad"
     },
     "noMeetingLink": "Sin Enlace de Reunión",
     "durationUnit": "hr(s)",
@@ -35,7 +47,11 @@
     "rowsPerPage": "Filas por página",
     "pageOf": "Página {current} de {total}",
     "loading": "Cargando...",
-    "errorPrefix": "Error: {message}"
+    "errorPrefix": "Error: {message}",
+    "moreOptions": "Más opciones",
+    "resumeEnrollment": "Reanudar inscripción",
+    "pauseEnrollment": "Pausar inscripción",
+    "activity": "Actividad"
   },
   "dialogs": {
     "add": {
@@ -90,11 +106,15 @@
     "updateError": "No se pudo actualizar la inscripción",
     "deleteSuccess": "Inscripción eliminada correctamente",
     "deleteError": "No se pudo eliminar la inscripción",
-    "summerPlanChanged": "Se cambió el plan de verano de la inscripción",
     "meetingNotFound": "Reunión no encontrada",
     "noZoomLink": "No hay un enlace de Zoom disponible",
     "meetingLinkCopied": "¡Enlace de reunión copiado!",
-    "copyLinkFailed": "No se pudo copiar el enlace"
+    "copyLinkFailed": "No se pudo copiar el enlace",
+    "meetingAvailabilityError": "No se pudo comprobar la disponibilidad del enlace de reunión",
+    "addErrorFallback": "No se pudo agregar la inscripción. Inténtelo de nuevo.",
+    "paused": "Inscripción pausada",
+    "resumed": "Inscripción reanudada",
+    "statusUpdateErrorFallback": "No se pudo actualizar el estado de la inscripción. Inténtelo de nuevo."
   },
   "validation": {
     "durationPositive": "La duración debe ser un número positivo",

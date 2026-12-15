@@ -292,9 +292,7 @@ export function ProfileEditor() {
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">{t("profileEditor.subjects.title")}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t("profileEditor.subjects.description")}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("profileEditor.subjects.description")}</p>
 
         <div className="flex flex-wrap gap-2 mb-4">
           {profile.subjectsOfInterest && profile.subjectsOfInterest.length > 0 ? (
@@ -347,9 +345,7 @@ export function ProfileEditor() {
 
       <div className="space-y-4">
         <h2 className="text-xl font-semibold">{t("profileEditor.languages.title")}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t("profileEditor.languages.description")}
-        </p>
+        <p className="text-sm text-muted-foreground">{t("profileEditor.languages.description")}</p>
 
         <div className="flex flex-wrap gap-2 mb-4">
           {profile.languagesSpoken && profile.languagesSpoken.length > 0 ? (

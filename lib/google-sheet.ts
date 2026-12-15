@@ -138,3 +138,85 @@ async function sendDiscordNotification(rowIdx: number, formData: SessionExitForm
     throw error;
   }
 }
+
+export interface OrientationQuizFeedbackPayload {
+  submittedAt: string;
+  userName: string;
+  userEmail: string;
+  questionText: string;
+  quizStats?: {
+    totalQuestions: number;
+    retries: number;
+  };
+  status?: string;
+  operationMember?: string;
+}
+
+const ORIENTATION_QUESTIONS_SHEET = "Orientation Questions";
+
+/**
+ * Reads the "Operation Member" column (H, below the header) of the orientation
+ * questions sheet, oldest first. Used to work out whose turn is next.
+ * Throws on failure so the caller can decide how to degrade.
+ */
+export async function getOrientationQuestionAssignees(
+  sheetName: string = ORIENTATION_QUESTIONS_SHEET,
+): Promise<string[]> {
+  const spreadsheetId = process.env.SHEET_ID;
+  if (!spreadsheetId) {
+    throw new Error("SHEET_ID is not configured");
+  }
+
+  const authClient = (await authenticate()) as any;
+  const sheets = google.sheets({ version: "v4", auth: authClient });
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${sheetName}!H2:H`,
+  });
+
+  return (response.data.values ?? []).map((row) => String(row[0] ?? ""));
+}
+
+export async function appendOrientationQuestionToSheet(
+  data: OrientationQuizFeedbackPayload,
+  sheetName: string = ORIENTATION_QUESTIONS_SHEET,
+) {
+  const spreadsheetId = process.env.SHEET_ID;
+  if (!spreadsheetId) {
+    console.warn("SHEET_ID is not configured — skipping spreadsheet log");
+    return null;
+  }
+
+  // Row format: [Timestamp, Name, Email, Question/Feedback, Total Questions, Retries, Status, Operation Member]
+  const values = [
+    [
+      sanitizeForSheetCell(data.submittedAt),
+      sanitizeForSheetCell(data.userName),
+      sanitizeForSheetCell(data.userEmail),
+      sanitizeForSheetCell(data.questionText),
+      sanitizeForSheetCell(data.quizStats ? `${data.quizStats.totalQuestions}` : ""),
+      sanitizeForSheetCell(data.quizStats ? `${data.quizStats.retries}` : ""),
+      sanitizeForSheetCell(data.status || "New"),
+      sanitizeForSheetCell(data.operationMember ?? ""),
+    ],
+  ];
+
+  try {
+    const authClient = (await authenticate()) as any;
+    const sheets = google.sheets({ version: "v4", auth: authClient });
+    const response = await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: `${sheetName}!A:H`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values },
+    });
+
+    return response.data;
+  } catch (error) {
+    // Swallowed so a sheet outage never blocks quiz completion.
+    console.error("Error appending orientation question to Google Sheet:", error);
+    await logError(error, { sheetName }, "google_sheet_orientation_error");
+    return null;
+  }
+}

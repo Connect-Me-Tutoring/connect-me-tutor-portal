@@ -551,9 +551,7 @@ export function PairingRunLogsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            {t("runLogsTable.cardTitle", { count: run.preview.logs.length })}
-          </CardTitle>
+          <CardTitle>{t("runLogsTable.cardTitle", { count: run.preview.logs.length })}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="hidden md:block rounded-md border">

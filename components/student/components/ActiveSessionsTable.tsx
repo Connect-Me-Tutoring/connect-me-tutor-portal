@@ -52,14 +52,12 @@ import {
   ChevronRight,
   CalendarDays,
   UserRoundPlus,
-  Clock,
-  CircleCheckBig,
-  CircleX,
   Copy,
   MessageSquare,
   CalendarX,
   Video,
 } from "lucide-react";
+import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import { format, parseISO, isAfter } from "date-fns";
 import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
 import CancellationForm from "../../tutor/components/CancellationForm";
@@ -70,6 +68,7 @@ import { boolean } from "zod";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface SessionsTableProps {
   paginatedSessions: Session[];
@@ -97,6 +96,8 @@ interface SessionsTableProps {
     notes: string,
     isQuestionOrConcern: boolean,
     isFirstSession: boolean,
+    subject: string,
+    category?: string,
   ) => void;
   handlePageChange: (page: number) => void;
   handleRowsPerPageChange: (value: string) => void;
@@ -132,6 +133,7 @@ const ActiveSessionsTable = ({
   handleRowsPerPageChange,
   handleInputChange,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const SC = useDashboardContext();
   const t = useTranslations("student.tables.common");
   return (
@@ -140,7 +142,7 @@ const ActiveSessionsTable = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("headers.markStatus")}</TableHead>
+              <TableHead>{t("headers.status")}</TableHead>
               <TableHead>{t("headers.date")}</TableHead>
               <TableHead>{t("headers.title")}</TableHead>
               <TableHead>{t("headers.tutor")}</TableHead>
@@ -152,29 +154,12 @@ const ActiveSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {paginatedSessions.map((session: any, index: number) => (
-              <TableRow key={index}>
+            {paginatedSessions.map((session: any) => (
+              <TableRow key={session.id}>
                 <TableCell>
-                  {session.status === "Active" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                      <Clock size={14} className="mr-1" />
-                      {t("status.active")}
-                    </span>
-                  ) : session.status === "Complete" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200">
-                      <CircleCheckBig size={14} className="mr-1" />
-                      {t("status.complete")}
-                    </span>
-                  ) : session.status === "Cancelled" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-                      <CircleX size={14} className="mr-1" />
-                      {t("status.cancelled")}
-                    </span>
-                  ) : (
-                    ""
-                  )}
+                  <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   {t("sessionTitle", {
                     firstName: session.tutor?.firstName ?? "",
@@ -271,9 +256,7 @@ const ActiveSessionsTable = ({
                 <SelectItem value="20">20</SelectItem>
               </SelectContent>
             </Select>
-            <span>
-              {t("pageOf", { page: SC.currentPageActiveSessions, total: totalPages })}
-            </span>
+            <span>{t("pageOf", { page: SC.currentPageActiveSessions, total: totalPages })}</span>
             <div className="flex space-x-1">
               <Button
                 variant="ghost"
@@ -313,8 +296,8 @@ const ActiveSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {(visibleSessions ?? []).map((session: any, index: number) => (
-          <MobileCard key={index}>
+        {(visibleSessions ?? []).map((session: any) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 {t("sessionTitle", {
@@ -322,26 +305,11 @@ const ActiveSessionsTable = ({
                   lastName: session.tutor?.lastName ?? "",
                 })}
               </div>
-              {session.status === "Active" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
-                  <Clock size={14} className="mr-1" />
-                  {t("status.active")}
-                </span>
-              ) : session.status === "Complete" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200 whitespace-nowrap">
-                  <CircleCheckBig size={14} className="mr-1" />
-                  {t("status.complete")}
-                </span>
-              ) : session.status === "Cancelled" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200 whitespace-nowrap">
-                  <CircleX size={14} className="mr-1" />
-                  {t("status.cancelled")}
-                </span>
-              ) : (
-                ""
-              )}
+              <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm">
               {session?.meeting?.meetingId ? (
                 <button

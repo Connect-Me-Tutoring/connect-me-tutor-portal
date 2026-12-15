@@ -51,9 +51,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -78,8 +76,9 @@ import { addHours, areIntervalsOverlapping } from "date-fns";
 
 import { getAllSessions } from "@/lib/actions/session/client.actions";
 import { addSessions } from "@/lib/actions/session/client.actions";
-import { getProfileWithProfileId } from "@/lib/actions/user/actions";
+import { getProfileWithProfileId } from "@/lib/actions/user/client.actions";
 import { toast, Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import { Session, Enrollment, Meeting, Profile } from "@/types";
 import { getSessionTimespan } from "@/lib/utils";
 import {
@@ -96,6 +95,7 @@ import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { getAllActiveEnrollments } from "@/lib/actions/enrollment/client.actions";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const Schedule = () => {
   const t = useTranslations("adminSchedule");
@@ -131,6 +131,7 @@ const Schedule = () => {
   const [allSessions, setAllSessions] = useState<Session[]>([]);
 
   const initialMount = useRef(true);
+  const [isAddSessionOpen, setIsAddSessionOpen] = useState(false);
   const [openStudentOptions, setOpenStudentOptions] = useState(false);
   const [openTutorOptions, setOpentTutorOptions] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -178,16 +179,43 @@ const Schedule = () => {
     },
     date: new Date().toISOString(),
     summary: "",
+    isFirstSession: false,
   });
 
-  const formatDateForInput = (isoDate: string | undefined): string => {
-    if (!isoDate) return "";
-    try {
-      return format(parseISO(isoDate), "yyyy-MM-dd'T'HH:mm");
-    } catch (e) {
-      console.error("Invalid date:", e);
-      return "";
+  const formatDurationLabel = (hours: number): string => {
+    const totalMinutes = Math.round(hours * 60);
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    if (h === 0) return `${m} min`;
+    if (m === 0) return `${h} ${h === 1 ? "hour" : "hours"}`;
+    return `${h} ${h === 1 ? "hour" : "hours"} ${m} min`;
+  };
+
+  // Add Session dialog: day/start/end time inputs, from which date + duration
+  // are derived (mirrors the day/startTime/endTime pattern in AvailabilityForm).
+  const [newSessionDay, setNewSessionDay] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [newSessionStartTime, setNewSessionStartTime] = useState("");
+  const [newSessionEndTime, setNewSessionEndTime] = useState("");
+
+  const updateSessionDateAndDuration = async (day: string, startTime: string, endTime: string) => {
+    if (!day || !startTime || !endTime) return;
+    const start = new Date(`${day}T${startTime}`);
+    const end = new Date(`${day}T${endTime}`);
+    if (!isValid(start) || !isValid(end)) return;
+    if (end <= start) {
+      toast.error("End time must be after start time");
+      return;
     }
+
+    const durationMinutes = Math.round((end.getTime() - start.getTime()) / (1000 * 60));
+    const duration = Math.round((durationMinutes / 60) * 100) / 100;
+    const updatedSession: Partial<Session> = {
+      ...newSession,
+      date: start.toISOString(),
+      duration,
+    };
+    await checkMeetingAvailabilites(updatedSession as Session);
+    setNewSession(updatedSession);
   };
 
   // useEffect(() => {
@@ -427,9 +455,11 @@ const Schedule = () => {
       toast.success(t("scheduleManagement.toasts.sessionsAdded", { count: newSessions.length }));
     },
     onError: (error: any, _, context) => {
-      error.digest === "4161161223"
+      error?.digest === "4161161223"
         ? toast.error(t("scheduleManagement.toasts.waitAddingSessions"))
-        : toast.error(t("scheduleManagement.toasts.addSessionsFailed", { message: error.message }));
+        : toast.error(
+            getErrorMessage(error, t("scheduleManagement.toasts.addSessionsFailedFallback")),
+          );
     },
     onSettled: () => {},
   });
@@ -512,12 +542,26 @@ const Schedule = () => {
   };
 
   const handleAddSession = async () => {
+    const missingFields: string[] = [];
+    if (!newSession.student?.id) missingFields.push("Student");
+    if (!newSession.tutor?.id) missingFields.push("Tutor");
+    if (!newSession.date || !newSession.duration) missingFields.push("Day/Start/End Time");
+    if (!newSession.meeting?.id) missingFields.push("Meeting Link");
+
+    if (missingFields.length > 0) {
+      toast.error(
+        `Missing required field${missingFields.length > 1 ? "s" : ""}: ${missingFields.join(", ")}`,
+      );
+      return;
+    }
+
     try {
-      if (newSession) {
-        await addStandaloneSession(newSession as Session);
-      }
+      await addStandaloneSession(newSession as Session);
       fetchSessions(weekStart, weekEnd);
       toast.success(t("scheduleManagement.toasts.sessionAdded"));
+      setIsAddSessionOpen(false);
+      // Don't carry "First Session" over to the next session added from this dialog.
+      setNewSession((prev) => ({ ...prev, isFirstSession: false }));
     } catch (error) {
       toast.error(t("scheduleManagement.toasts.sessionAddError"));
     }
@@ -620,17 +664,31 @@ const Schedule = () => {
       className={cn(
         "rounded-md px-2 py-1 text-xs cursor-pointer border-l-2 truncate hover:shadow-md transition-shadow",
         session.status === "Complete"
-          ? "bg-green-50 border-l-green-500 text-green-900"
+          ? "bg-green-100 border-l-4 border-l-green-500 text-green-900"
           : session.status === "Cancelled"
-            ? "bg-red-50 border-l-red-500 text-red-900"
-            : session.isStandalone == true
-              ? "bg-purple-50  border-l-purple-500 text-purple-900"
-              : "bg-blue-50 border-l-blue-500 text-blue-900",
+            ? "bg-red-100 border-l-4 border-l-red-500 text-red-900 line-through opacity-80"
+            : session.status === "Student Did Not Attend"
+              ? "bg-orange-100 border-l-4 border-l-orange-500 text-orange-900"
+              : session.status === "Unconfirmed"
+                ? "bg-amber-100 border-l-4 border-l-amber-500 text-amber-900"
+                : session.isStandalone == true
+                  ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
+                  : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
       )}
     >
-      <p className="font-medium truncate">
-        {session.tutor?.firstName} {session.tutor?.lastName}
-      </p>
+      <div className="flex items-center justify-between gap-1">
+        <p className="font-medium truncate">
+          {session.tutor?.firstName} {session.tutor?.lastName}
+        </p>
+        {session.isFirstSession && (
+          <span
+            title="First Session"
+            className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200"
+          >
+            1st
+          </span>
+        )}
+      </div>
       <p className="truncate text-[11px] opacity-80">
         {session.student?.firstName} {session.student?.lastName}
       </p>
@@ -688,6 +746,8 @@ const Schedule = () => {
                 {[
                   { color: "bg-green-500", labelKey: "complete" },
                   { color: "bg-red-500", labelKey: "cancelled" },
+                  { color: "bg-orange-500", labelKey: "noShow" },
+                  { color: "bg-amber-500", labelKey: "unconfirmed" },
                   { color: "bg-blue-500", labelKey: "active" },
                   { color: "bg-purple-500", labelKey: "standalone" },
                 ].map(({ color, labelKey }) => (
@@ -696,6 +756,12 @@ const Schedule = () => {
                     {t(`scheduleManagement.legend.${labelKey}`)}
                   </span>
                 ))}
+                <span className="flex items-center gap-1.5 border-l pl-3">
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                    1st
+                  </span>
+                  First Session
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -732,7 +798,7 @@ const Schedule = () => {
                   )}
                 </Button>
 
-                <Dialog>
+                <Dialog open={isAddSessionOpen} onOpenChange={setIsAddSessionOpen}>
                   <DialogTrigger asChild>
                     <Button size="sm" className="bg-connect-me-blue-4 hover:bg-connect-me-blue-5">
                       {t("scheduleManagement.addSessionDialog.title")}
@@ -768,84 +834,78 @@ const Schedule = () => {
                           }}
                           placeholder={t("scheduleManagement.shared.selectATutor")}
                         />
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="startDate" className="text-right">
-                            {t("scheduleManagement.addSessionDialog.dateLabel")}
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionDay">
+                            {t("scheduleManagement.addSessionDialog.dayLabel")}
                           </Label>
                           <Input
-                            id="startDate"
-                            name="startDate"
-                            type="datetime-local"
-                            defaultValue={formatDateForInput(newSession.date)}
-                            onBlur={async (e) => {
-                              const scheduledDate = new Date(e.target.value);
-                              const updatedSession: Partial<Session> = {
-                                ...newSession,
-                                date: scheduledDate.toISOString(),
-                              };
-                              await checkMeetingAvailabilites(updatedSession as Session);
-                              setNewSession(updatedSession);
+                            id="sessionDay"
+                            name="sessionDay"
+                            type="date"
+                            value={newSessionDay}
+                            onChange={(e) => {
+                              setNewSessionDay(e.target.value);
+                              updateSessionDateAndDuration(
+                                e.target.value,
+                                newSessionStartTime,
+                                newSessionEndTime,
+                              );
                             }}
                             disabled={isCheckingMeetingAvailability}
-                            className="col-span-3"
                           />
                         </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label htmlFor="duration" className="text-right">
-                            {t("scheduleManagement.addSessionDialog.durationLabel")}
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionStartTime">
+                            {t("scheduleManagement.addSessionDialog.startTimeLabel")}
                           </Label>
-                          <div className="col-span-3">
-                            <Select
-                              onValueChange={(value) => {
-                                const duration = parseFloat(value);
-                                const updatedSession: Partial<Session> = {
-                                  ...newSession,
-                                  duration,
-                                };
-                                checkMeetingAvailabilites(updatedSession as Session);
-                                setNewSession(updatedSession);
-                              }}
-                            >
-                              <SelectTrigger className="w-full">
-                                <SelectValue
-                                  placeholder={t(
-                                    "scheduleManagement.addSessionDialog.durationPlaceholder",
-                                  )}
-                                />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectGroup>
-                                  <SelectLabel>
-                                    {t("scheduleManagement.addSessionDialog.durationLabel")}
-                                  </SelectLabel>
-                                  {Array.from({ length: 12 }, (_, i) => (i + 1) * 0.25).map(
-                                    (duration) => {
-                                      const minutes = (duration % 1) * 60;
-                                      const hours = Math.floor(duration);
-                                      return (
-                                        <SelectItem key={duration} value={duration.toString()}>
-                                          {hours}{" "}
-                                          {hours > 1
-                                            ? t("scheduleManagement.addSessionDialog.hours")
-                                            : t("scheduleManagement.addSessionDialog.hour")}{" "}
-                                          {minutes}{" "}
-                                          {t("scheduleManagement.addSessionDialog.minutes")}
-                                        </SelectItem>
-                                      );
-                                    },
-                                  )}
-                                </SelectGroup>
-                              </SelectContent>
-                            </Select>
-                          </div>
+                          <Input
+                            id="sessionStartTime"
+                            name="sessionStartTime"
+                            type="time"
+                            value={newSessionStartTime}
+                            onChange={(e) => {
+                              setNewSessionStartTime(e.target.value);
+                              updateSessionDateAndDuration(
+                                newSessionDay,
+                                e.target.value,
+                                newSessionEndTime,
+                              );
+                            }}
+                            disabled={isCheckingMeetingAvailability}
+                          />
                         </div>
-                        <div className="grid grid-cols-4 items-center gap-4">
-                          <Label className="text-right">
-                            {t("scheduleManagement.addSessionDialog.meetingLinkLabel")}
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="sessionEndTime">
+                            {t("scheduleManagement.addSessionDialog.endTimeLabel")}
                           </Label>
-                          <div className="col-span-3">
+                          <Input
+                            id="sessionEndTime"
+                            name="sessionEndTime"
+                            type="time"
+                            value={newSessionEndTime}
+                            onChange={(e) => {
+                              setNewSessionEndTime(e.target.value);
+                              updateSessionDateAndDuration(
+                                newSessionDay,
+                                newSessionStartTime,
+                                e.target.value,
+                              );
+                            }}
+                            disabled={isCheckingMeetingAvailability}
+                          />
+                        </div>
+                        {newSession.date && newSession.duration ? (
+                          <p className="-mt-2 text-xs text-muted-foreground">
+                            {getSessionTimespan(newSession.date, newSession.duration)} EST (
+                            {formatDurationLabel(newSession.duration)})
+                          </p>
+                        ) : null}
+                        <div className="grid gap-1.5">
+                          <Label>{t("scheduleManagement.addSessionDialog.meetingLinkLabel")}</Label>
+                          <div>
                             <Select
                               value={newSession?.meeting?.id || ""}
+                              disabled={!newSession.duration || isCheckingMeetingAvailability}
                               onValueChange={async (value) => {
                                 setNewSession({
                                   ...newSession,
@@ -855,8 +915,10 @@ const Schedule = () => {
                             >
                               <SelectTrigger>
                                 <SelectValue>
-                                  {newSession?.meeting?.name ||
-                                    t("scheduleManagement.shared.selectAMeeting")}
+                                  {!newSession.duration
+                                    ? t("scheduleManagement.addSessionDialog.setTimesFirst")
+                                    : newSession?.meeting?.name ||
+                                      t("scheduleManagement.shared.selectAMeeting")}
                                 </SelectValue>
                               </SelectTrigger>
                               <SelectContent>
@@ -880,9 +942,33 @@ const Schedule = () => {
                             </Select>
                           </div>
                         </div>
+                        <div className="flex items-center space-x-2 pt-1">
+                          <input
+                            type="checkbox"
+                            id="newIsFirstSession"
+                            checked={Boolean(newSession.isFirstSession)}
+                            onChange={(e) =>
+                              setNewSession({
+                                ...newSession,
+                                isFirstSession: e.target.checked,
+                              })
+                            }
+                            className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                          <Label
+                            htmlFor="newIsFirstSession"
+                            className="text-sm font-medium cursor-pointer"
+                          >
+                            First Session
+                          </Label>
+                        </div>
                         <Button
                           onClick={handleAddSession}
-                          disabled={isCheckingMeetingAvailability}
+                          disabled={
+                            isCheckingMeetingAvailability ||
+                            !newSession.duration ||
+                            !newSession.meeting?.id
+                          }
                           className="bg-connect-me-blue-3"
                         >
                           {isCheckingMeetingAvailability ? (
@@ -926,7 +1012,9 @@ const Schedule = () => {
           <div className="bg-white rounded-xl shadow-sm p-10">
             <div className="text-center">
               <Calendar className="w-8 h-8 animate-spin mx-auto text-blue-500" />
-              <p className="mt-3 text-gray-500 text-sm">{t("scheduleManagement.loadingSessions")}</p>
+              <p className="mt-3 text-gray-500 text-sm">
+                {t("scheduleManagement.loadingSessions")}
+              </p>
             </div>
           </div>
         ) : (
@@ -961,9 +1049,7 @@ const Schedule = () => {
                     {HOURS.map((hour) => (
                       <React.Fragment key={hour}>
                         <div className="flex min-h-[36px] items-start justify-end border-r border-b pr-2 pt-1">
-                          <span className="text-[11px] text-gray-400">
-                            {formatHourLabel(hour)}
-                          </span>
+                          <span className="text-[11px] text-gray-400">{formatHourLabel(hour)}</span>
                         </div>
                         {weekDays.map((day) => {
                           const daySessions = getValidSessionsForDay(day).filter(
@@ -1015,9 +1101,7 @@ const Schedule = () => {
                     return (
                       <React.Fragment key={hour}>
                         <div className="border-r border-b min-h-[36px] flex items-start justify-end pr-2 pt-1">
-                          <span className="text-[11px] text-gray-400">
-                            {formatHourLabel(hour)}
-                          </span>
+                          <span className="text-[11px] text-gray-400">{formatHourLabel(hour)}</span>
                         </div>
                         <div
                           className={cn(
@@ -1078,17 +1162,31 @@ const Schedule = () => {
                                   setIsModalOpen(true);
                                 }}
                                 className={cn(
-                                  "cursor-pointer truncate rounded px-1 py-0.5 text-[10px]",
+                                  "cursor-pointer truncate rounded px-1 py-0.5 text-[10px] flex items-center justify-between gap-1",
                                   session.status === "Complete"
                                     ? "bg-green-100 text-green-800"
                                     : session.status === "Cancelled"
-                                      ? "bg-red-100 text-red-800"
-                                      : session.isStandalone
-                                        ? "bg-purple-100 text-purple-800"
-                                        : "bg-blue-100 text-blue-800",
+                                      ? "bg-red-100 text-red-800 line-through opacity-80"
+                                      : session.status === "Student Did Not Attend"
+                                        ? "bg-orange-100 text-orange-800 font-medium"
+                                        : session.status === "Unconfirmed"
+                                          ? "bg-amber-100 text-amber-800"
+                                          : session.isStandalone
+                                            ? "bg-purple-100 text-purple-800"
+                                            : "bg-blue-100 text-blue-800",
                                 )}
                               >
-                                {session.tutor?.firstName} / {session.student?.firstName}
+                                <span className="truncate">
+                                  {session.tutor?.firstName} / {session.student?.firstName}
+                                </span>
+                                {session.isFirstSession && (
+                                  <span
+                                    title="First Session"
+                                    className="shrink-0 text-[8px] font-bold px-1 rounded bg-indigo-200 text-indigo-800"
+                                  >
+                                    1st
+                                  </span>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1105,7 +1203,15 @@ const Schedule = () => {
         <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{t("scheduleManagement.sessionDetailsDialog.title")}</DialogTitle>
+              {/* pr-8 keeps the badge clear of the dialog's close button */}
+              <div className="flex items-center justify-between pr-8">
+                <DialogTitle>{t("scheduleManagement.sessionDetailsDialog.title")}</DialogTitle>
+                {selectedSession?.isFirstSession && (
+                  <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 hover:bg-indigo-100 text-xs font-semibold">
+                    {t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
+                  </Badge>
+                )}
+              </div>
             </DialogHeader>
             {selectedSession && (
               <div className="space-y-4">
@@ -1113,7 +1219,9 @@ const Schedule = () => {
                   <Label>{t("scheduleManagement.sessionDetailsDialog.statusLabel")}</Label>
                   <Select
                     value={selectedSession?.status}
-                    onValueChange={(value: "Active" | "Complete" | "Cancelled") => {
+                    onValueChange={(
+                      value: "Active" | "Complete" | "Cancelled" | "Student Did Not Attend",
+                    ) => {
                       if (value && selectedSession) {
                         setSelectedSession({
                           ...selectedSession,
@@ -1140,6 +1248,11 @@ const Schedule = () => {
                       </SelectItem>
                       <SelectItem value="Cancelled">
                         {t("scheduleManagement.sessionDetailsDialog.statusOptions.cancelled")}
+                      </SelectItem>
+                      <SelectItem value="Student Did Not Attend">
+                        {t(
+                          "scheduleManagement.sessionDetailsDialog.statusOptions.studentDidNotAttend",
+                        )}
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -1223,6 +1336,31 @@ const Schedule = () => {
                     }}
                   />
                 </div>
+
+                <div>
+                  <Label htmlFor="session-created-at">Created At</Label>
+                  <Input
+                    id="session-created-at"
+                    type="text"
+                    readOnly
+                    disabled
+                    value={
+                      selectedSession?.createdAt
+                        ? new Date(selectedSession.createdAt).toLocaleString("en-US", {
+                            timeZone: EASTERN_TIMEZONE,
+                            year: "numeric",
+                            month: "2-digit",
+                            day: "2-digit",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                            timeZoneName: "short",
+                          })
+                        : "N/A"
+                    }
+                    className="cursor-not-allowed bg-muted text-muted-foreground"
+                  />
+                </div>
                 <div>
                   <Label>{t("scheduleManagement.sessionDetailsDialog.meetingLabel")}</Label>
                   <Select
@@ -1272,6 +1410,23 @@ const Schedule = () => {
                     }
                   />
                 </div>
+                <div className="flex items-center space-x-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="isFirstSession"
+                    checked={Boolean(selectedSession?.isFirstSession)}
+                    onChange={(e) =>
+                      setSelectedSession({
+                        ...selectedSession,
+                        isFirstSession: e.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <Label htmlFor="isFirstSession" className="text-sm font-medium cursor-pointer">
+                    First Session
+                  </Label>
+                </div>
                 {(() => {
                   const rawSef = (selectedSession as any)?.session_exit_form as
                     string | null | undefined;
@@ -1284,6 +1439,12 @@ const Schedule = () => {
                     sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.firstSession"));
                   if (selectedSession.status === "Cancelled")
                     sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.cancelled"));
+                  if (selectedSession.status === "Student Did Not Attend")
+                    sefFlags.push(
+                      t("scheduleManagement.sessionDetailsDialog.flags.studentDidNotAttend"),
+                    );
+                  if (selectedSession.status === "Unconfirmed")
+                    sefFlags.push(t("scheduleManagement.sessionDetailsDialog.flags.unconfirmed"));
                   let sefReasonText = rawSef ?? "";
                   if (rawSef && rawSef.trim().startsWith("{")) {
                     try {
@@ -1302,6 +1463,13 @@ const Schedule = () => {
                   }
                   return (
                     <div>
+                      {selectedSession.subject && (
+                        <p className="text-sm mb-2">
+                          {t("scheduleManagement.sessionDetailsDialog.subjectLabel", {
+                            subject: selectedSession.subject,
+                          })}
+                        </p>
+                      )}
                       <Label>{t("scheduleManagement.sessionDetailsDialog.sefReasonLabel")}</Label>
                       <Textarea
                         readOnly

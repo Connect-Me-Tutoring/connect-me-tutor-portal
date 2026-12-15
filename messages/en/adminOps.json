@@ -22,18 +22,31 @@
   },
   "emailManager": {
     "title": "Email Manager",
-    "sendEmail": "Send Email",
-    "showSchedules": "Show schedules",
     "toasts": {
-      "fetchError": "Failed to fetch schedules"
+      "loadLogsError": "Failed to load email logs",
+      "loadContentError": "Failed to load email content"
     },
     "table": {
-      "sendDate": "Send Date",
-      "recipient": "Recipient",
       "subject": "Subject",
       "content": "Content",
-      "status": "Status"
-    }
+      "createdAt": "Created At",
+      "recipientEmail": "Recipient Email"
+    },
+    "description": "Emails the portal sent successfully through Resend. Failed sends and CC recipients aren't logged.",
+    "refreshLogs": "Refresh Logs",
+    "searchPlaceholder": "Search recipient or subject...",
+    "rowsPerPage": "Rows per page:",
+    "loadingLogs": "Loading email logs...",
+    "noLogsFound": "No email logs found",
+    "tryDifferentKeyword": "Try searching for a different keyword.",
+    "noEntries": "There are no entries in the emails table.",
+    "noSubject": "No subject",
+    "preview": "Preview",
+    "showingEntries": "Showing {from} to {to} of {total} entries",
+    "pageOf": "Page {page} of {totalPages}",
+    "to": "To {email}",
+    "previewTitle": "Email content preview",
+    "noContent": "No content"
   },
   "notifications": {
     "title": "Notification Center",

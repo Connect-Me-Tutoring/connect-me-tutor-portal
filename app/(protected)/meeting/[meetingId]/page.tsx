@@ -193,9 +193,7 @@ const MeetingPage = (props: ParamsProps) => {
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
               {meeting.name || t("defaultTitle")}
             </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              {t("meetingIdLabel", { id: meeting.id })}
-            </p>
+            <p className="text-sm text-gray-500 mt-1">{t("meetingIdLabel", { id: meeting.id })}</p>
           </div>
 
           {/* Placeholder for Zoom SDK if you re-integrate it */}

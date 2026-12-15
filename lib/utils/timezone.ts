@@ -1,7 +1,17 @@
-import { endOfWeek, startOfWeek } from "date-fns";
+import { addDays, endOfWeek, format, startOfWeek } from "date-fns";
 import { fromZonedTime, toZonedTime } from "date-fns-tz";
 
 export const EASTERN_TIMEZONE = "America/New_York";
+
+export const DAY_NAME_TO_INDEX: Record<string, number> = {
+  sunday: 0,
+  monday: 1,
+  tuesday: 2,
+  wednesday: 3,
+  thursday: 4,
+  friday: 5,
+  saturday: 6,
+};
 
 /**
  * Start/end (as real UTC instants) of the school week containing `referenceDate`,
@@ -21,7 +31,57 @@ export function getEasternWeekBounds(
   };
 }
 
-export function formatSessionDate(dateString: string): string {
+/**
+ * Whether `date` falls in the America/New_York week (Sunday 00:00 to Saturday 23:59:59.999
+ * Eastern) containing `now`. Used for the dashboard's This Week table, so it matches the
+ * Eastern times sessions are displayed in no matter which timezone the server or browser uses.
+ */
+export function isInEasternWeek(date: string | Date, now: Date = new Date()): boolean {
+  const { weekStart, weekEnd } = getEasternWeekBounds(now);
+  const d = new Date(date);
+  return d >= weekStart && d <= weekEnd;
+}
+
+/**
+ * The seven days of the America/New_York week starting at `weekStart` (an instant from
+ * getEasternWeekBounds), as Eastern calendar dates ("2026-12-13") and lowercase day names
+ * ("sunday"). Independent of the timezone the code runs in: an admin's browser in PST sees
+ * the week's start as Saturday 9 PM, which must still count as Sunday.
+ */
+export function getEasternWeekDays(weekStart: Date): { date: string; day: string }[] {
+  const [y, m, d] = format(toZonedTime(weekStart, EASTERN_TIMEZONE), "yyyy-MM-dd")
+    .split("-")
+    .map(Number);
+  const dayNames = Object.keys(DAY_NAME_TO_INDEX);
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(Date.UTC(y, m - 1, d + i));
+    return { date: day.toISOString().slice(0, 10), day: dayNames[day.getUTCDay()] };
+  });
+}
+
+/**
+ * Moves `oldDateISO` to the given day/time within the same America/New_York school week
+ * (per getEasternWeekBounds), for re-anchoring an existing session's date when an
+ * enrollment's recurring schedule changes.
+ */
+export function computeSessionDateForSchedule(
+  oldDateISO: string,
+  day: string,
+  startTime: string,
+): string {
+  const { weekStart } = getEasternWeekBounds(new Date(oldDateISO));
+  const dayIndex = DAY_NAME_TO_INDEX[day.toLowerCase()];
+  const newLocalDate = addDays(toZonedTime(weekStart, EASTERN_TIMEZONE), dayIndex);
+  const dateString = `${format(newLocalDate, "yyyy-MM-dd")}T${startTime}:00`;
+  return fromZonedTime(dateString, EASTERN_TIMEZONE).toISOString();
+}
+
+/**
+ * Formats a session's start for display, with the zone name (e.g. "December 15, 2026 at
+ * 3:00 PM EST"). Defaults to Eastern; pass the viewer's zone (see useSessionTimeZone) to
+ * show it in their local time.
+ */
+export function formatSessionDate(dateString: string, timeZone: string = EASTERN_TIMEZONE): string {
   // Create a new Date object
   const date: Date = new Date(dateString);
   // Define options for formatting
@@ -32,6 +92,7 @@ export function formatSessionDate(dateString: string): string {
     hour: "numeric",
     minute: "numeric",
     // second: "numeric",
+    timeZone,
     timeZoneName: "short", // To include time zone information
   };
 
@@ -51,6 +112,7 @@ export function formatDate(dateString: string): string {
     hour: "numeric",
     minute: "numeric",
     second: "numeric",
+    timeZone: EASTERN_TIMEZONE,
     timeZoneName: "short", // To include time zone information
   };
 

@@ -1,23 +1,38 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { WorksheetResource } from "@/app/(protected)/dashboard/(tutor)/worksheets/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase/client";
-import { Download, ExternalLink, FileText, FolderOpen, Search } from "lucide-react";
+import { ChevronLeft, Download, ExternalLink, FileText, FolderOpen, Search } from "lucide-react";
+import { usePostHog } from "posthog-js/react";
 
 // Internal sentinel value only (never rendered directly); the visible "All grades" label is
 // looked up separately via translations.
 const allCategories = "All categories";
 
-const gradeOrder = ["4th Grade", "5th Grade", "6th Grade", "7th Grade", "8th Grade", "Algebra 1"];
+const submitWorksheetFormUrl = "https://forms.gle/yXht2JBQ7dBiKpZr6";
+
+const gradeOrder = [
+  "Kindergarten",
+  "1st Grade",
+  "2nd Grade",
+  "3rd Grade",
+  "4th Grade",
+  "5th Grade",
+  "6th Grade",
+  "7th Grade",
+  "8th Grade",
+  "Algebra 1",
+];
 
 const cleanTitle = (name: string) =>
   name
-    .replace(/\.pdf$/i, "")
+    .replace(/\.(pdf|docx?)$/i, "")
     .replace(/^\d+\.\s*/, "")
+    .replace(/^[A-Za-z]+(_Grade)? - /, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -26,12 +41,63 @@ const getCollectionSortIndex = (collection: string) => {
   return index === -1 ? gradeOrder.length : index;
 };
 
+const PickerScreen = ({
+  title,
+  options,
+  onSelect,
+  onBack,
+  action,
+}: {
+  title: string;
+  options: { name: string; count: number }[];
+  onSelect: (name: string) => void;
+  onBack?: () => void;
+  action?: ReactNode;
+}) => (
+  <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+    <div className="flex flex-col gap-2">
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className="flex w-fit items-center gap-1 text-base text-gray-500 transition-colors hover:text-gray-900"
+        >
+          <ChevronLeft className="h-4 w-4" />
+          Back
+        </button>
+      ) : null}
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <h1 className="text-4xl font-semibold tracking-tight text-gray-900">{title}</h1>
+        {action}
+      </div>
+    </div>
+
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {options.map((option) => (
+        <button
+          key={option.name}
+          type="button"
+          onClick={() => onSelect(option.name)}
+          className="flex items-center justify-between gap-3 rounded-lg border bg-white p-5 text-left transition-colors hover:border-gray-900 hover:bg-gray-50"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <FolderOpen className="h-6 w-6 shrink-0 text-gray-500" />
+            <span className="truncate text-lg font-medium text-gray-900">{option.name}</span>
+          </span>
+          <span className="shrink-0 text-base text-gray-500">{option.count}</span>
+        </button>
+      ))}
+    </div>
+  </section>
+);
+
 const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => {
   const t = useTranslations("tutorPages.worksheets");
   const allCollections = t("allGrades");
+  const posthog = usePostHog();
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState(allCategories);
-  const [activeCollection, setActiveCollection] = useState(allCollections);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const [activeCollection, setActiveCollection] = useState<string | null>(null);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -92,9 +158,22 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
       });
   }, [activeCategory, activeCollection, searchQuery, worksheets]);
 
-  const openWorksheet = (path: string) => {
-    const { data } = supabase.storage.from("worksheets").getPublicUrl(path);
+  const openWorksheet = (
+    worksheet: WorksheetResource,
+    openSource: "worksheet_card" | "open_button",
+  ) => {
+    const { data } = supabase.storage.from("worksheets").getPublicUrl(worksheet.path);
+
     window.open(data.publicUrl, "_blank", "noopener,noreferrer");
+
+    posthog.capture("worksheet_opened", {
+      worksheet_name: worksheet.name,
+      worksheet_path: worksheet.path,
+      worksheet_category: worksheet.category,
+      worksheet_collection: worksheet.collection,
+      worksheet_file_type: worksheet.name.split(".").pop()?.toLowerCase() ?? "unknown",
+      open_source: openSource,
+    });
   };
 
   const downloadWorksheet = async (worksheet: WorksheetResource) => {
@@ -112,6 +191,36 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
     download.click();
     URL.revokeObjectURL(url);
   };
+
+  // Step through subject then grade on the way in; the sidebar takes over once a grade is picked.
+  if (!activeCategory) {
+    return (
+      <PickerScreen
+        title="Worksheets"
+        options={categories}
+        onSelect={setActiveCategory}
+        action={
+          <Button asChild variant="outline" className="h-11 w-fit justify-center gap-2 text-base">
+            <a href={submitWorksheetFormUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-5 w-5" />
+              Submit your worksheet
+            </a>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (!activeCollection) {
+    return (
+      <PickerScreen
+        title={activeCategory}
+        options={[{ name: allCollections, count: categoryWorksheets.length }, ...collections]}
+        onSelect={setActiveCollection}
+        onBack={() => setActiveCategory(null)}
+      />
+    );
+  }
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
@@ -224,7 +333,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                 >
                   <button
                     type="button"
-                    onClick={() => openWorksheet(worksheet.path)}
+                    onClick={() => openWorksheet(worksheet, "worksheet_card")}
                     className="min-w-0 rounded-md px-3 py-3 text-left transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900"
                   >
                     <div className="flex min-w-0 items-start gap-3">
@@ -247,7 +356,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => openWorksheet(worksheet.path)}
+                      onClick={() => openWorksheet(worksheet, "open_button")}
                       className="h-11 justify-center gap-2 text-base sm:w-28"
                     >
                       <ExternalLink className="h-5 w-5" />

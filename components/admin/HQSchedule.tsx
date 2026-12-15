@@ -31,6 +31,7 @@ import { updateWeeklyMeetingSchedule } from "@/lib/actions/meeting-schedule/serv
 import { getWeeklyMeetingSchedules } from "@/lib/actions/meeting-schedule/client.actions";
 import { checkAvailableMeetingForWeeklySchedules } from "@/lib/utils/meeting-schedule.utils";
 import { toast, Toaster } from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 7); // 7am–11pm
 
@@ -149,10 +150,7 @@ function EventFormFields({
   meetings,
 }: EventFormFieldsProps) {
   const t = useTranslations("adminSchedule");
-  const timeOptions = useMemo(
-    () => buildTimeOptions(t("time.am"), t("time.pm")),
-    [t],
-  );
+  const timeOptions = useMemo(() => buildTimeOptions(t("time.am"), t("time.pm")), [t]);
 
   return (
     <div className="grid gap-4 py-2">
@@ -267,7 +265,7 @@ export default function HQSchedule({ meetingsPromise, enrollmentsPromise }: Prop
     queryKey: ["weekly-meeting-schedules"],
     queryFn: getWeeklyMeetingSchedules,
     useErrorBoundary: (error: Error) => {
-      toast.error(t("hqSchedule.toasts.loadSchedulesError", { message: error.message }));
+      toast.error(getErrorMessage(error, t("hqSchedule.toasts.loadSchedulesFallback")));
       return false;
     },
   });

@@ -3,6 +3,12 @@ import React, { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { supabase } from "@/lib/supabase/client";
 import toast from "react-hot-toast";
+import AnalyticsCard from "@/components/analytics/AnalyticsCard";
+import UserGrowthChart from "@/components/analytics/UserGrowthChart";
+import SessionCompletionChart from "@/components/analytics/SessionCompletionChart";
+import PairingLengthCard from "@/components/analytics/PairingLengthCard";
+import DropoffChart from "@/components/analytics/DropoffChart";
+import InactiveDeletionsChart from "@/components/analytics/InactiveDeletionsChart";
 
 const AnalyticsDashboard = () => {
   const t = useTranslations("adminOps.analytics");
@@ -10,6 +16,8 @@ const AnalyticsDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let blobUrl: string | null = null;
+
     const fetchMap = async () => {
       try {
         const { data, error } = await supabase.storage
@@ -22,8 +30,8 @@ const AnalyticsDashboard = () => {
 
         // Create a blob URL
         const blob = new Blob([html], { type: "text/html" });
-        const url = URL.createObjectURL(blob);
-        setMapUrl(url);
+        blobUrl = URL.createObjectURL(blob);
+        setMapUrl(blobUrl);
       } catch (error) {
         console.error(error);
         toast.error(t("toasts.mapFetchError"));
@@ -36,22 +44,72 @@ const AnalyticsDashboard = () => {
 
     // Cleanup
     return () => {
-      if (mapUrl) URL.revokeObjectURL(mapUrl);
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, []);
 
   if (isLoading) return <div>{t("loading")}</div>;
 
   return (
-    <iframe
-      src={mapUrl}
-      style={{
-        width: "100%",
-        height: "100vh",
-        border: "none",
-      }}
-      title={t("mapTitle")}
-    />
+    <div className="p-6">
+      <div className="mb-6">
+        <AnalyticsCard
+          title="User Growth Metrics"
+          subtitle="Tutors added and students added / removed over given intervals"
+        >
+          <UserGrowthChart />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Session Completion"
+          subtitle="Completed vs. cancelled sessions over time"
+        >
+          <SessionCompletionChart />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Tutor and Student Drop-off"
+          subtitle="People who stopped having completed sessions"
+        >
+          <DropoffChart />
+        </AnalyticsCard>
+        <AnalyticsCard title="Pairing Length" subtitle="Active = completed session in last 6 weeks">
+          <PairingLengthCard />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Inactive Pairings Removed"
+          subtitle="Weekly pairings deleted after 4 weeks without a session exit form"
+        >
+          <InactiveDeletionsChart />
+        </AnalyticsCard>
+      </div>
+
+      {/* <div className="grid grid-cols-1 gap-6 md:grid-cols-2 mb-6">
+        <AnalyticsCard
+          title="Tutor Attendance (preview)"
+          subtitle="Placeholder"
+          className="border-black"
+        >
+          <div className="h-24 w-full flex items-center justify-center text-slate-400">
+            Placeholder chart
+          </div>
+        </AnalyticsCard>
+
+        <AnalyticsCard title="Cancellation Reasons (preview)" subtitle="Placeholder">
+          <div className="h-24 w-full flex items-center justify-center text-slate-400">
+            Placeholder chart
+          </div>
+        </AnalyticsCard>
+      </div> */}
+
+      <div className="rounded-lg border bg-white overflow-hidden">
+        <div className="h-[60vh] md:h-[70vh] w-full">
+          <iframe
+            src={mapUrl}
+            style={{ width: "100%", height: "100%", border: "none" }}
+            title={t("mapTitle")}
+          />
+        </div>
+      </div>
+    </div>
   );
 };
 

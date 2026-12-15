@@ -57,9 +57,7 @@ export default async function EnrollmentActivityPage(props: {
             <Badge variant="secondary">
               {enrollment.frequency === "biweekly" ? tFrequency("biweekly") : tFrequency("weekly")}
             </Badge>
-            {enrollment.paused && (
-              <Badge variant="destructive">{t("enrollmentCard.paused")}</Badge>
-            )}
+            {enrollment.paused && <Badge variant="destructive">{t("enrollmentCard.paused")}</Badge>}
           </div>
           {enrollment.summary ? (
             <p>
@@ -74,16 +72,13 @@ export default async function EnrollmentActivityPage(props: {
         <CardHeader>
           <CardTitle>{t("sessionsCard.title")}</CardTitle>
           <CardDescription>
-            {t("sessionsCard.descriptionPrefix")}{" "}
-            <code className="text-xs">enrollmentId</code>{" "}
+            {t("sessionsCard.descriptionPrefix")} <code className="text-xs">enrollmentId</code>{" "}
             {t("sessionsCard.descriptionSuffix")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {sessions.length === 0 ? (
-            <p className="text-muted-foreground text-center py-8">
-              {t("sessionsCard.empty")}
-            </p>
+            <p className="text-muted-foreground text-center py-8">{t("sessionsCard.empty")}</p>
           ) : (
             <Table>
               <TableHeader>
@@ -92,7 +87,9 @@ export default async function EnrollmentActivityPage(props: {
                   <TableHead>{t("sessionsCard.columns.status")}</TableHead>
                   <TableHead>{t("sessionsCard.columns.meeting")}</TableHead>
                   <TableHead className="text-right">{t("sessionsCard.columns.zoomLogs")}</TableHead>
-                  <TableHead className="text-right">{t("sessionsCard.columns.attendance")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("sessionsCard.columns.attendance")}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

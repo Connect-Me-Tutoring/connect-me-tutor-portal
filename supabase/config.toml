@@ -97,7 +97,9 @@ enabled = true
 # Port to use for the email testing server web interface.
 port = 54324
 # Uncomment to expose additional ports for testing user applications that send emails.
-# smtp_port = 54325
+# Exposed so the app's mailer (EMAIL_PROVIDER=mailpit, MAILPIT_SMTP_PORT=54325) lands
+# in the same inbox as auth emails.
+smtp_port = 54325
 # pop3_port = 54326
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
@@ -222,10 +224,26 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Must link to /auth/confirm with token_hash, not {{ .ConfirmationURL }}: mail
+# scanners open links first, and only /auth/confirm waits for a button press
+# before spending the single-use token. (Local only: dev and prod use the Send
+# Email Hook below.)
+[auth.email.template.invite]
+subject = "You've been invited to Connect Me"
+content_path = "./supabase/templates/invite.html"
+
+# signInWithOtp() sends magic_link to existing users and confirmation to new
+# ones; the OTP pages expect a 6-digit code, so both show {{ .Token }}.
+[auth.email.template.magic_link]
+subject = "Your Connect Me login code"
+content_path = "./supabase/templates/otp_code.html"
+
+[auth.email.template.confirmation]
+subject = "Your Connect Me login code"
+content_path = "./supabase/templates/otp_code.html"
+
+# No email_change template: requestEmailChange makes the tokens with
+# generateLink and sends components/emails/auth/email-change-email.tsx itself.
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
@@ -253,6 +271,20 @@ max_frequency = "5s"
 # timebox = "24h"
 # Force log out if the user has been inactive longer than the specified duration.
 # inactivity_timeout = "8h"
+
+# Auth emails in dev and prod go through app/api/auth/send-email-hook (React Email
+# templates in components/emails/auth), not the templates above. Locally it's off, so
+# `supabase start` keeps sending the templates above to Mailpit. To try the hook
+# locally: in .env.local set SEND_EMAIL_HOOK_SECRET (generate one with
+# echo "v1,whsec_$(openssl rand -base64 32)"), EMAIL_PROVIDER=mailpit and
+# MAILPIT_SMTP_PORT=54325 (so mail lands in this Mailpit, not Resend), and
+# NEXT_PUBLIC_SITE_URL=http://localhost:3000; export the same secret in your shell
+# (or put it in supabase/.env); run `npm run dev`; uncomment this block (don't
+# commit it); then `supabase stop && supabase start`. Full guide: docs/local-email.md.
+# [auth.hook.send_email]
+# enabled = true
+# uri = "http://host.docker.internal:3000/api/auth/send-email-hook"
+# secrets = "env(SEND_EMAIL_HOOK_SECRET)"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
 # [auth.hook.before_user_created]

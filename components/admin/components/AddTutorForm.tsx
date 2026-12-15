@@ -339,7 +339,9 @@ const AddTutorForm = ({
 
                   {/* Subjects Section */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">{t("forms.common.subjectsOfInterest")}</h3>
+                    <h3 className="text-lg font-semibold">
+                      {t("forms.common.subjectsOfInterest")}
+                    </h3>
                     <div className="flex gap-2">
                       <Input
                         type="text"

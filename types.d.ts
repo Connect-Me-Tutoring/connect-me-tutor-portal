@@ -18,11 +18,12 @@ export interface Profile {
   parentEmail?: string;
   timeZone: string;
   subjects_of_interest: string[];
-  status: "Active" | "Inactive" | "Deleted";
+  status: "Active" | "Inactive";
   tutorIds: string[];
   studentNumber: string | null;
   settingsId: string;
   languages_spoken: string[];
+  orientationCompletedAt?: string | null;
 }
 
 export interface Session {
@@ -34,8 +35,10 @@ export interface Session {
   date: string;
   meeting?: Meeting | null;
   duration: number;
-  status: "Active" | "Complete" | "Cancelled" | "Rescheduled";
+  status:
+    "Active" | "Complete" | "Cancelled" | "Rescheduled" | "Unconfirmed" | "Student Did Not Attend";
   session_exit_form: string;
+  subject?: string | null;
   summary: string;
   isQuestionOrConcern: boolean;
   isFirstSession: boolean;

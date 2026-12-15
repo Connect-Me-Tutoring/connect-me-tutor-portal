@@ -12,13 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -26,15 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  ChevronsLeft,
-  ChevronsRight,
-  ChevronLeft,
-  ChevronRight,
-  CircleCheckBig,
-  CircleX,
-  Ellipsis,
-} from "lucide-react";
+import { ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
+import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +34,7 @@ import {
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 const CompletedSessionsTable = ({
   paginatedSessions,
@@ -57,10 +45,27 @@ const CompletedSessionsTable = ({
   handlePageChange,
   handleRowsPerPageChange,
   handleUndoSessionExitForm,
+  handleUndoCancel,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
   const t = useTranslations("tutorSessions.tables");
-  const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
+  const [notesSession, setNotesSession] = useState<Session | null>(null);
+
+  const handleUndo = (session: Session) => {
+    if (session.status === "Complete" || session.status === "Student Did Not Attend") {
+      handleUndoSessionExitForm(session.id);
+    } else if (session.status === "Cancelled" && new Date(session.date) > new Date()) {
+      // Restoring an upcoming cancellation is safe. A cancellation has no exit form to undo,
+      // and undoSessionExitForm would also wipe the cancellation reason and first-session flag.
+      handleUndoCancel(session.id);
+    } else {
+      // A past cancellation or an Unconfirmed session: open the exit form to record what
+      // happened. Setting it back to Active would just be re-flagged Unconfirmed overnight.
+      TC.setSelectedSession(session);
+      TC.setIsSessionExitFormOpen(true);
+    }
+  };
 
   return (
     <>
@@ -68,33 +73,21 @@ const CompletedSessionsTable = ({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{t("common.columns.markStatus")}</TableHead>
+              <TableHead>{t("common.columns.status")}</TableHead>
               <TableHead>{t("common.columns.date")}</TableHead>
               <TableHead>{t("common.columns.title")}</TableHead>
               <TableHead>{t("common.columns.student")}</TableHead>
               <TableHead>{t("common.columns.duration")}</TableHead>
-              <TableHead>{t("common.columns.meetingNotes")}</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {paginatedSessions.map((session: Session, index: number) => (
               <TableRow key={index}>
                 <TableCell>
-                  {session.status === "Complete" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200">
-                      <CircleCheckBig size={14} className="mr-1" />
-                      {t("common.status.complete")}
-                    </span>
-                  ) : session.status === "Cancelled" ? (
-                    <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200">
-                      <CircleX size={14} className="mr-1" />
-                      {t("common.status.cancelled")}
-                    </span>
-                  ) : (
-                    ""
-                  )}
+                  <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   {t("common.sessionTitle", {
                     firstName: session.student?.firstName ?? "",
@@ -106,30 +99,7 @@ const CompletedSessionsTable = ({
                 </TableCell>
                 <TableCell>{formatSessionDuration(session.duration)}</TableCell>
                 <TableCell>
-                  <div className="flex flex-col space-y-2">
-                    <Dialog open={isMeetingNotesOpen} onOpenChange={setIsMeetingNotesOpen}>
-                      <DialogTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          onClick={() => {
-                            setIsMeetingNotesOpen(true);
-                            TC.setSelectedSession(session);
-                          }}
-                        >
-                          {t("completed.viewSessionNotes")}
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>{t("completed.meetingNotesDialogTitle")}</DialogTitle>
-                        </DialogHeader>
-                        <Textarea readOnly>{TC.selectedSession?.session_exit_form}</Textarea>
-                      </DialogContent>
-                    </Dialog>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
+                  <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon">
                         <Ellipsis />
@@ -138,17 +108,13 @@ const CompletedSessionsTable = ({
                     <DropdownMenuContent>
                       <DropdownMenuGroup>
                         <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            if (session.status === "Complete") {
-                              handleUndoSessionExitForm(session.id);
-                            } else {
-                              TC.setSelectedSession(session);
-                              TC.setIsSessionExitFormOpen(true);
-                            }
-                          }}
-                        >
-                          {t("completed.undo")}
+                        <DropdownMenuItem onSelect={() => setNotesSession(session)}>
+                          {t("completed.viewSessionNotes")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => handleUndo(session)}>
+                          {session.status === "Unconfirmed"
+                            ? t("completed.submitOverdueSef")
+                            : t("completed.undo")}
                         </DropdownMenuItem>
                       </DropdownMenuGroup>
                     </DropdownMenuContent>
@@ -229,46 +195,16 @@ const CompletedSessionsTable = ({
                   lastName: session.student?.lastName ?? "",
                 })}
               </div>
-              {session.status === "Complete" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-green-100 text-green-800 border border-green-200 whitespace-nowrap">
-                  <CircleCheckBig size={14} className="mr-1" />
-                  {t("common.status.complete")}
-                </span>
-              ) : session.status === "Cancelled" ? (
-                <span className="px-3 py-1 inline-flex items-center rounded-full bg-red-100 text-red-800 border border-red-200 whitespace-nowrap">
-                  <CircleX size={14} className="mr-1" />
-                  {t("common.status.cancelled")}
-                </span>
-              ) : (
-                ""
-              )}
+              <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm">
               {t("common.columns.duration")}: {formatSessionDuration(session.duration)}
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <Dialog open={isMeetingNotesOpen} onOpenChange={setIsMeetingNotesOpen}>
-                <DialogTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setIsMeetingNotesOpen(true);
-                      TC.setSelectedSession(session);
-                    }}
-                  >
-                    {t("completed.viewSessionNotes")}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>{t("completed.meetingNotesDialogTitle")}</DialogTitle>
-                  </DialogHeader>
-                  <Textarea readOnly>{TC.selectedSession?.session_exit_form}</Textarea>
-                </DialogContent>
-              </Dialog>
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon">
                     <Ellipsis />
@@ -277,17 +213,13 @@ const CompletedSessionsTable = ({
                 <DropdownMenuContent>
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
-                    <DropdownMenuItem
-                      onClick={() => {
-                        if (session.status === "Complete") {
-                          handleUndoSessionExitForm(session.id);
-                        } else {
-                          TC.setSelectedSession(session);
-                          TC.setIsSessionExitFormOpen(true);
-                        }
-                      }}
-                    >
-                      {t("completed.undo")}
+                    <DropdownMenuItem onSelect={() => setNotesSession(session)}>
+                      {t("completed.viewSessionNotes")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => handleUndo(session)}>
+                      {session.status === "Unconfirmed"
+                        ? t("completed.submitOverdueSef")
+                        : t("completed.undo")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
@@ -297,6 +229,21 @@ const CompletedSessionsTable = ({
         ))}
         <LoadMoreButton hasMore={!!hasMore} onClick={() => loadMore?.()} />
       </div>
+
+      {/* One dialog shared by every row, opened from the row's Actions menu */}
+      <Dialog open={!!notesSession} onOpenChange={(open) => !open && setNotesSession(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("completed.meetingNotesDialogTitle")}</DialogTitle>
+          </DialogHeader>
+          {notesSession?.subject && (
+            <p className="text-sm">
+              {t("completed.subjectLabel", { subject: notesSession.subject })}
+            </p>
+          )}
+          <Textarea readOnly value={notesSession?.session_exit_form ?? ""} />
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

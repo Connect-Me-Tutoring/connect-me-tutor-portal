@@ -1,8 +1,10 @@
+import "server-only";
 import { Profile } from "@/types";
 import { User } from "@supabase/supabase-js";
 import { createClient } from "../../supabase/server";
-import { cachedGetUser } from "../user/server.actions";
+import { cachedGetUser } from "../user/actions";
 import { tableToInterfaceProfiles } from "../../utils/type-utils";
+import { Table } from "../../supabase/tables";
 
 function authzError(message = "Unauthorized"): never {
   throw new Error(message);
@@ -32,7 +34,8 @@ const ACTIVE_PROFILE_SELECT = `
   languages_spoken,
   age,
   grade,
-  gender
+  gender,
+  orientation_completed_at
 `;
 
 async function fetchActiveProfile(userId: string): Promise<Profile | null> {
@@ -44,6 +47,11 @@ async function fetchActiveProfile(userId: string): Promise<Profile | null> {
     .single();
 
   if (error || !data?.profile) {
+    return null;
+  }
+
+  // The active profile must belong to the signed-in user.
+  if ((data.profile as { user_id?: string | null }).user_id !== userId) {
     return null;
   }
 
@@ -70,9 +78,19 @@ export async function requireAuthenticatedProfile(): Promise<{
   return { user, profile };
 }
 
+/**
+ * The single definition of "admin" in this app: an Active Admin profile.
+ *
+ * Every admin branch below goes through this so the rule lives in one place.
+ * It mirrors private.is_admin() in the database; change both together.
+ */
+export function isActiveAdmin(profile: Pick<Profile, "role" | "status">): boolean {
+  return profile.role === "Admin" && profile.status === "Active";
+}
+
 export async function requireAdmin(): Promise<{ user: User; profile: Profile }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role !== "Admin") {
+  if (!isActiveAdmin(ctx.profile)) {
     authzError("Admin access required");
   }
   return ctx;
@@ -83,7 +101,7 @@ export async function requireSelfOrAdmin(targetUserId: string): Promise<{
   profile: Profile;
 }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role === "Admin" || ctx.user.id === targetUserId) {
+  if (isActiveAdmin(ctx.profile) || ctx.user.id === targetUserId) {
     return ctx;
   }
   authzError();
@@ -94,7 +112,7 @@ export async function requireTutorProfileAccess(tutorProfileId: string): Promise
   profile: Profile;
 }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role === "Admin") {
+  if (isActiveAdmin(ctx.profile)) {
     return ctx;
   }
   if (ctx.profile.role === "Tutor" && ctx.profile.id === tutorProfileId) {
@@ -107,7 +125,7 @@ export async function requireStudentProfileAccess(
   studentProfileId: string,
 ): Promise<{ user: User; profile: Profile }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role === "Admin") {
+  if (isActiveAdmin(ctx.profile)) {
     return ctx;
   }
   if (ctx.profile.role === "Student" && ctx.profile.id === studentProfileId) {
@@ -135,7 +153,7 @@ export async function requireEnrollmentAccess(enrollmentId: string): Promise<{
   profile: Profile;
 }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role === "Admin") {
+  if (isActiveAdmin(ctx.profile)) {
     return ctx;
   }
 
@@ -164,7 +182,7 @@ export async function requireSessionAccess(session: {
   student_id?: string | null;
 }): Promise<{ user: User; profile: Profile }> {
   const ctx = await requireAuthenticatedProfile();
-  if (ctx.profile.role === "Admin") {
+  if (isActiveAdmin(ctx.profile)) {
     return ctx;
   }
 
@@ -178,11 +196,32 @@ export async function requireSessionAccess(session: {
   authzError();
 }
 
+/**
+ * Resolves the caller's profile and asserts they are allowed to act on the
+ * given session (its tutor, its student, or an Admin). Throws otherwise.
+ */
+export async function requireSessionAccessById(sessionId: string) {
+  await requireAuthenticatedProfile();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from(Table.Sessions)
+    .select("tutor_id, student_id")
+    .eq("id", sessionId)
+    .single();
+
+  if (error || !data) {
+    throw new Error("Session not found");
+  }
+
+  await requireSessionAccess(data);
+  return supabase;
+}
+
 export function applySessionScope<T extends { eq: (col: string, val: string) => T }>(
   query: T,
   profile: Profile,
 ): T {
-  if (profile.role === "Admin") {
+  if (isActiveAdmin(profile)) {
     return query;
   }
   if (profile.role === "Tutor") {

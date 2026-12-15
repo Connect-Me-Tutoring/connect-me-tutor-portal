@@ -283,6 +283,7 @@ const EditStudentForm = ({
                                 {t(`forms.common.grades.grade${i + 1}` as any)}
                               </SelectItem>
                             ))}
+                            <SelectItem value="Graduated">Graduated</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -522,9 +523,7 @@ const EditStudentForm = ({
 
                     {/* Languages Section */}
                     <div className="space-y-4">
-                      <h3 className="text-lg font-semibold">
-                        {t("forms.common.languagesSpoken")}
-                      </h3>
+                      <h3 className="text-lg font-semibold">{t("forms.common.languagesSpoken")}</h3>
                       <div className="flex gap-2">
                         <Input
                           type="text"

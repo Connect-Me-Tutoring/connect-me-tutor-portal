@@ -1,15 +1,14 @@
 "use client";
 
-import toast, { Toaster, ValueFunction } from "react-hot-toast";
+import toast, { Toaster } from "react-hot-toast";
 import Logo from "@/components/ui/logo";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import * as z from "zod";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import type { z } from "zod";
+import { useState, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
+import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,49 +21,40 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { setDefaultAutoSelectFamily } from "net";
+import {
+  resetEmailSchema as emailSchema,
+  resetCodeSchema as tokenSchema,
+  sendPasswordResetCode,
+  sendCodeErrorMessage,
+  verifyPasswordResetCode,
+  passwordResetError,
+} from "@/lib/auth/password-reset";
 
 export default function ForgotPasswordPage() {
-  const [resetPassword, setResetPassword] = useState<boolean>(false);
-  const [isEmailSent, setIsEmailSent] = useState<boolean>(false);
-  const [emailForReset, setEmailForReset] = useState<string>("");
-
-  const router = useRouter();
-  const [isLoading, setIsLoading] = useState(false);
+  const [isEmailSent, setIsEmailSent] = useState(false);
+  const [emailForReset, setEmailForReset] = useState("");
+  const [status, setStatus] = useState<"idle" | "sending" | "verifying">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [resendAfter, setResendAfter] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const pending = useRef(false);
+  const isLoading = status !== "idle";
+  const secondsLeft = resendAfter > 0 ? Math.max(1, Math.ceil((resendAfter - now) / 1000)) : 0;
   const supabase = createClient();
   const t = useTranslations("auth.forgotPassword");
   const tCommon = useTranslations("auth.common");
 
-  const emailSchema = z.object({
-    email: z.string().email({
-      message: tCommon("errors.invalidEmail"),
-    }),
-  });
+  useEffect(() => {
+    if (resendAfter <= Date.now()) return;
+    setNow(Date.now());
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= resendAfter) setResendAfter(0);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendAfter]);
 
-  const tokenSchema = z.object({
-    email: z.string().email(),
-    token: z.string().min(6, { message: t("errors.tokenLength") }).max(6),
-  });
-
-  const sendResetPassword = async () => {
-    try {
-      const email = emailForm.getValues("email");
-
-      const { data, error } = await supabase.auth.resetPasswordForEmail(email);
-
-      if (error) {
-        throw error;
-      }
-      if (!data) {
-        throw new Error();
-      }
-
-      toast.success(tCommon("toasts.resetEmailSent"));
-    } catch (error) {
-      console.error("Unable to reset password");
-      toast.error(`${tCommon("toasts.resetEmailError")} ${error}`);
-    }
-  };
   const emailForm = useForm<z.infer<typeof emailSchema>>({
     resolver: zodResolver(emailSchema),
     defaultValues: {
@@ -75,67 +65,50 @@ export default function ForgotPasswordPage() {
   const tokenForm = useForm<z.infer<typeof tokenSchema>>({
     resolver: zodResolver(tokenSchema),
     defaultValues: {
-      email: "",
       token: "",
     },
   });
 
   const handleSendToken = async (values: z.infer<typeof emailSchema>) => {
-    setEmailForReset(values.email);
+    if (pending.current || resendAfter > Date.now()) return;
+    pending.current = true;
+    setStatus("sending");
+    setErrorMessage("");
+    // Also throttle retries after a timeout: the original email may still arrive.
+    setResendAfter(Date.now() + 60_000);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: values.email,
-        // options: {
-        // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        // }
-      });
-
-      if (error) {
-        toast.error(error.message);
-        throw error;
-      }
-
-      toast.success(t("toasts.otpSent"));
+      const outcome = await sendPasswordResetCode(supabase, values.email);
+      setEmailForReset(values.email);
       setIsEmailSent(true);
-      emailForm.reset();
-
-      tokenForm.reset({
-        email: values.email,
-        token: "",
-      });
+      tokenForm.reset({ token: "" });
+      if (outcome.kind === "recently_sent") {
+        // A code went out moments ago and still works; Supabase won't send another yet.
+        if (outcome.waitSeconds) setResendAfter(Date.now() + outcome.waitSeconds * 1000);
+        toast(otpSendErrorMessage(outcome)!);
+      } else {
+        toast.success(t("toasts.otpSentIfExists"));
+      }
     } catch (error) {
-      console.error("Error sending token:", error);
+      setErrorMessage(sendCodeErrorMessage(error));
+    } finally {
+      pending.current = false;
+      setStatus("idle");
     }
   };
 
   const handleVerifyOtp = async (values: z.infer<typeof tokenSchema>) => {
-    setIsLoading(true);
+    if (pending.current) return;
+    pending.current = true;
+    setStatus("verifying");
+    setErrorMessage("");
     try {
-      const {
-        data: { session },
-        error,
-      } = await supabase.auth.verifyOtp({
-        email: values.email, // Use the stored email
-        token: values.token,
-        type: "email", // or 'sms' if using SMS OTP
-      });
-
-      if (error) {
-        toast.error(error.message);
-        throw error;
-      }
-
-      if (session) {
-        router.push("/set-password"); // Redirect to dashboard or home
-        router.refresh(); // Refresh server components
-      } else {
-        toast.error(tCommon("toasts.otpVerifyFailed"));
-      }
+      await verifyPasswordResetCode(supabase, emailForReset, values.token);
+      // Load with the newly persisted session cookies, without a push/refresh race.
+      window.location.assign("/set-password");
     } catch (error) {
-      console.error("Error verifying OTP:", error);
-      // toast.error("Failed to verify OTP. Please try again.");
-    } finally {
-      setIsLoading(false);
+      setErrorMessage(passwordResetError(error, t("errors.verifyFailed")));
+      pending.current = false;
+      setStatus("idle");
     }
   };
 
@@ -150,16 +123,16 @@ export default function ForgotPasswordPage() {
       <section className="flex flex-row justify-center items-center min-h-screen">
         <section className="w-full flex flex-col items-center ">
           <div className="container h-full mx-auto max-w-lg p-10 flex flex-col items-center justify-center align-center">
-            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-gray-300 rounded-xl">
+            <div className="p-8 flex flex-col items-center justify-center gap-4 border border-border rounded-xl">
               {!isEmailSent ? (
                 <>
                   <div className="flex flex-col gap-3">
                     <h1 className="text-2xl text-center font-bold">{t("title")}</h1>
-                    <p className="text-sm text-gray-600"></p>
                   </div>
                   <Form {...emailForm}>
                     <form
-                      onSubmit={emailForm.handleSubmit(handleSendToken)}
+                      method="post"
+                      onSubmit={(event) => emailForm.handleSubmit(handleSendToken)(event)}
                       className="space-y-8 p-0 rounded-md"
                     >
                       <FormField
@@ -169,7 +142,14 @@ export default function ForgotPasswordPage() {
                           <FormItem>
                             <FormDescription>{t("description")}</FormDescription>
                             <FormControl>
-                              <Input placeholder={tCommon("emailPlaceholder")} {...field} />
+                              <Input
+                                type="email"
+                                autoComplete="email"
+                                aria-label={t("emailAriaLabel")}
+                                placeholder={tCommon("emailPlaceholder")}
+                                disabled={isLoading}
+                                {...field}
+                              />
                             </FormControl>
 
                             <FormMessage />
@@ -177,24 +157,32 @@ export default function ForgotPasswordPage() {
                         )}
                       />
 
-                      <Button type="submit" className="w-full bg-blue-400">
-                        {tCommon("resetPassword")}
+                      <Button
+                        type="submit"
+                        className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
+                        disabled={isLoading || resendAfter > 0}
+                      >
+                        {status === "sending"
+                          ? t("sending")
+                          : resendAfter > 0
+                            ? t("tryAgainIn", { seconds: secondsLeft })
+                            : tCommon("resetPassword")}
                       </Button>
                     </form>
-                    <Toaster />
                   </Form>
                 </>
               ) : (
                 <>
                   <div className="flex flex-col gap-3 text-center">
                     <h1 className="text-xl sm:text-2xl font-bold">{t("verifyTitle")}</h1>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-muted-foreground">
                       {t("verifyDescription", { email: emailForReset })}
                     </p>
                   </div>
                   <Form {...tokenForm} key="otp-form">
                     <form
-                      onSubmit={tokenForm.handleSubmit(handleVerifyOtp)}
+                      method="post"
+                      onSubmit={(event) => tokenForm.handleSubmit(handleVerifyOtp)(event)}
                       className="space-y-6 w-full"
                     >
                       <FormField
@@ -207,7 +195,9 @@ export default function ForgotPasswordPage() {
                               <Input
                                 type="text"
                                 placeholder={t("otpPlaceholder")}
-                                maxLength={6}
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                disabled={isLoading}
                                 {...field}
                               />
                             </FormControl>
@@ -217,17 +207,31 @@ export default function ForgotPasswordPage() {
                       />
                       <Button
                         type="submit"
-                        className="w-full bg-green-500 hover:bg-green-600 text-white"
+                        className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                         disabled={isLoading}
                       >
-                        {isLoading ? tCommon("verifying") : t("verifyCode")}
+                        {status === "verifying" ? tCommon("verifying") : t("verifyCode")}
                       </Button>
                     </form>
                   </Form>
                   <Button
+                    variant="outline"
+                    onClick={() => handleSendToken({ email: emailForReset })}
+                    disabled={isLoading || resendAfter > 0}
+                  >
+                    {status === "sending"
+                      ? t("sending")
+                      : resendAfter > 0
+                        ? t("resendCodeIn", { seconds: secondsLeft })
+                        : t("resendCode")}
+                  </Button>
+                  <Button
                     variant="link"
                     onClick={() => {
                       setIsEmailSent(false);
+                      setErrorMessage("");
+                      // The cooldown protects one inbox; a corrected address can be sent right away.
+                      setResendAfter(0);
                       emailForm.reset();
                       tokenForm.reset();
                     }}
@@ -236,6 +240,11 @@ export default function ForgotPasswordPage() {
                     {tCommon("useDifferentEmail")}
                   </Button>
                 </>
+              )}
+              {errorMessage && (
+                <p role="alert" className="text-sm text-destructive">
+                  {errorMessage}
+                </p>
               )}
             </div>
           </div>

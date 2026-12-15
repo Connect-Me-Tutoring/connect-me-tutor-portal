@@ -287,28 +287,6 @@ const EditTutorForm = ({
               {/* Extended Profile Tab */}
               {activeTab === "extended" && (
                 <div className="space-y-6">
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">
-                      {t("forms.editTutor.statusSectionTitle")}
-                    </h3>
-                    <Select
-                      value={selectedTutor?.status ?? "Active"}
-                      onValueChange={(value) =>
-                        handleComplexFieldsForEdit("status", value as Profile["status"])
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={t("forms.common.status.placeholder")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Active">{t("forms.common.status.active")}</SelectItem>
-                        <SelectItem value="Inactive">
-                          {t("forms.common.status.inactive")}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
                   {/* Availability Section */}
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">{t("forms.common.availability")}</h3>
@@ -415,9 +393,7 @@ const EditTutorForm = ({
 
                   {/* Languages Section */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">
-                      {t("forms.common.languagesSpoken")}
-                    </h3>
+                    <h3 className="text-lg font-semibold">{t("forms.common.languagesSpoken")}</h3>
                     <div className="flex gap-2">
                       <Input
                         type="text"
