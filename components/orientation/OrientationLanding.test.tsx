@@ -33,4 +33,20 @@ describe("OrientationLanding", () => {
     expect(markup).toContain("Your portal access isn");
     expect(markup).not.toContain("before your first tutoring session");
   });
+
+  it("shows completion status for completed tutors", () => {
+    const markup = renderToStaticMarkup(<OrientationLanding completed />);
+
+    expect(markup).toContain("Orientation completed");
+    expect(markup).toContain("successfully completed the orientation modules");
+  });
+
+  it("keeps all modules accessible after completion", () => {
+    const markup = renderToStaticMarkup(<OrientationLanding completed />);
+
+    expect(markup).toContain('href="/orientation/slideshow"');
+    expect(markup).toContain('href="/orientation/walkthrough"');
+    expect(markup).toContain('href="/orientation/experienced-tutor"');
+    expect(markup).toContain('href="/orientation/quiz"');
+  });
 });
