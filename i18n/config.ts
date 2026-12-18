@@ -24,4 +24,5 @@ export const namespaces = [
   "chat",
   "profileSessions",
   "dashboardMisc",
+  "orientation",
 ] as const;

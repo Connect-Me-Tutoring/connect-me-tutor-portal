@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -36,6 +37,8 @@ export function clampUnwatchedSeek(
 }
 
 export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
+  const t = useTranslations("orientation");
+
   const [clipIndex, setClipIndex] = useState(0);
   const [watchedClipIds, setWatchedClipIds] = useState<Set<string>>(new Set());
   const [completedClipIds, setCompletedClipIds] = useState<Set<string>>(new Set());
@@ -47,6 +50,15 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   const furthestWatchedTimeRef = useRef(0);
 
   const clip = ORIENTATION_TRAINING_CLIPS[clipIndex];
+  const clipContent = t.raw(`training.clips.${clip.id}`) as {
+    title: string;
+    duration: string;
+    reflectionPrompt: string;
+    transcript: {
+      speaker: "Student" | "Tutor";
+      text: string;
+    }[];
+  };
   const isFirstClip = clipIndex === 0;
   const isLastClip = clipIndex === ORIENTATION_TRAINING_CLIPS.length - 1;
   const hasFinishedClip = watchedClipIds.has(clip.id);
@@ -182,10 +194,10 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
       <header className="mx-auto mb-8 max-w-6xl">
         <div className="mb-3 flex items-center gap-2">
           <Video aria-hidden="true" className="h-7 w-7" />
-          <h1 className="text-3xl font-bold">Experienced Tutor Examples</h1>
+          <h1 className="text-3xl font-bold">{t("training.title")}</h1>
         </div>
         <p className="max-w-3xl text-muted-foreground">
-          Watch real tutoring moments and reflect on the teaching decisions behind them.
+          {t("training.description")}
         </p>
       </header>
 
@@ -195,26 +207,29 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
             <CardHeader className="border-b bg-muted/30">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                 <span>
-                  Clip {clipIndex + 1} of {ORIENTATION_TRAINING_CLIPS.length}
+                  {t("training.clipCount", {
+                    current: clipIndex + 1,
+                    total: ORIENTATION_TRAINING_CLIPS.length,
+                  })}
                 </span>
                 {reflectionSubmitted && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-1 font-medium text-green-700">
                     <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-                    Completed
+                    {t("training.completed")}
                   </span>
                 )}
               </div>
-              <CardTitle className="text-2xl">{clip.title}</CardTitle>
+              <CardTitle className="text-2xl">{clipContent.title}</CardTitle>
             </CardHeader>
 
             <div className="aspect-video bg-black">
               {videoError ? (
                 <div className="flex h-full items-center justify-center px-6 text-center text-sm text-white">
-                  This clip could not be loaded. Refresh the page and try again.
+                  {t("training.videoError")}
                 </div>
               ) : (
                 <video
-                  aria-label={`${clip.title} training clip`}
+                  aria-label={t("training.videoLabel", { title: clipContent.title })}
                   className="h-full w-full object-contain"
                   controls
                   data-clip-id={clip.id}
@@ -230,19 +245,20 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
                   ref={videoRef}
                   src={clip.src}
                 >
-                  Your browser does not support embedded video.
+                  {t("training.browserError")}
                 </video>
               )}
             </div>
 
             <section aria-labelledby={`transcript-${clip.id}`} className="border-t px-6 py-5">
               <h3 className="font-semibold" id={`transcript-${clip.id}`}>
-                Clip transcript
+                {t("training.transcript")}
               </h3>
               <div className="mt-3 space-y-2 text-sm leading-6 text-muted-foreground">
-                {clip.transcript.map((line, index) => (
+                {clipContent.transcript.map((line, index) => (
                   <p key={`${line.speaker}-${index}`}>
-                    <span className="font-semibold text-foreground">{line.speaker}:</span>{" "}
+                    <span className="font-semibold text-foreground">
+                      {t(line.speaker === "Tutor" ? "training.speakers.tutor" : "training.speakers.student")}:</span>{" "}
                     {line.text}
                   </p>
                 ))}
@@ -254,29 +270,29 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <MessageSquareText aria-hidden="true" className="h-5 w-5" />
-                <CardTitle>Self-Reflection</CardTitle>
+                <CardTitle>{t("training.reflection.heading")}</CardTitle>
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <p className="mb-1 text-sm font-medium text-muted-foreground">
-                  Reflection question
+                  {t("training.reflection.question")}
                 </p>
-                <p className="font-medium leading-7">{clip.reflectionPrompt}</p>
+                <p className="font-medium leading-7">{clipContent.reflectionPrompt}</p>
               </div>
 
               {hasFinishedClip ? (
                 <div className="space-y-4">
                   <div>
                     <label className="sr-only" htmlFor={`reflection-${clip.id}`}>
-                      Your reflection
+                      {t("training.reflection.yourReflection")}
                     </label>
                     <Textarea
                       autoComplete="off"
                       id={`reflection-${clip.id}`}
                       onChange={(event) => updateReflection(event.target.value)}
                       maxLength={4000}
-                      placeholder="Write your response here…"
+                      placeholder={t("training.reflection.placeholder")}
                       rows={5}
                       value={reflection}
                     />
@@ -287,21 +303,21 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
                     onClick={submitReflection}
                     variant="outline"
                   >
-                    Submit response
+                    {t("training.reflection.submit")}
                   </Button>
 
                   {reflectionSubmitted && (
                     <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-950">
-                      Response submitted. Continue when you are ready.
+                      {t("training.reflection.submitted")}
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed bg-muted/20 px-6 text-center">
                   <LockKeyhole aria-hidden="true" className="mb-3 h-5 w-5 text-muted-foreground" />
-                  <p className="font-medium">Watch the full clip to unlock the reflection.</p>
+                  <p className="font-medium">{t("training.reflection.locked")}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    You can replay any part you have already watched.
+                    {t("training.reflection.replayNotice")}
                   </p>
                 </div>
               )}
@@ -315,19 +331,19 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
               variant="outline"
             >
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-              Previous clip
+              {t("training.previousClip")}
             </Button>
 
             {isLastClip ? (
               <Button asChild>
                 <Link href="/orientation/quiz">
-                  Next module
+                  {t("training.nextModule")}
                   <ChevronRight aria-hidden="true" className="h-4 w-4" />
                 </Link>
               </Button>
             ) : (
               <Button onClick={() => selectClip(clipIndex + 1)}>
-                Next clip
+                {t("training.nextClip")}
                 <ChevronRight aria-hidden="true" className="h-4 w-4" />
               </Button>
             )}
@@ -337,15 +353,21 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
         <aside aria-label="Training clips">
           <Card className="lg:sticky lg:top-6">
             <CardHeader>
-              <CardTitle className="text-base">Clip Library</CardTitle>
+              <CardTitle className="text-base">{t("training.clipLibrary")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {ORIENTATION_TRAINING_CLIPS.map((item, index) => (
-                <button
-                  className={cn(
-                    "w-full rounded-md border px-3 py-3 text-left transition-colors",
-                    index === clipIndex
-                      ? "border-blue-300 bg-blue-50 text-blue-950"
+              {ORIENTATION_TRAINING_CLIPS.map((item, index) => {
+                const itemContent = t.raw(`training.clips.${item.id}`) as {
+                  title: string;
+                  duration: string;
+                };
+
+                return (
+                  <button
+                    className={cn(
+                      "w-full rounded-md border px-3 py-3 text-left transition-colors",
+                      index === clipIndex
+                        ? "border-blue-300 bg-blue-50 text-blue-950"
                       : "hover:bg-muted/50",
                   )}
                   key={item.id}
@@ -353,17 +375,17 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
                   type="button"
                 >
                   <span className="block text-xs text-muted-foreground">
-                    {index + 1}. {item.durationLabel}
+                    {index + 1}. {itemContent.duration}
                   </span>
-                  <span className="mt-0.5 block text-sm font-medium leading-5">{item.title}</span>
+                  <span className="mt-0.5 block text-sm font-medium leading-5">{itemContent.title}</span>
                   {completedClipIds.has(item.id) && (
                     <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700">
                       <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                      Completed
+                      {t("training.completed")}
                     </span>
                   )}
                 </button>
-              ))}
+              )})}
             </CardContent>
           </Card>
         </aside>
