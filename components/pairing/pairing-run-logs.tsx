@@ -182,7 +182,9 @@ export function PairingRunLogsPage() {
     });
 
     try {
-      await promise;
+      // The toast reports a failed request; don't reject the click handler.
+      const applied = await promise.catch(() => null);
+      if (!applied) return;
       if (typeof window !== "undefined") {
         const nextRun: StoredPairingRun = {
           ...run,

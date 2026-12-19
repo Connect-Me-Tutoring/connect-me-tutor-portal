@@ -1,7 +1,7 @@
 import React from "react";
 import { useState } from "react";
 import { formatSessionDate, formatDateAdmin, formatSessionDuration } from "@/lib/utils";
-import { Session, Meeting } from "@/types";
+import { Meeting } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -47,7 +47,6 @@ import {
   Video,
 } from "lucide-react";
 import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
-import { format, parseISO, isAfter, addDays } from "date-fns";
 import { AlertDialogTrigger } from "@radix-ui/react-alert-dialog";
 import { SessionExitFormTrigger } from "./SessionExitForm";
 import CancellationForm from "./CancellationForm";
@@ -65,27 +64,6 @@ const CurrentSessionsTable = ({
   handleUndoCancel,
 }: any) => {
   const timeZone = useSessionTimeZone();
-  const calculateDeadline = (sessionDate: Date) => {
-    const deadlineDate = addDays(sessionDate, 2);
-    const month: string = String(deadlineDate.getMonth() + 1).padStart(2, "0");
-    const day: string = String(deadlineDate.getDate()).padStart(2, "0");
-
-    const mmdd: string = `${month}/${day}`;
-    return mmdd;
-  };
-
-  const sessionExitFormDeadline = (currSession: Session) => {
-    const date = new Date(currSession.date);
-    const deadlineDay = calculateDeadline(date);
-    return (
-      <>
-        {isAfter(parseISO(currSession.date), Date.now())
-          ? `SEF Due ${deadlineDay} 11:59 pm EST`
-          : `SEF Due ${deadlineDay} 11:59 pm EST`}
-      </>
-    );
-  };
-
   const TC = useDashboardContext();
   return (
     <>

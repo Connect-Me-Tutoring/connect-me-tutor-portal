@@ -290,7 +290,7 @@ export const createPairingRequest = async (
     return;
   }
 
-  const result = await supabase.from(Table.PairingRequests).insert([
+  const { error: insertErr } = await supabase.from(Table.PairingRequests).insert([
     {
       user_id: profile.id,
       type: profile.role.toLowerCase(),
@@ -301,18 +301,18 @@ export const createPairingRequest = async (
     },
   ]);
 
-  if (!result.error) {
-    supabase.from("pairing_logs").insert([
-      {
-        type: "pairing-que-entered",
-        message: `${profile.firstName} ${profile.lastName} has entered the queue.`,
-        error: false,
-        metadata: {
-          profile_id: profile.id,
-        },
-      } as PairingLogSchemaType,
-    ]);
-  }
+  if (insertErr) throw insertErr;
+
+  supabase.from("pairing_logs").insert([
+    {
+      type: "pairing-que-entered",
+      message: `${profile.firstName} ${profile.lastName} has entered the queue.`,
+      error: false,
+      metadata: {
+        profile_id: profile.id,
+      },
+    } as PairingLogSchemaType,
+  ]);
 };
 
 /** Archives the request (in_queue = false); row and notes are kept. */

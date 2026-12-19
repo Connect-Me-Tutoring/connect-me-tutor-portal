@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Session } from "@/types";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { addDays, isAfter, parseISO, differenceInDays, isToday, isTomorrow } from "date-fns";
+import { addDays, isAfter, parseISO, differenceInCalendarDays } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -52,19 +54,18 @@ interface SessionExitFormValues {
   nextClassConfirmed: boolean;
 }
 
-const calculateDeadline = (sessionDate: Date) => {
-  const deadlineDate = addDays(sessionDate, 2);
-  const month: string = String(deadlineDate.getMonth() + 1).padStart(2, "0");
-  const day: string = String(deadlineDate.getDate()).padStart(2, "0");
-
-  const mmdd: string = `${month}/${day}`;
-  return mmdd;
-};
+/**
+ * Calendar day in Eastern time. The deadline is 11:59pm EST, and counting days in one fixed
+ * zone keeps the server render and every browser on the same label (no hydration mismatch).
+ */
+const easternDay = (date: Date) => parseISO(formatInTimeZone(date, EASTERN_TIMEZONE, "yyyy-MM-dd"));
 
 const sessionExitFormDeadline = (currSession: Session) => {
-  const date = new Date(currSession.date);
-  const deadlineDate = addDays(date, 2);
-  const daysUntilDeadline = differenceInDays(deadlineDate, new Date());
+  const deadlineDate = addDays(new Date(currSession.date), 2);
+  const daysUntilDeadline = differenceInCalendarDays(
+    easternDay(deadlineDate),
+    easternDay(new Date()),
+  );
 
   let urgencyClass = "";
   let deadlineText = ""; //
@@ -75,10 +76,10 @@ const sessionExitFormDeadline = (currSession: Session) => {
   } else if (currSession.status === "Unconfirmed" || daysUntilDeadline < 0) {
     urgencyClass = "bg-gray-400 text-white hover:bg-gray-500 border-gray-400";
     deadlineText = "Submit overdue SEF";
-  } else if (isToday(deadlineDate) || daysUntilDeadline === 0) {
+  } else if (daysUntilDeadline === 0) {
     urgencyClass = "bg-red-500 text-white hover:bg-red-600 border-red-500";
     deadlineText = "SEF Due TODAY by 11:59pm EST";
-  } else if (isTomorrow(deadlineDate) || daysUntilDeadline === 1) {
+  } else if (daysUntilDeadline === 1) {
     urgencyClass = "bg-orange-500 text-white hover:bg-orange-600 border-orange-500";
     deadlineText = `SEF Due Tomorrow`;
   } else if (daysUntilDeadline <= 2) {
@@ -86,7 +87,7 @@ const sessionExitFormDeadline = (currSession: Session) => {
     deadlineText = `SEF Due in ${daysUntilDeadline} days`;
   } else {
     urgencyClass = "bg-gray-100 text-gray-700 hover:bg-gray-200 border-gray-200";
-    deadlineText = `SEF Due ${calculateDeadline(date)}`;
+    deadlineText = `SEF Due ${formatInTimeZone(deadlineDate, EASTERN_TIMEZONE, "MM/dd")}`;
   }
 
   return { urgencyClass, deadlineText };
