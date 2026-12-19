@@ -25,6 +25,7 @@ import { X, Plus } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scrollarea";
 import { Switch } from "@/components/ui/switch";
 import TimeZoneSelector from "./TimezoneSelector";
+import { OTHER_SUBJECT, SUBJECT_OPTIONS } from "@/constants/subjects";
 
 interface AddTutorFormProps {
   newTutor: Partial<Profile>;
@@ -38,16 +39,6 @@ interface AddTutorFormProps {
 }
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-const SUBJECT_OPTIONS = [
-  "Mathematics",
-  "Science",
-  "Social Studies",
-  "English/Reading/Writing",
-  "Time Management/Organization",
-  "Navigating Online Learning Platforms",
-  "Other",
-];
 
 const AddTutorForm = ({
   newTutor,
@@ -69,6 +60,7 @@ const AddTutorForm = ({
   >([]);
 
   const [newSubject, setNewSubject] = useState("");
+  const [otherSubject, setOtherSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [newGender, setNewGender] = useState("");
 
@@ -90,10 +82,14 @@ const AddTutorForm = ({
     setAvailability(availability.filter((_, i) => i !== index));
   };
 
+  const isOtherSubject = newSubject === OTHER_SUBJECT;
+  const subjectToAdd = (isOtherSubject ? otherSubject : newSubject).trim();
+
   const addSubject = () => {
-    if (newSubject.trim() && !subjectsOfInterest.includes(newSubject.trim())) {
-      setSubjectsOfInterest([...subjectsOfInterest, newSubject.trim()]);
+    if (subjectToAdd && !subjectsOfInterest.includes(subjectToAdd)) {
+      setSubjectsOfInterest([...subjectsOfInterest, subjectToAdd]);
       setNewSubject("");
+      setOtherSubject("");
     }
   };
 
@@ -353,16 +349,32 @@ const AddTutorForm = ({
                           <SelectValue placeholder="Select a subject" />
                         </SelectTrigger>
                         <SelectContent>
-                          {SUBJECT_OPTIONS.filter((subject) => !subjectsOfInterest.includes(subject)).map(
-                            (subject) => (
-                              <SelectItem key={subject} value={subject}>
-                                {subject}
-                              </SelectItem>
-                            ),
-                          )}
+                          {SUBJECT_OPTIONS.filter(
+                            (subject) =>
+                              subject === OTHER_SUBJECT || !subjectsOfInterest.includes(subject),
+                          ).map((subject) => (
+                            <SelectItem key={subject} value={subject}>
+                              {subject}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
-                      <Button type="button" onClick={addSubject} size="sm" disabled={!newSubject}>
+                      {isOtherSubject && (
+                        <Input
+                          type="text"
+                          placeholder="Enter subject"
+                          aria-label="Other subject"
+                          value={otherSubject}
+                          onChange={(e) => setOtherSubject(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
+                        />
+                      )}
+                      <Button
+                        type="button"
+                        onClick={addSubject}
+                        size="sm"
+                        disabled={!subjectToAdd || subjectsOfInterest.includes(subjectToAdd)}
+                      >
                         <Plus className="h-4 w-4" />
                       </Button>
                     </div>
