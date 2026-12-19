@@ -73,7 +73,16 @@ export async function resendInviteForUnconfirmedLogin(
   }
   if (claim === "not_eligible") return { kind: "sent" };
   if (claim === "daily_limit") return { kind: "daily_limit" };
-  if (claim === "busy") return { kind: "busy" };
+  if (claim === "busy") {
+    // A cap that stays full means real invitees are locked out too (or someone
+    // is looping over addresses), so make it visible.
+    await logError(
+      new Error("Invite resend hourly cap reached"),
+      { action: "resendInvite", step: "claim", cap: INVITE_RESEND_MAX_PER_HOUR },
+      "auth_error",
+    );
+    return { kind: "busy" };
+  }
   if (claim !== "ok") return { kind: "recently_sent" };
 
   // Nothing went out, so let them retry right away instead of hitting the limit.

@@ -7,7 +7,8 @@ const sendMail = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createAdminClient: async () => ({ rpc, auth: { admin: { generateLink } } }),
 }));
-vi.mock("@/lib/posthog", () => ({ logError: vi.fn() }));
+const logError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/posthog", () => ({ logError }));
 vi.mock("@/lib/email/mailer", () => ({ sendMail }));
 
 const { resendInviteForUnconfirmedLogin } = await import("./resend-invite");
@@ -32,6 +33,7 @@ describe("resendInviteForUnconfirmedLogin", () => {
     rpc.mockReset();
     generateLink.mockReset();
     sendMail.mockReset();
+    logError.mockReset();
     generateLink.mockResolvedValue(link);
     sendMail.mockResolvedValue({ data: { id: "email-1" }, error: null });
   });
@@ -93,6 +95,24 @@ describe("resendInviteForUnconfirmedLogin", () => {
     });
     expect(generateLink).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it("logs when the overall hourly cap is reached, so a cap that stays full shows up", async () => {
+    claim("busy");
+    await resendInviteForUnconfirmedLogin("invited@example.com");
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Invite resend hourly cap reached" }),
+      expect.objectContaining({ action: "resendInvite", cap: 30 }),
+      "auth_error",
+    );
+  });
+
+  it("doesn't log the per-account limits, which are expected", async () => {
+    claim("too_soon");
+    await resendInviteForUnconfirmedLogin("invited@example.com");
+    claim("daily_limit");
+    await resendInviteForUnconfirmedLogin("invited@example.com");
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it("fails without sending when the claim errors", async () => {
