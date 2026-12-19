@@ -1,18 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const { requireAdmin, rpc, createClient, createAdminClient, deleteAuth, logError, query } =
-  vi.hoisted(() => ({
-    requireAdmin: vi.fn(),
-    rpc: vi.fn(),
-    createClient: vi.fn(),
-    createAdminClient: vi.fn(),
-    deleteAuth: vi.fn(),
-    logError: vi.fn(),
-    query: { from: vi.fn(), select: vi.fn(), eq: vi.fn(), single: vi.fn(), update: vi.fn() },
-  }));
+const {
+  requireAdmin,
+  rpc,
+  createClient,
+  createAdminClient,
+  deleteAuth,
+  logError,
+  logDestructiveActivity,
+  query,
+} = vi.hoisted(() => ({
+  requireAdmin: vi.fn(),
+  rpc: vi.fn(),
+  createClient: vi.fn(),
+  createAdminClient: vi.fn(),
+  deleteAuth: vi.fn(),
+  logError: vi.fn(),
+  logDestructiveActivity: vi.fn(),
+  query: {
+    from: vi.fn(),
+    select: vi.fn(),
+    eq: vi.fn(),
+    single: vi.fn(),
+    maybeSingle: vi.fn(),
+    update: vi.fn(),
+  },
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/actions/auth/authz.server", () => ({ requireAdmin }));
 vi.mock("@/lib/supabase/server", () => ({ createClient, createAdminClient }));
-vi.mock("@/lib/posthog", () => ({ logError }));
+vi.mock("@/lib/posthog", () => ({ logError, logDestructiveActivity }));
 const { deleteOnboardingTutor } = await import("./delete-tutor.server");
 const profileId = "20000000-0000-4000-8000-000000000002";
 const input = {
@@ -31,12 +47,26 @@ const attempt = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  requireAdmin.mockResolvedValue({ user: { id: "admin-id" } });
+  requireAdmin.mockResolvedValue({
+    user: { id: "admin-id" },
+    profile: { id: "admin-profile-id", role: "Admin" },
+  });
   rpc.mockResolvedValue({ data: attempt, error: null });
   createClient.mockResolvedValue({ rpc });
   for (const name of ["from", "select", "eq", "update"] as const)
     query[name].mockReturnValue(query);
   query.single.mockResolvedValue({ data: { status: "succeeded" }, error: null });
+  query.maybeSingle.mockResolvedValue({
+    data: {
+      id: profileId,
+      user_id: "auth-id",
+      first_name: "New",
+      last_name: "Tutor",
+      email: input.email,
+    },
+    error: null,
+  });
+  logDestructiveActivity.mockResolvedValue(undefined);
   createAdminClient.mockResolvedValue({
     auth: { admin: { deleteUser: deleteAuth } },
     from: query.from,
@@ -124,5 +154,25 @@ describe("guarded deleteUser orchestration", () => {
       message: expect.stringContaining("could not be verified"),
     });
     expect(query.update).not.toHaveBeenCalled();
+  });
+  it("logs a profile deletion audit event only after a committed success", async () => {
+    await deleteOnboardingTutor(profileId, input);
+    expect(logDestructiveActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: expect.objectContaining({ userId: "admin-id", profileId: "admin-profile-id" }),
+        resourceType: "profile",
+        resourceId: profileId,
+        deletedObject: { id: profileId, name: "New Tutor", email: input.email },
+        resourceProperties: { profile_name: "New Tutor", profile_email: input.email },
+      }),
+    );
+  });
+  it("does not log a profile deletion when the deletion did not commit", async () => {
+    deleteAuth.mockResolvedValue({ error: new Error("Database guard rejected deletion") });
+    query.single
+      .mockResolvedValueOnce({ data: { status: "pending" }, error: null })
+      .mockResolvedValueOnce({ data: { status: "failed" }, error: null });
+    await deleteOnboardingTutor(profileId, input);
+    expect(logDestructiveActivity).not.toHaveBeenCalled();
   });
 });

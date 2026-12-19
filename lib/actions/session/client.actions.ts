@@ -30,6 +30,7 @@ import { DatabaseIcon } from "lucide-react";
 import { getMeeting } from "../admin.actions";
 import { fromZonedTime } from "date-fns-tz";
 import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import { getEasternWeekDays } from "@/lib/utils/timezone";
 import { Table } from "../../supabase/tables";
 import {
   tableToInterfaceMeetings,
@@ -176,27 +177,10 @@ export async function addSessions(
       const startDate_asDate = new Date(startDate);
 
       // Find matching day in the week range
-      let currentDate = new Date(weekStart);
       const dayLower = day.toLowerCase();
 
-      while (currentDate <= weekEnd) {
-        const currentDay = format(currentDate, "EEEE").toLowerCase();
-
-        // Skip days that don't match
-        if (currentDay !== dayLower) {
-          currentDate = addDays(currentDate, 1);
-          continue;
-        }
-
-        //Add Seven Days if CurrentDate is last week (Acts as a Modulus to ensure updating current week only)
-        if (currentDate < weekStart) {
-          currentDate = addDays(currentDate, 7);
-        }
-
-        //Remove Seven Days if CurrentDate is next week (Acts as a Modulus to ensure updating current week only)
-        if (currentDate > weekEnd) {
-          currentDate = addDays(currentDate, -7);
-        }
+      for (const { date: sessionDay, day: weekday } of getEasternWeekDays(weekStart)) {
+        if (weekday !== dayLower) continue;
 
         try {
           // Parse times correctly
@@ -208,15 +192,14 @@ export async function addSessions(
           }
 
           // Biweekly enrollments skip their off weeks
-          if (!isEnrollmentSessionDate(enrollment, format(currentDate, "yyyy-MM-dd"))) {
-            currentDate = addDays(currentDate, 1);
+          if (!isEnrollmentSessionDate(enrollment, sessionDay)) {
             continue;
           }
 
           // Create session date with correct time
           // * SetHours and SetMinutes are dependent on local timezone
 
-          const dateString = `${format(currentDate, "yyyy-MM-dd")}T${startTime}:00`;
+          const dateString = `${sessionDay}T${startTime}:00`;
           const sessionStartTime = fromZonedTime(dateString, "America/New_York"); // Automatically handles DST
 
           if (sessionStartTime < startDate_asDate) {
@@ -248,9 +231,6 @@ export async function addSessions(
         } catch (err) {
           console.error(`Error processing time for ${day} ${startTime}-${endTime}:`, err);
         }
-
-        // Move to next day
-        currentDate = addDays(currentDate, 1);
       }
     }
 

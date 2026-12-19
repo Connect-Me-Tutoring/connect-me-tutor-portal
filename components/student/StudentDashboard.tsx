@@ -160,7 +160,11 @@ const StudentDashboard = () => {
     }
   };
 
-  const handleStatusChange = async (updatedSession: Session) => {
+  /**
+   * Returns whether the change saved, so the shared cancellation form stays open (keeping the
+   * typed reason) when it fails, as it does on the tutor dashboard.
+   */
+  const handleStatusChange = async (updatedSession: Session): Promise<boolean> => {
     try {
       // Cancellations go through the consolidated server action, which updates
       // the session and notifies the tutor in one round trip.
@@ -176,10 +180,16 @@ const StudentDashboard = () => {
         SC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
       );
 
-      toast.success("Session updated successfully");
+      toast.success(
+        updatedSession.status === "Cancelled"
+          ? "Session cancelled"
+          : "Session updated successfully",
+      );
+      return true;
     } catch (error) {
       console.error("Failed to update session:", error);
       toast.error("Failed to update session");
+      return false;
     }
   };
 

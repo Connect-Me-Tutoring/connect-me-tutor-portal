@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitSessionExitForm, undoSessionExitForm } from "@/lib/actions/tutor/actions";
 
-const { requireAccess, update, savedRow } = vi.hoisted(() => ({
+const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
   requireAccess: vi.fn(),
   update: vi.fn(),
+  logEvent: vi.fn(),
   savedRow: { id: "session-1", status: "Complete", subject: "Math" },
 }));
+let builder: Record<string, ReturnType<typeof vi.fn>>;
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/actions/auth/authz.server", () => ({
@@ -14,7 +16,7 @@ vi.mock("@/lib/actions/auth/authz.server", () => ({
   requireTutorProfileAccess: vi.fn(),
 }));
 vi.mock("@/lib/email/session-reminders", () => ({ removeSessionReminders: vi.fn() }));
-vi.mock("@/lib/posthog", () => ({ logError: vi.fn() }));
+vi.mock("@/lib/posthog", () => ({ logError: vi.fn(), logEvent }));
 
 const input = {
   sessionId: "session-1",
@@ -26,9 +28,9 @@ const input = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  const builder = {
+  builder = {
     eq: vi.fn().mockReturnThis(),
-    in: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data: savedRow, error: null }),
     single: vi.fn().mockResolvedValue({ data: { ...savedRow, subject: null }, error: null }),
@@ -64,6 +66,49 @@ describe("session subject persistence", () => {
         session_exit_form: input.notes,
       }),
     );
+  });
+
+  it("only completes Active, Unconfirmed, or already-past Cancelled sessions", async () => {
+    vi.useFakeTimers({ now: new Date("2026-03-04T05:06:07.000Z"), toFake: ["Date"] });
+    try {
+      await submitSessionExitForm(input);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(builder.or).toHaveBeenCalledExactlyOnceWith(
+      'status.in.(Active,Unconfirmed),and(status.eq.Cancelled,date.lte."2026-03-04T05:06:07.000Z")',
+    );
+  });
+
+  it("reports not_active when a session can't be completed (e.g. an upcoming cancellation)", async () => {
+    builder.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: { id: "session-1", status: "Cancelled" }, error: null });
+    const select = vi.fn().mockReturnValue(builder);
+    requireAccess.mockResolvedValue({ from: vi.fn().mockReturnValue({ update, select }) });
+    await expect(submitSessionExitForm(input)).resolves.toEqual({
+      ok: false,
+      reason: "not_active",
+    });
+  });
+
+  it("logs an undelivered question or concern against the saved session", async () => {
+    await expect(
+      submitSessionExitForm({
+        ...input,
+        isQuestionOrConcern: true,
+        concernDeliveryFailed: true,
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    expect(logEvent).toHaveBeenCalledWith("sef_concern_not_delivered", {
+      session_id: "session-1",
+      is_question_or_concern: true,
+    });
+  });
+
+  it("does not log a concern problem when there was none", async () => {
+    await submitSessionExitForm({ ...input, isQuestionOrConcern: true });
+    expect(logEvent).not.toHaveBeenCalled();
   });
 
   it("clears the subject when undoing a submission", async () => {

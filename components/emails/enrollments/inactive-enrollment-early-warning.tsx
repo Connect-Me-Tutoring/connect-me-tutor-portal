@@ -29,7 +29,7 @@ const InactiveEnrollmentEarlyWarning = (params: {
       ),
       emailTextHtml(`Hi ${tutorFirst}!`),
       emailTextHtml(
-        `We are writing to let you know that your enrollment with <strong>${studentFull}</strong> has missing Session Exit Forms for the past 3 weeks. If sessions remain unconfirmed, your enrollment will deactivate in about two weeks to free up space for additional tutoring sessions.`,
+        `We are writing to let you know that your enrollment with <strong>${studentFull}</strong> has missing Session Exit Forms for the past 2 weeks. If sessions remain unconfirmed, your enrollment will deactivate in about two weeks to free up space for additional tutoring sessions.`,
       ),
       emailCalloutHtml({
         tone: "warning",

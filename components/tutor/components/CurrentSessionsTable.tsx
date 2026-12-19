@@ -43,7 +43,7 @@ import {
   CalendarX,
   UserRoundPlus,
   CircleCheck,
-  X,
+  Undo2,
   Video,
 } from "lucide-react";
 import { SessionStatusBadge } from "@/components/sessions/SessionStatusBadge";
@@ -54,6 +54,7 @@ import CancellationForm from "./CancellationForm";
 import EditSessionForm from "./EditSessionForm";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 const CurrentSessionsTable = ({
   meetings,
@@ -63,6 +64,7 @@ const CurrentSessionsTable = ({
   handleRowsPerPageChange,
   handleUndoCancel,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const calculateDeadline = (sessionDate: Date) => {
     const deadlineDate = addDays(sessionDate, 2);
     const month: string = String(deadlineDate.getMonth() + 1).padStart(2, "0");
@@ -102,12 +104,12 @@ const CurrentSessionsTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {TC.currentSessions.map((session, index) => (
-              <TableRow key={index}>
+            {TC.currentSessions.map((session) => (
+              <TableRow key={session.id}>
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.student?.firstName} {session.student?.lastName}
                 </TableCell>
@@ -132,12 +134,15 @@ const CurrentSessionsTable = ({
                   <SessionExitFormTrigger currSession={session} />
                 </TableCell>
                 <TableCell className="flex content-center">
-                  <EditSessionForm
-                    session={session}
-                    meetings={meetings}
-                    handleStatusChange={handleStatusChange}
-                    isDropdownItem={false}
-                  />
+                  {/* Tutors can only edit Active sessions (editSession rejects the rest). */}
+                  {session.status === "Active" && (
+                    <EditSessionForm
+                      session={session}
+                      meetings={meetings}
+                      handleStatusChange={handleStatusChange}
+                      isDropdownItem={false}
+                    />
+                  )}
 
                   <HoverCard>
                     <HoverCardTrigger>
@@ -155,16 +160,17 @@ const CurrentSessionsTable = ({
                       <center>Request a Substitute</center>
                     </HoverCardContent>
                   </HoverCard>
-                  {/* changed to show X icon for cancelled sessions, trash for active */}
+                  {/* Undo for cancelled sessions, cancel for active ones */}
                   {session.status === "Cancelled" || session.status === "Student Did Not Attend" ? (
                     <HoverCard>
                       <HoverCardTrigger asChild>
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label="Undo cancel"
                           onClick={() => handleUndoCancel?.(session.id)}
                         >
-                          <X className="h-4 w-4" color="#10b981" />
+                          <Undo2 className="h-4 w-4 text-connect-me-blue-3" />
                         </Button>
                       </HoverCardTrigger>
                       <HoverCardContent>
@@ -193,15 +199,17 @@ const CurrentSessionsTable = ({
       </div>
 
       <div className="md:hidden space-y-4">
-        {TC.currentSessions.map((session, index) => (
-          <MobileCard key={index}>
+        {TC.currentSessions.map((session) => (
+          <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
                 Tutoring Session with {session.student?.firstName} {session.student?.lastName}
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <div className="text-sm space-y-1">
               <div>Duration: {formatSessionDuration(session.duration)}</div>
               <div>
@@ -222,12 +230,15 @@ const CurrentSessionsTable = ({
               <SessionExitFormTrigger currSession={session} />
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <EditSessionForm
-                session={session}
-                meetings={meetings}
-                handleStatusChange={handleStatusChange}
-                isDropdownItem={false}
-              />
+              {/* Tutors can only edit Active sessions (editSession rejects the rest). */}
+              {session.status === "Active" && (
+                <EditSessionForm
+                  session={session}
+                  meetings={meetings}
+                  handleStatusChange={handleStatusChange}
+                  isDropdownItem={false}
+                />
+              )}
               <Button
                 variant="ghost"
                 size="icon"
@@ -236,8 +247,14 @@ const CurrentSessionsTable = ({
                 <UserRoundPlus className="h-4 w-4" />
               </Button>
               {session.status === "Cancelled" || session.status === "Student Did Not Attend" ? (
-                <Button variant="ghost" size="icon" onClick={() => handleUndoCancel?.(session.id)}>
-                  <X className="h-4 w-4" color="#10b981" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-connect-me-blue-3 hover:text-connect-me-blue-4"
+                  onClick={() => handleUndoCancel?.(session.id)}
+                >
+                  <Undo2 className="mr-1 h-4 w-4" />
+                  Undo cancel
                 </Button>
               ) : (
                 <AlertDialog>

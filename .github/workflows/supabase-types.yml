@@ -1,0 +1,170 @@
+name: Supabase types
+
+# Regenerates types/database.types.ts from the dev Supabase project and commits
+# it to a branch, so nobody needs the Supabase CLI or an access token locally.
+#
+# - Automatically: supabase-migrations-dev.yml calls this after it pushes a PR's
+#   migrations to dev.
+# - By hand: Actions → "Supabase types" → Run workflow, on your branch.
+#
+# Pushes made with GITHUB_TOKEN don't start other workflows, so afterwards this
+# dispatches CI on the branch itself; that run reports the checks for the
+# branch tip.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      branch:
+        description: Branch to commit the regenerated types to.
+        required: true
+        type: string
+    secrets:
+      SUPABASE_ACCESS_TOKEN:
+        required: true
+      SUPABASE_DEV_PROJECT_ID:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    name: Regenerate Supabase types
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the types commit
+      actions: write # dispatch CI for that commit
+    env:
+      BRANCH: ${{ inputs.branch || github.ref_name }}
+    concurrency:
+      group: supabase-types-${{ inputs.branch || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      # The shared branches only change through reviewed PRs.
+      - name: Refuse shared branches
+        run: |
+          case "$BRANCH" in
+            main | dev)
+              echo "::error::Won't commit to $BRANCH; run this on a feature branch."
+              exit 1
+              ;;
+          esac
+
+      # The code that runs here (scripts, Prettier and its lockfile) comes from
+      # `dev`, which only changes through reviewed PRs, never from the branch
+      # being updated: the types come from the dev database, not from the branch.
+      # No checkout keeps credentials; only the push step gets the token.
+      - name: Checkout scripts from dev
+        uses: actions/checkout@v6
+        with:
+          ref: dev
+          path: trusted
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: trusted/package-lock.json
+
+      # Only Prettier is needed from node_modules; --ignore-scripts skips package
+      # install scripts.
+      - name: Install dependencies
+        working-directory: trusted
+        run: npm ci --ignore-scripts
+
+      # Same CLI version as `npm run gen:types*` locally and in CI, so this job
+      # doesn't commit output that CI's check then flags as drift.
+      - name: Read Supabase CLI version from the lockfile
+        id: cli
+        working-directory: trusted
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/supabase'].version")" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ steps.cli.outputs.version }}
+
+      # Run the script directly, not through `npm run`: npm would put
+      # node_modules/.bin first on PATH, where the supabase package's binary
+      # was never downloaded (--ignore-scripts), instead of the CLI set up above.
+      - name: Generate types from dev
+        working-directory: trusted
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
+        run: |
+          bash scripts/gen-types-dev.sh
+          cp types/database.types.ts "$RUNNER_TEMP/database.types.ts"
+
+      # Nothing from this checkout is ever run; only the generated file is copied in.
+      - name: Checkout branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.BRANCH }}
+          path: target
+          persist-credentials: false
+
+      # CI checks the types with the branch's own toolchain. If the branch changes
+      # it, this job's output (made with dev's) would always fail that check, so
+      # stop here and say why. Only reads files; runs nothing from the branch.
+      - name: Check the branch uses dev's type-generation toolchain
+        run: |
+          differs=()
+          for f in scripts/gen-types-lib.sh scripts/gen-types-dev.sh scripts/supabase-projects.sh .prettierrc .prettierignore; do
+            if [ -e "trusted/$f" ] || [ -e "target/$f" ]; then
+              cmp -s "trusted/$f" "target/$f" || differs+=("$f")
+            fi
+          done
+          lock_version() {
+            node -e 'const l = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log((l.packages["node_modules/" + process.argv[2]] || {}).version)' "$1/package-lock.json" "$2"
+          }
+          for pkg in prettier supabase; do
+            [ "$(lock_version trusted "$pkg")" = "$(lock_version target "$pkg")" ] || differs+=("$pkg version in package-lock.json")
+          done
+          if [ ${#differs[@]} -gt 0 ]; then
+            printf -v list -- '- %s\n' "${differs[@]}"
+            echo "::error::$BRANCH generates types differently from dev, so CI would reject types made with dev's setup. If the branch is just behind dev, merge dev into it; if it changes type generation on purpose, run 'npm run gen:types:dev' locally (or the Supabase MCP route in AGENTS.md) and commit the result. Differs from dev:%0A${list//$'\n'/%0A}"
+            exit 1
+          fi
+
+      - name: Commit and push
+        working-directory: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+
+          # The generated file comes from dev, not from the branch, so instead of
+          # rebasing (which a shallow clone can't do after a force-push), put it
+          # on top of whatever the branch tip is now.
+          for attempt in 1 2 3; do
+            git -c http.extraheader="$auth" fetch --depth 1 origin "$BRANCH"
+            git reset --hard FETCH_HEAD
+            cp "$RUNNER_TEMP/database.types.ts" types/database.types.ts
+            if git diff --quiet -- types/database.types.ts; then
+              echo "Types already match dev; nothing to commit."
+              echo "### Supabase types: already up to date" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git commit -m "Regenerate Supabase types from dev" -- types/database.types.ts
+            if git -c http.extraheader="$auth" push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "### Supabase types: committed $(git rev-parse --short HEAD) to \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo "::error::Couldn't push to $BRANCH."
+          exit 1
+
+      # Also when nothing was committed: CI's own run may have checked dev before
+      # this PR's migrations reached it, and would otherwise stay red.
+      - name: Re-run CI on the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
