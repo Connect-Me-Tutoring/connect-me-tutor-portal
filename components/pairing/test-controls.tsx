@@ -62,10 +62,13 @@ export function TestingPairingControls() {
       loading: "Building pairing preview...",
     });
 
-    const response = await promise;
+    // The toast reports a failed request; stop here instead of rejecting the click handler.
+    const response = await promise.catch(() => null);
+    if (!response) return;
     const raw = response.data?.result;
     if (!raw) {
-      throw new Error("Missing preview result from API");
+      toast.error("Missing preview result from API");
+      return;
     }
     const result = normalizePairingWorkflowPreviewPayload(raw);
 
@@ -100,7 +103,8 @@ export function TestingPairingControls() {
       loading: "Applying saved queue changes...",
     });
 
-    await promise;
+    const applied = await promise.catch(() => null);
+    if (!applied) return;
     setPreviewResult(null);
     router.refresh();
   };

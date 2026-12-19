@@ -75,7 +75,7 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
       toast.promise(promise, {
         success: "Successfully added to pairing queue",
         loading: "Creating pairing request",
-        error: "Failed to add to pairing queue",
+        error: (e: Error) => e.message || "Failed to add to pairing queue",
       });
       await promise;
       setNotes("");
@@ -147,10 +147,10 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
       } else if (myRequest?.inQueue) {
         await handleLeaveQueue();
       }
-    } catch (error) {
+    } catch {
+      // The toast already shows the failure; just roll back the optimistic switch.
       setIsInQueue(previousIsInQueue);
       setMyRequest(previousRequest);
-      throw error;
     }
   };
 
@@ -179,7 +179,8 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
     try {
       await promise;
       await refetch();
-    } catch (error) {
+    } catch {
+      // The toast already shows the failure; just roll back the optimistic toggle.
       setExcludeRejectedTutors(previousValue);
       if (myRequest) {
         setMyRequest({
@@ -187,7 +188,6 @@ export function PairingRequestCard({ userId, profileId, role }: PairingRequestCa
           excludeRejectedTutors: previousValue,
         });
       }
-      throw error;
     }
   };
 
