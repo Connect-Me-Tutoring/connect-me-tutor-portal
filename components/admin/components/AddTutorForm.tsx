@@ -39,6 +39,16 @@ interface AddTutorFormProps {
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
+const SUBJECT_OPTIONS = [
+  "Mathematics",
+  "Science",
+  "Social Studies",
+  "English/Reading/Writing",
+  "Time Management/Organization",
+  "Navigating Online Learning Platforms",
+  "Other",
+];
+
 const AddTutorForm = ({
   newTutor,
   setNewTutor,
@@ -338,14 +348,21 @@ const AddTutorForm = ({
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Subjects of Interest</h3>
                     <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        placeholder="e.g., Mathematics, Physics"
-                        value={newSubject}
-                        onChange={(e) => setNewSubject(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
-                      />
-                      <Button type="button" onClick={addSubject} size="sm">
+                      <Select value={newSubject} onValueChange={setNewSubject}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select a subject" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SUBJECT_OPTIONS.filter((subject) => !subjectsOfInterest.includes(subject)).map(
+                            (subject) => (
+                              <SelectItem key={subject} value={subject}>
+                                {subject}
+                              </SelectItem>
+                            ),
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <Button type="button" onClick={addSubject} size="sm" disabled={!newSubject}>
                         <Plus className="h-4 w-4" />
                       </Button>
                     </div>
@@ -370,7 +387,6 @@ const AddTutorForm = ({
                       </div>
                     )}
                   </div>
-
                   {/* Languages Section */}
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Languages Spoken</h3>
