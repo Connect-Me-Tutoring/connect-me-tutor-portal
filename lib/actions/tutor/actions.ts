@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { Profile, Session } from "@/types";
 import { Table } from "../../supabase/tables";
+import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 import { tableToInterfaceSessions } from "../../utils/type-utils";
 import {
   requireAuthenticatedProfile,
@@ -289,6 +290,9 @@ export async function undoSessionExitForm(sessionId: string) {
         is_first_session: false,
       })
       .eq("id", sessionId)
+      // Resubmitting would give back an hour a spot check removed. The database refuses this
+      // too; checking here gives the tutor a clear message.
+      .neq("status", "Hour Revoked")
       .select(
         `*,
         tutor:Profiles!tutor_id(*),
@@ -297,7 +301,13 @@ export async function undoSessionExitForm(sessionId: string) {
       )
       .single();
 
-    if (error) throw error;
+    if (error) {
+      // No row matched: the session's hour was removed (access was checked above).
+      if ((error as { code?: string }).code === "PGRST116") {
+        throw new Error(HOUR_REMOVED_UNDO_ERROR);
+      }
+      throw error;
+    }
 
     return tableToInterfaceSessions(data);
   } catch (error) {

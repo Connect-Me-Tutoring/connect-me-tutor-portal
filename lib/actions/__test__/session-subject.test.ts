@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitSessionExitForm, undoSessionExitForm } from "@/lib/actions/tutor/actions";
+import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 
 const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
   requireAccess: vi.fn(),
@@ -30,6 +31,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   builder = {
     eq: vi.fn().mockReturnThis(),
+    neq: vi.fn().mockReturnThis(),
     or: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data: savedRow, error: null }),
@@ -119,5 +121,11 @@ describe("session subject persistence", () => {
         session_exit_form: null,
       }),
     );
+  });
+
+  it("won't undo a session whose hour a spot check removed", async () => {
+    builder.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+    await expect(undoSessionExitForm(input.sessionId)).rejects.toThrow(HOUR_REMOVED_UNDO_ERROR);
+    expect(builder.neq).toHaveBeenCalledWith("status", "Hour Revoked");
   });
 });

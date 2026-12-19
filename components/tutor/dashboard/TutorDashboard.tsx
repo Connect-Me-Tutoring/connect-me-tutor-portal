@@ -15,6 +15,7 @@ import toast from "react-hot-toast";
 import { submitSessionExitFormFlow, type SessionExitFormOutcome } from "@/lib/session-exit-form";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { undoSessionExitForm } from "@/lib/actions/tutor/actions";
+import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 import {
   getSessionTimePassed,
   sendStudentSEFFeedbackEmail,
@@ -294,6 +295,8 @@ const TutorDashboard = () => {
       console.error("Undo exit form failed:", err);
       if (err.message === "Undo Expired") {
         toast.error("Time To Undo Expired");
+      } else if (err.message === HOUR_REMOVED_UNDO_ERROR) {
+        toast.error(HOUR_REMOVED_UNDO_ERROR);
       } else {
         toast.error("Could not undo session exit form");
       }

@@ -4,9 +4,11 @@
 -- Safe to run more than once: an earlier version of this migration (20261210000100) was
 -- applied to dev before it was renamed to sort after the migrations already in prod.
 
--- When a session was cancelled or marked a no-show. A trigger sets it so every path
--- (tutor or student dashboard, admin edits, undo) records it. Late-cancel rules compare
--- it with the session's start time.
+-- When a session was cancelled or marked a no-show. Late-cancel rules compare it with the
+-- session's start time. Only the trigger below sets it, on every insert and update, so
+-- every path (tutor or student dashboard, admin edits, undo) records it and nobody can
+-- write it directly: tutors may update their own sessions, and a backdated value would turn
+-- a late cancel into an on-time one.
 alter table public."Sessions" add column if not exists cancelled_at timestamptz;
 
 create or replace function private.set_session_cancelled_at()
@@ -15,16 +17,20 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  -- Revoking an hour, or restoring it, isn't a cancellation or an undo: keep the time the
-  -- session was originally cancelled or marked a no-show.
-  if tg_op = 'UPDATE' and 'Hour Revoked' in (old.status, new.status) then
+  if tg_op = 'INSERT' then
+    new.cancelled_at := case
+      when new.status in ('Cancelled', 'Student Did Not Attend') then now()
+    end;
     return new;
   end if;
-  if new.status in ('Cancelled', 'Student Did Not Attend') then
-    if tg_op = 'INSERT' or old.status is distinct from new.status then
-      new.cancelled_at := now();
-    end if;
-  elsif tg_op = 'UPDATE' and old.status is distinct from new.status then
+  -- Same status, or revoking or restoring an hour (neither is a cancellation or an undo):
+  -- keep the time the session was cancelled or marked a no-show, whatever was sent.
+  if new.status is not distinct from old.status
+     or 'Hour Revoked' in (old.status, new.status) then
+    new.cancelled_at := old.cancelled_at;
+  elsif new.status in ('Cancelled', 'Student Did Not Attend') then
+    new.cancelled_at := now();
+  else
     -- Undoing a cancellation clears it, so a later cancel is timed afresh. Sessions
     -- cancelled before this column existed stay null: the job skips them, since it can't
     -- tell when they were cancelled.
@@ -36,8 +42,37 @@ $$;
 
 drop trigger if exists sessions_set_cancelled_at on public."Sessions";
 create trigger sessions_set_cancelled_at
-  before insert or update of status on public."Sessions"
+  before insert or update on public."Sessions"
   for each row execute function private.set_session_cancelled_at();
+
+-- Only operations (admins) and the spot-check job (service role) may move a session into
+-- or out of Hour Revoked. Otherwise a tutor could undo the revoke and resubmit the exit form
+-- to get the hour back. Kept apart from guard_session_columns, which substitute requests
+-- own.
+create or replace function private.guard_hour_revoked()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status is distinct from old.status
+     and 'Hour Revoked' in (old.status, new.status)
+     and not private.is_service_call()
+     and not private.is_admin() then
+    raise exception 'Only operations can remove or restore a volunteer hour'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.guard_hour_revoked() from public, anon, authenticated;
+
+drop trigger if exists sessions_guard_hour_revoked on public."Sessions";
+create trigger sessions_guard_hour_revoked
+  before update of status on public."Sessions"
+  for each row execute function private.guard_hour_revoked();
 
 -- One row per session per check. The job claims the row before it emails or changes the
 -- session, so a rerun never repeats a step. Dry-run rows are kept apart so turning dry run
