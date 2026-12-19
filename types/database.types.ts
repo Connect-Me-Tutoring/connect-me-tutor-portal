@@ -1682,6 +1682,15 @@ export type Database = {
         };
         Returns: string;
       };
+      claim_invite_resend_slot: {
+        Args: {
+          p_email: string;
+          p_max_per_day?: number;
+          p_max_per_hour_global?: number;
+          p_min_interval_seconds?: number;
+        };
+        Returns: string;
+      };
       create_substitute_request: {
         Args: {
           p_reason?: string;
@@ -2163,6 +2172,10 @@ export type Database = {
       };
       release_email_change_slot: {
         Args: { p_user_id: string };
+        Returns: boolean;
+      };
+      release_invite_resend_slot: {
+        Args: { p_email: string };
         Returns: boolean;
       };
       withdraw_substitute_request: {
