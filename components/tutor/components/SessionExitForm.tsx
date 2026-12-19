@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Session } from "@/types";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { addDays, isAfter, parseISO, differenceInCalendarDays } from "date-fns";
+import { addHours, isAfter, parseISO, differenceInCalendarDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -55,13 +55,14 @@ interface SessionExitFormValues {
 }
 
 /**
- * Calendar day in Eastern time. The deadline is 11:59pm EST, and counting days in one fixed
- * zone keeps the server render and every browser on the same label (no hydration mismatch).
+ * Calendar day in Eastern time, the zone the deadline copy is written in. Counting days in one
+ * fixed zone keeps the server render and every browser on the same label (no hydration mismatch).
  */
 const easternDay = (date: Date) => parseISO(formatInTimeZone(date, EASTERN_TIMEZONE, "yyyy-MM-dd"));
 
 const sessionExitFormDeadline = (currSession: Session) => {
-  const deadlineDate = addDays(new Date(currSession.date), 2);
+  // 48 hours as a fixed span (not 2 local days), matching markUnconfirmedSEFCron across DST.
+  const deadlineDate = addHours(new Date(currSession.date), 48);
   const daysUntilDeadline = differenceInCalendarDays(
     easternDay(deadlineDate),
     easternDay(new Date()),

@@ -46,4 +46,15 @@ describe("SessionExitFormTrigger deadline label", () => {
       expect(renderLabel("2026-12-16T03:00:00Z", runtimeTimeZone)).toBe("SEF Due 12/17");
     },
   );
+
+  it.each(["UTC", "America/New_York"])(
+    "keeps a 48-hour deadline across daylight saving when the runtime is in %s",
+    (runtimeTimeZone) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-03-02T15:00:00Z"));
+
+      // Friday 11:30pm EST; 48 hours later is Monday 12:30am EDT, after clocks spring forward.
+      expect(renderLabel("2026-03-07T04:30:00Z", runtimeTimeZone)).toBe("SEF Due 03/09");
+    },
+  );
 });
