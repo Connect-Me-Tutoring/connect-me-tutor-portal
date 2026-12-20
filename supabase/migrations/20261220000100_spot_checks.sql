@@ -1,8 +1,9 @@
 -- Automated spot checks: a daily job compares each session's Zoom attendance and exit
 -- form, emails the tutor when something is off, revokes unearned hours and gives strikes.
 --
--- Safe to run more than once: an earlier version of this migration (20261210000100) was
--- applied to dev before it was renamed to sort after the migrations already in prod.
+-- Safe to run more than once: earlier versions of this migration (20261210000100 and
+-- 20261214000100) were applied to dev before it was renamed to sort after newer
+-- migrations, since prod applies migrations in strict order.
 
 -- When a session was cancelled or marked a no-show. Late-cancel rules compare it with the
 -- session's start time. Only the trigger below sets it, on every insert and update, so
