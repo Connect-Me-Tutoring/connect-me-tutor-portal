@@ -121,6 +121,37 @@ create index if not exists spot_checks_outcome_created_idx
 create index if not exists spot_checks_review_status_idx
   on public.spot_checks (review_status, created_at desc);
 
+-- An hour given back any way other than Restore hour (an admin changing the status in the
+-- schedule editor) still counts as restored: the tally stops counting it and the job leaves
+-- the session alone. Restore hour sets the same columns itself.
+create or replace function private.record_hour_restored()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.spot_checks
+  set
+    hour_restored_at = case
+      when hour_revoked then coalesce(hour_restored_at, now())
+      else hour_restored_at
+    end,
+    locked = true
+  where session_id = new.id and not dry_run;
+  return new;
+end;
+$$;
+
+revoke all on function private.record_hour_restored() from public, anon, authenticated;
+
+drop trigger if exists sessions_record_hour_restored on public."Sessions";
+create trigger sessions_record_hour_restored
+  after update of status on public."Sessions"
+  for each row
+  when (old.status = 'Hour Revoked' and new.status is distinct from old.status)
+  execute function private.record_hour_restored();
+
 -- Which Zoom account belongs to which portal person. Learned only from an exact email
 -- match or from operations confirming who someone was, never from a name guess.
 create table if not exists public.zoom_identities (

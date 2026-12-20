@@ -281,8 +281,12 @@ const TutorDashboard = () => {
         const err = new Error("Undo Expired");
         throw new Error("Undo Expired");
       }
-      const session = await undoSessionExitForm(sessionId);
-      if (!session) return;
+      const result = await undoSessionExitForm(sessionId);
+      if (!result.ok) {
+        toast.error(HOUR_REMOVED_UNDO_ERROR);
+        return;
+      }
+      const { session } = result;
 
       TC.setSessions((prev) => upsertSorted(prev, session, "asc"));
       TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));
@@ -295,8 +299,6 @@ const TutorDashboard = () => {
       console.error("Undo exit form failed:", err);
       if (err.message === "Undo Expired") {
         toast.error("Time To Undo Expired");
-      } else if (err.message === HOUR_REMOVED_UNDO_ERROR) {
-        toast.error(HOUR_REMOVED_UNDO_ERROR);
       } else {
         toast.error("Could not undo session exit form");
       }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 import React, { useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -296,7 +297,10 @@ describe("SEF submission", () => {
   });
 
   it("returns a completed session to the active list when its SEF is undone", async () => {
-    undoSessionExitForm.mockResolvedValue({ ...originalSession, status: "Active" });
+    undoSessionExitForm.mockResolvedValue({
+      ok: true,
+      session: { ...originalSession, status: "Active" },
+    });
     setup();
     openAndFill();
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
@@ -305,6 +309,17 @@ describe("SEF submission", () => {
     await waitFor(() => expect(context.sessions[0]?.status).toBe("Active"));
     expect(context.pastSessions).toEqual([]);
     expect(context.currentSessions[0].status).toBe("Active");
+  });
+
+  it("tells the tutor why when a spot check removed the session's hour", async () => {
+    undoSessionExitForm.mockResolvedValue({ ok: false, reason: "hour_revoked" });
+    setup();
+    openAndFill();
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(context.pastSessions).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Undo SEF" }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(HOUR_REMOVED_UNDO_ERROR));
+    expect(context.pastSessions).toHaveLength(1);
   });
 
   it("keeps notes and confirmation on save failure, then allows a successful retry", async () => {

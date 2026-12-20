@@ -3,7 +3,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Profile, Session } from "@/types";
 import { Table } from "../../supabase/tables";
-import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 import { tableToInterfaceSessions } from "../../utils/type-utils";
 import {
   requireAuthenticatedProfile,
@@ -14,6 +13,7 @@ import type { Database } from "@/types/database.types";
 import type {
   SubmitSessionExitFormInput,
   SubmitSessionExitFormResult,
+  UndoSessionExitFormResult,
 } from "@/types/sessionExitForm";
 import { removeSessionReminders } from "@/lib/email/session-reminders";
 import { logError, logEvent } from "@/lib/posthog";
@@ -277,7 +277,7 @@ export async function submitSessionExitForm(
   }
 }
 
-export async function undoSessionExitForm(sessionId: string) {
+export async function undoSessionExitForm(sessionId: string): Promise<UndoSessionExitFormResult> {
   try {
     const supabase = await requireSessionAccessById(sessionId);
     const { data, error } = await supabase
@@ -304,12 +304,12 @@ export async function undoSessionExitForm(sessionId: string) {
     if (error) {
       // No row matched: the session's hour was removed (access was checked above).
       if ((error as { code?: string }).code === "PGRST116") {
-        throw new Error(HOUR_REMOVED_UNDO_ERROR);
+        return { ok: false, reason: "hour_revoked" };
       }
       throw error;
     }
 
-    return tableToInterfaceSessions(data);
+    return { ok: true, session: tableToInterfaceSessions(data) };
   } catch (error) {
     console.error("Error undoing session exit form:", error);
     throw error;

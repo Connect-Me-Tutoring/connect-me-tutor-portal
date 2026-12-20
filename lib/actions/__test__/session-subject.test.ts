@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitSessionExitForm, undoSessionExitForm } from "@/lib/actions/tutor/actions";
-import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 
 const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
   requireAccess: vi.fn(),
@@ -114,7 +113,10 @@ describe("session subject persistence", () => {
   });
 
   it("clears the subject when undoing a submission", async () => {
-    await expect(undoSessionExitForm(input.sessionId)).resolves.toMatchObject({ subject: null });
+    await expect(undoSessionExitForm(input.sessionId)).resolves.toMatchObject({
+      ok: true,
+      session: { subject: null },
+    });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         subject: null,
@@ -125,7 +127,10 @@ describe("session subject persistence", () => {
 
   it("won't undo a session whose hour a spot check removed", async () => {
     builder.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
-    await expect(undoSessionExitForm(input.sessionId)).rejects.toThrow(HOUR_REMOVED_UNDO_ERROR);
+    await expect(undoSessionExitForm(input.sessionId)).resolves.toEqual({
+      ok: false,
+      reason: "hour_revoked",
+    });
     expect(builder.neq).toHaveBeenCalledWith("status", "Hour Revoked");
   });
 });
