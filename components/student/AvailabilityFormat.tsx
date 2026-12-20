@@ -12,13 +12,16 @@ const Availability = ({
   card?: boolean;
 }) => {
   const t = useTranslations("student.availabilityFormat");
+  const day = useTranslations("common.scheduleForm.days");
 
   return (
     <div>
       <ul className={card ? "text-sm text-muted-foreground" : "text-xs"}>
         {availability?.map((entry, index) => (
           <li key={index}>
-            <span className="font-semibold">{entry.day}s:</span>{" "}
+            <span className="font-semibold">
+              {day.has(entry.day) ? day(entry.day) : entry.day}:
+            </span>{" "}
             {formatMilitaryToStandardTime(entry.startTime)}-
             {formatMilitaryToStandardTime(entry.endTime)} {t("timezone")}
           </li>

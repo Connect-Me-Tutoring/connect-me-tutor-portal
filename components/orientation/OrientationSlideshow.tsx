@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import Image from "next/image";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -42,6 +43,7 @@ export function getOrientationSlideRetrySource(slide: string, retryAttempt: numb
 }
 
 export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
+  const t = useTranslations("orientation.slideControls");
   const router = useRouter();
   const slideshowRef = useRef<HTMLElement>(null);
   const [slideIndex, setSlideIndex] = useState(0);
@@ -155,7 +157,7 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
 
   return (
     <section
-      aria-label="New tutor orientation"
+      aria-label={t("label")}
       ref={slideshowRef}
       onKeyDown={handleKeyDown}
       tabIndex={0}
@@ -167,7 +169,7 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
         className,
       )}
     >
-      <h2 className="sr-only">Orientation slides</h2>
+      <h2 className="sr-only">{t("slides")}</h2>
 
       <div
         className={cn(
@@ -181,22 +183,20 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
             role="alert"
           >
             <AlertTriangle aria-hidden="true" className="mb-3 h-7 w-7 text-amber-600" />
-            <p className="font-semibold text-zinc-900">This slide could not be loaded.</p>
-            <p className="mt-1 text-sm text-zinc-600">
-              Check your connection and try loading it again.
-            </p>
+            <p className="font-semibold text-zinc-900">{t("loadError")}</p>
+            <p className="mt-1 text-sm text-zinc-600">{t("checkConnection")}</p>
             <button
               className="mt-4 inline-flex h-9 items-center gap-2 rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
               onClick={retrySlide}
               type="button"
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
-              Retry slide
+              {t("retry")}
             </button>
           </div>
         ) : (
           <Image
-            alt={`Connect Me tutor orientation slide ${slideNumber} of ${ORIENTATION_SLIDES.length}`}
+            alt={t("slideNumber", { current: slideNumber, total: ORIENTATION_SLIDES.length })}
             className="animate-in select-none object-contain fade-in duration-200"
             draggable={false}
             fill
@@ -210,7 +210,7 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
         )}
 
         <button
-          aria-label="Previous slide"
+          aria-label={t("previous")}
           className="absolute inset-y-0 left-0 w-1/3 cursor-pointer disabled:cursor-default"
           disabled={isFirstSlide}
           onClick={goBack}
@@ -219,7 +219,7 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
         />
         {canAdvance && (
           <button
-            aria-label="Next slide"
+            aria-label={t("next")}
             className="absolute inset-y-0 right-0 w-2/3 cursor-pointer"
             onClick={goForward}
             tabIndex={-1}
@@ -229,12 +229,12 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
       </div>
 
       <nav
-        aria-label="Orientation slide controls"
+        aria-label={t("controls")}
         className="relative z-20 flex h-[3.25rem] shrink-0 items-center justify-between border-t border-white/10 bg-zinc-950 px-2 text-white sm:px-4"
       >
         <div className="flex items-center gap-1">
           <button
-            aria-label="Previous slide"
+            aria-label={t("previous")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-200 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-30"
             disabled={isFirstSlide}
             onClick={goBack}
@@ -251,15 +251,15 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
           </span>
 
           <button
-            aria-label={isLastSlide ? "Next module" : "Next slide"}
+            aria-label={isLastSlide ? t("nextModule") : t("next")}
             className="inline-flex h-9 min-w-9 items-center justify-center rounded-md px-1 text-zinc-200 transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             onClick={isLastSlide ? goToNextModule : goForward}
-            title={isLastSlide ? "Next module" : "Next slide"}
+            title={isLastSlide ? t("nextModule") : t("next")}
             type="button"
           >
             {isLastSlide ? (
               <>
-                <span className="pl-2 text-sm font-medium">Next module</span>
+                <span className="pl-2 text-sm font-medium">{t("nextModule")}</span>
                 <ChevronRight aria-hidden="true" className="h-4 w-4" />
               </>
             ) : (
@@ -270,19 +270,19 @@ export function OrientationSlideshow({ className }: OrientationSlideshowProps) {
 
         <div className="flex items-center gap-1">
           <button
-            aria-label="Restart orientation"
+            aria-label={t("restart")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             onClick={() => goToSlide(0)}
-            title="Restart orientation"
+            title={t("restart")}
             type="button"
           >
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
           </button>
           <button
-            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            aria-label={isFullscreen ? t("exitFullscreen") : t("enterFullscreen")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             onClick={() => void toggleFullscreen()}
-            title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            title={isFullscreen ? t("exitFullscreen") : t("enterFullscreen")}
             type="button"
           >
             {isFullscreen ? (

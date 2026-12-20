@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
@@ -9,7 +10,8 @@ export const metadata: Metadata = {
   description: "Review Connect Me tutor policies and frequently asked questions.",
 };
 
-export default function OrientationSlideshowPage() {
+export default async function OrientationSlideshowPage() {
+  const t = await getTranslations("orientation.slideshow");
   return (
     <div className="flex h-[calc(100dvh-4.25rem)] min-h-0 flex-col overflow-hidden p-4 sm:p-6 lg:p-8">
       <Link
@@ -17,13 +19,11 @@ export default function OrientationSlideshowPage() {
         href="/orientation"
       >
         <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-        Orientation
+        {t("orientation")}
       </Link>
       <header className="mb-4 shrink-0">
-        <h1 className="text-2xl font-bold sm:text-3xl">Orientation Slideshow</h1>
-        <p className="mt-2 text-muted-foreground">
-          Review Connect Me policies, tutor expectations, and frequently asked questions.
-        </p>
+        <h1 className="text-2xl font-bold sm:text-3xl">{t("title")}</h1>
+        <p className="mt-2 text-muted-foreground">{t("description")}</p>
       </header>
       <OrientationSlideshow className="min-h-0 flex-1" />
     </div>

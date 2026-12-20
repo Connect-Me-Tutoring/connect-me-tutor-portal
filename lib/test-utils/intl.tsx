@@ -4,20 +4,35 @@ import React from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { namespaces } from "@/i18n/config";
 
-// The English messages for every namespace, keyed the way i18n/request.ts loads them.
+import type { Locale } from "@/i18n/config";
+
 const messages = Object.fromEntries(
-  namespaces.map((namespace) => [
-    namespace,
-    JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), "messages", "en", `${namespace}.json`), "utf8"),
+  (["en", "es"] as const).map((locale) => [
+    locale,
+    Object.fromEntries(
+      namespaces.map((namespace) => [
+        namespace,
+        JSON.parse(
+          fs.readFileSync(
+            path.join(process.cwd(), "messages", locale, `${namespace}.json`),
+            "utf8",
+          ),
+        ),
+      ]),
     ),
   ]),
 );
 
 /** Wraps components that call useTranslations in tests, with the English messages. */
-export function IntlWrapper({ children }: { children: React.ReactNode }) {
+export function IntlWrapper({
+  children,
+  locale = "en",
+}: {
+  children: React.ReactNode;
+  locale?: Locale;
+}) {
   return (
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="America/New_York">
+    <NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="America/New_York">
       {children}
     </NextIntlClientProvider>
   );

@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "next-intl";
 
 type Props = {
   title: string;
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default function AnalyticsCard({ title, subtitle, actions, children, className }: Props) {
+  const t = useTranslations("adminOps.chartText");
   return (
     <section
       className={`rounded-lg border bg-white p-4 shadow-sm min-h-[200px] flex flex-col ${className ?? ""}`}
@@ -24,7 +26,7 @@ export default function AnalyticsCard({ title, subtitle, actions, children, clas
       <div className="mt-4 flex-1 overflow-hidden">
         {children ?? (
           <div className="h-full w-full flex items-center justify-center text-sm text-slate-400">
-            No data
+            {t("No data available")}
           </div>
         )}
       </div>

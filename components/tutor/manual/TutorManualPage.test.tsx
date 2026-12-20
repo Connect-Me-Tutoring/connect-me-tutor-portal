@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { IntlWrapper } from "@/lib/test-utils/intl";
+const render = (element: React.ReactElement) => rtlRender(element, { wrapper: IntlWrapper });
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TutorManual } from "@/constants/tutor-manual";

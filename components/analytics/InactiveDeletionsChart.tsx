@@ -1,4 +1,6 @@
 "use client";
+import { useChartText } from "./useChartText";
+import { useLocale, useTranslations } from "next-intl";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -48,9 +50,9 @@ const linearTrend = (values: number[]): number[] => {
   return values.map((_, i) => Math.max(0, slope * i + intercept));
 };
 
-const formatWeek = (iso: string, long = false) => {
+const formatWeek = (iso: string, long = false, locale = "en-US") => {
   const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString("en-US", {
+  return d.toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     ...(long ? { year: "numeric" } : {}),
@@ -58,6 +60,9 @@ const formatWeek = (iso: string, long = false) => {
 };
 
 export default function InactiveDeletionsChart() {
+  const tr = useChartText();
+  const locale = useLocale();
+  const t = useTranslations("adminOps.chartUi");
   const [stats, setStats] = useState<InactiveDeletionStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -70,35 +75,38 @@ export default function InactiveDeletionsChart() {
   const latestRequestIdRef = useRef(0);
   const rangeInitializedRef = useRef(false);
 
-  const fetchStats = useCallback(async (isManualRefresh = false) => {
-    const requestId = ++latestRequestIdRef.current;
-    if (isManualRefresh) setIsRefreshing(true);
-    else setIsLoading(true);
+  const fetchStats = useCallback(
+    async (isManualRefresh = false) => {
+      const requestId = ++latestRequestIdRef.current;
+      if (isManualRefresh) setIsRefreshing(true);
+      else setIsLoading(true);
 
-    try {
-      const res = await getWeeklyInactiveDeletions();
-      if (requestId !== latestRequestIdRef.current) return;
-      if (res.error || !res.data) {
-        throw new Error(res.error ?? "Failed to load inactive pairing deletions");
-      }
+      try {
+        const res = await getWeeklyInactiveDeletions();
+        if (requestId !== latestRequestIdRef.current) return;
+        if (res.error || !res.data) {
+          throw new Error(res.error ?? "Failed to load inactive pairing deletions");
+        }
 
-      setStats(res.data);
-      if (res.data.weeks.length && !rangeInitializedRef.current) {
-        setRangeStart(res.data.weeks[0].weekStart);
-        setRangeEnd(res.data.weeks[res.data.weeks.length - 1].weekStart);
-        rangeInitializedRef.current = true;
+        setStats(res.data);
+        if (res.data.weeks.length && !rangeInitializedRef.current) {
+          setRangeStart(res.data.weeks[0].weekStart);
+          setRangeEnd(res.data.weeks[res.data.weeks.length - 1].weekStart);
+          rangeInitializedRef.current = true;
+        }
+      } catch (error) {
+        if (requestId !== latestRequestIdRef.current) return;
+        console.error(error);
+        toast.error(tr("Unable to load inactive pairing deletion stats"));
+      } finally {
+        if (requestId === latestRequestIdRef.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
-    } catch (error) {
-      if (requestId !== latestRequestIdRef.current) return;
-      console.error(error);
-      toast.error("Unable to load inactive pairing deletion stats");
-    } finally {
-      if (requestId === latestRequestIdRef.current) {
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-    }
-  }, []);
+    },
+    [tr],
+  );
 
   useEffect(() => {
     fetchStats();
@@ -125,10 +133,10 @@ export default function InactiveDeletionsChart() {
     const trend = showTrendline && values.length >= 2 ? linearTrend(values) : null;
     return filtered.map((w, i) => ({
       ...w,
-      label: formatWeek(w.weekStart),
+      label: formatWeek(w.weekStart, false, locale),
       trend: trend ? Number(trend[i].toFixed(2)) : undefined,
     }));
-  }, [filtered, showTrendline]);
+  }, [filtered, showTrendline, locale]);
 
   const resetRange = () => {
     if (!stats?.weeks.length) return;
@@ -137,11 +145,13 @@ export default function InactiveDeletionsChart() {
   };
 
   if (isLoading) {
-    return <div className="text-sm text-muted-foreground">Loading inactive pairing stats...</div>;
+    return (
+      <div className="text-sm text-muted-foreground">{tr("Loading inactive pairing stats...")}</div>
+    );
   }
 
   if (!stats) {
-    return <div className="text-sm text-muted-foreground">No data available</div>;
+    return <div className="text-sm text-muted-foreground">{tr("No data available")}</div>;
   }
 
   const renderTooltip = ({ active, payload }: any) => {
@@ -149,7 +159,9 @@ export default function InactiveDeletionsChart() {
     const row = payload[0].payload as { weekStart: string; count: number };
     return (
       <div className="rounded-md border border-border bg-background px-3 py-2 text-xs shadow">
-        <div className="font-medium text-foreground">Week of {formatWeek(row.weekStart, true)}</div>
+        <div className="font-medium text-foreground">
+          {tr("Week of")} {formatWeek(row.weekStart, true, locale)}
+        </div>
         <div className="text-connect-me-gray-2">
           {row.count} {row.count === 1 ? "pairing" : "pairings"} deleted
         </div>
@@ -167,16 +179,17 @@ export default function InactiveDeletionsChart() {
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-connect-me-gray-1 hover:text-connect-me-gray-2"
-              aria-label="Inactive pairing deletion tracking info"
+              aria-label={tr("Inactive pairing deletion tracking info")}
             >
               <Info className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 p-4 text-xs text-connect-me-gray-2 space-y-2">
-            <p className="font-medium text-foreground">Inactive Pairing Deletions</p>
+            <p className="font-medium text-foreground">{tr("Inactive Pairing Deletions")}</p>
             <p>
-              Tracks pairings removed by the nightly cleanup job after 4 consecutive weeks without a
-              Session Exit Form, grouped by Monday-start week (Eastern Time).
+              {tr(
+                "Tracks pairings removed by the nightly cleanup job after 4 consecutive weeks without a Session Exit Form, grouped by Monday-start week (Eastern Time).",
+              )}
             </p>
             <p>
               Counts come from the deactivation notices emailed to tutors (not the earlier warning
@@ -194,29 +207,29 @@ export default function InactiveDeletionsChart() {
           disabled={isRefreshing}
           className="h-auto p-0 text-xs text-connect-me-blue-3"
         >
-          {isRefreshing ? "Refreshing..." : "Refresh"}
+          {isRefreshing ? t("refreshing") : t("refresh")}
         </Button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
         <div className="rounded-lg bg-muted px-4 py-3">
-          <p className="text-xs text-connect-me-gray-2">Deleted this week</p>
+          <p className="text-xs text-connect-me-gray-2">{tr("Deleted this week")}</p>
           <p className="text-2xl font-semibold tabular-nums text-connect-me-blue-3">
             {stats.thisWeekCount.toLocaleString()}
           </p>
-          <p className="text-xs text-connect-me-gray-1">pairings removed</p>
+          <p className="text-xs text-connect-me-gray-1">{tr("pairings removed")}</p>
         </div>
 
         <div className="rounded-lg bg-muted px-4 py-3">
-          <p className="text-xs text-connect-me-gray-2">Deleted last week</p>
+          <p className="text-xs text-connect-me-gray-2">{tr("Deleted last week")}</p>
           <p className="text-2xl font-semibold tabular-nums text-foreground">
             {stats.lastWeekCount.toLocaleString()}
           </p>
-          <p className="text-xs text-connect-me-gray-1">pairings removed</p>
+          <p className="text-xs text-connect-me-gray-1">{tr("pairings removed")}</p>
         </div>
 
         <div className="rounded-lg bg-muted px-4 py-3">
-          <p className="text-xs text-connect-me-gray-2">Total in range</p>
+          <p className="text-xs text-connect-me-gray-2">{tr("Total in range")}</p>
           <p className="text-2xl font-semibold tabular-nums text-foreground">
             {rangeTotal.toLocaleString()}
           </p>
@@ -228,7 +241,7 @@ export default function InactiveDeletionsChart() {
 
       <div className="flex flex-wrap items-center gap-4 mb-4 text-sm">
         <label className="flex items-center gap-2">
-          <span className="text-connect-me-gray-2">From</span>
+          <span className="text-connect-me-gray-2">{tr("From")}</span>
           <Input
             type="date"
             value={rangeStart}
@@ -239,7 +252,7 @@ export default function InactiveDeletionsChart() {
         </label>
 
         <label className="flex items-center gap-2">
-          <span className="text-connect-me-gray-2">To</span>
+          <span className="text-connect-me-gray-2">{tr("To")}</span>
           <Input
             type="date"
             value={rangeEnd}
@@ -256,7 +269,7 @@ export default function InactiveDeletionsChart() {
           onClick={resetRange}
           className="h-auto p-0 text-xs text-connect-me-blue-3"
         >
-          Reset range
+          {tr("Reset range")}
         </Button>
 
         <label className="flex items-center gap-2 ml-auto cursor-pointer">
@@ -264,7 +277,7 @@ export default function InactiveDeletionsChart() {
             checked={showTrendline}
             onCheckedChange={(checked) => setShowTrendline(checked === true)}
           />
-          <span className="text-connect-me-gray-2">Trendline</span>
+          <span className="text-connect-me-gray-2">{tr("Trendline")}</span>
         </label>
 
         <label className="flex items-center gap-2 cursor-pointer">
@@ -272,13 +285,13 @@ export default function InactiveDeletionsChart() {
             checked={showTable}
             onCheckedChange={(checked) => setShowTable(checked === true)}
           />
-          <span className="text-connect-me-gray-2">Show data table</span>
+          <span className="text-connect-me-gray-2">{tr("Show data table")}</span>
         </label>
       </div>
 
       {chartData.length === 0 ? (
         <div className="text-sm text-muted-foreground py-8 text-center">
-          No weeks in the selected range.
+          {tr("No weeks in the selected range.")}
         </div>
       ) : (
         <div style={{ width: "100%", height: 300 }}>
@@ -327,14 +340,14 @@ export default function InactiveDeletionsChart() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Week of</TableHead>
-                <TableHead>Pairings deleted</TableHead>
+                <TableHead>{tr("Week of")}</TableHead>
+                <TableHead>{tr("Pairings deleted")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {chartData.map((row) => (
                 <TableRow key={row.weekStart}>
-                  <TableCell>{formatWeek(row.weekStart, true)}</TableCell>
+                  <TableCell>{formatWeek(row.weekStart, true, locale)}</TableCell>
                   <TableCell>{row.count.toLocaleString()}</TableCell>
                 </TableRow>
               ))}

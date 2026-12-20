@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 import {
   AlertTriangle,
   CalendarCheck,
@@ -12,12 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn, formatDateAdmin } from "@/lib/utils";
 import { getAdminDashboardSummary } from "@/lib/actions/admin-dashboard/server.actions";
-import {
-  TICKET_STATUS_LABELS,
-  TICKET_URGENCY_LABELS,
-  type TicketStatus,
-  type TicketUrgency,
-} from "@/constants/tickets";
+import { type TicketStatus, type TicketUrgency } from "@/constants/tickets";
 
 interface StatCard {
   title: string;
@@ -30,32 +26,34 @@ interface StatCard {
 }
 
 export default async function AdminHome() {
+  const t = await getTranslations("adminOps.home");
+  const label = await getTranslations("adminOps.ticketLabels");
   const summary = await getAdminDashboardSummary();
 
   const cards: StatCard[] = [
     {
-      title: "Ongoing tickets",
+      title: t("ongoingTickets"),
       value: summary.ongoingTickets,
       description:
         summary.highUrgencyTickets > 0
-          ? `${summary.highUrgencyTickets} high urgency`
-          : "Open or in progress",
+          ? t("highUrgency", { count: summary.highUrgencyTickets })
+          : t("openOrInProgress"),
       href: "/dashboard/tickets",
       icon: <Ticket className="h-5 w-5" />,
       needsAttention: summary.ongoingTickets > 0,
     },
     {
-      title: "Pairing queue",
+      title: t("pairingQueue"),
       value: summary.pairingQueue,
-      description: "Requests waiting for a match",
+      description: t("waitingForMatch"),
       href: "/dashboard/pairing-que",
       icon: <ListOrdered className="h-5 w-5" />,
       needsAttention: summary.pairingQueue > 0,
     },
     {
-      title: "Unlogged sessions",
+      title: t("unloggedSessions"),
       value: summary.unloggedSessionsLast7Days,
-      description: "Unconfirmed in the last 7 days",
+      description: t("unconfirmed"),
       href: "/dashboard/schedule",
       icon: <ClipboardX className="h-5 w-5" />,
       needsAttention: summary.unloggedSessionsLast7Days > 0,
@@ -63,9 +61,9 @@ export default async function AdminHome() {
     ...(summary.tutorsOrientationIncomplete !== null
       ? [
           {
-            title: "Orientation incomplete",
+            title: t("orientationIncomplete"),
             value: summary.tutorsOrientationIncomplete,
-            description: "Active tutors still in orientation",
+            description: t("tutorsInOrientation"),
             href: "/dashboard/all-tutors",
             icon: <GraduationCap className="h-5 w-5" />,
             needsAttention: summary.tutorsOrientationIncomplete > 0,
@@ -73,9 +71,9 @@ export default async function AdminHome() {
         ]
       : []),
     {
-      title: "Sessions this week",
+      title: t("sessionsThisWeek"),
       value: summary.sessionsThisWeek,
-      description: "Scheduled, excluding cancelled",
+      description: t("scheduled"),
       href: "/dashboard/schedule",
       icon: <CalendarCheck className="h-5 w-5" />,
       needsAttention: false,
@@ -85,8 +83,8 @@ export default async function AdminHome() {
   return (
     <main className="p-8 space-y-8">
       <div>
-        <h1 className="text-3xl font-bold">Admin Dashboard</h1>
-        <p className="mt-1 text-muted-foreground">What needs attention right now.</p>
+        <h1 className="text-3xl font-bold">{t("title")}</h1>
+        <p className="mt-1 text-muted-foreground">{t("description")}</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -122,14 +120,14 @@ export default async function AdminHome() {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-lg">Recent tickets</CardTitle>
+          <CardTitle className="text-lg">{t("recentTickets")}</CardTitle>
           <Link href="/dashboard/tickets" className="text-sm text-blue-600 hover:underline">
-            View all
+            {t("viewAll")}
           </Link>
         </CardHeader>
         <CardContent>
           {summary.recentTickets.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No ongoing tickets.</p>
+            <p className="text-sm text-muted-foreground">{t("noTickets")}</p>
           ) : (
             <ul className="divide-y">
               {summary.recentTickets.map((ticket) => (
@@ -138,18 +136,17 @@ export default async function AdminHome() {
                     <p className="truncate font-medium">{ticket.subject}</p>
                     <p className="text-xs text-muted-foreground">
                       {formatDateAdmin(ticket.createdAt)} ·{" "}
-                      {TICKET_STATUS_LABELS[ticket.status as TicketStatus] ?? ticket.status}
+                      {label(`status.${ticket.status as TicketStatus}`)}
                     </p>
                   </div>
                   {ticket.urgency === "high" ? (
                     <Badge className="shrink-0 bg-red-100 text-red-800 hover:bg-red-100">
                       <AlertTriangle className="mr-1 h-3 w-3" />
-                      {TICKET_URGENCY_LABELS.high.label}
+                      {label("urgency.high")}
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="shrink-0">
-                      {TICKET_URGENCY_LABELS[ticket.urgency as TicketUrgency]?.label ??
-                        ticket.urgency}
+                      {label(`urgency.${ticket.urgency as TicketUrgency}`)}
                     </Badge>
                   )}
                 </li>

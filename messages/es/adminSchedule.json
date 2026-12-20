@@ -25,6 +25,7 @@
     "pm": "p.m."
   },
   "scheduleManagement": {
+    "firstOrdinal": "1.º",
     "toolbar": {
       "today": "Hoy",
       "goToToday": "Ir a hoy",

@@ -56,6 +56,7 @@ export default function SettingsPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const t = useTranslations("settings");
+  const manualText = useTranslations("tutorPages.manualEditor");
   const { profile, setProfile } = useProfile();
   const showCompleteProfileBanner = searchParams.get("completeProfile") === "1";
   // changed to initialize from context so current profile is available at render time
@@ -497,14 +498,16 @@ export default function SettingsPage({
                     <GraduationCap aria-hidden="true" className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold text-gray-900">Orientation resources</h2>
+                    <h2 className="text-lg font-semibold text-gray-900">
+                      {manualText("orientationTitle")}
+                    </h2>
                     <p className="mt-1 text-sm text-gray-600">
-                      Practice common tutor portal tasks with sample data.
+                      {manualText("orientationDescription")}
                     </p>
                   </div>
                 </div>
                 <Button asChild className="shrink-0" variant="outline">
-                  <Link href="/orientation/walkthrough">Reopen portal walkthrough</Link>
+                  <Link href="/orientation/walkthrough">{manualText("reopen")}</Link>
                 </Button>
               </div>
             </section>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft } from "lucide-react";
@@ -38,6 +39,7 @@ const formatTimestamp = (iso: string) => (iso ? format(parseISO(iso), "MMM d, yy
 const formatHours = (hours: number) => Number(hours.toFixed(2)).toString();
 
 export default function TutorEventHistory({ tutor, events }: TutorEventHistoryData) {
+  const t = useTranslations("adminOps.eventHistory");
   const [type, setType] = useState<string>(ALL_TYPES);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -78,7 +80,7 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
           href="/dashboard/hours-manager"
           className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"
         >
-          <ArrowLeft className="h-4 w-4" /> Hours Manager
+          <ArrowLeft className="h-4 w-4" /> {t("hoursManager")}
         </Link>
         <h1 className="text-3xl font-bold mt-2">
           {tutor.firstName} {tutor.lastName}
@@ -88,17 +90,17 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
 
       <Card>
         <CardHeader>
-          <CardTitle>{isFiltered ? "Filtered Event Hours" : "All-Time Event Hours"}</CardTitle>
+          <CardTitle>{isFiltered ? t("filteredHours") : t("allTimeHours")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4 text-center">
             <div>
               <div className="text-2xl font-bold text-[#1e40af]">{formatHours(totalHours)}</div>
-              <div className="text-sm text-gray-600">Total Hours</div>
+              <div className="text-sm text-gray-600">{t("totalHours")}</div>
             </div>
             <div>
               <div className="text-2xl font-bold text-[#1e40af]">{filtered.length}</div>
-              <div className="text-sm text-gray-600">Events</div>
+              <div className="text-sm text-gray-600">{t("events")}</div>
             </div>
             {EVENT_TYPES.map((t) => (
               <div key={t}>
@@ -114,18 +116,18 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
 
       <Card>
         <CardHeader>
-          <CardTitle>Event History</CardTitle>
+          <CardTitle>{t("title")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-56">
-              <label className="text-sm text-gray-600">Type</label>
+              <label className="text-sm text-gray-600">{t("type")}</label>
               <Select value={type} onValueChange={setType}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL_TYPES}>All types</SelectItem>
+                  <SelectItem value={ALL_TYPES}>{t("allTypes")}</SelectItem>
                   {EVENT_TYPES.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
@@ -135,7 +137,7 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
               </Select>
             </div>
             <div>
-              <label className="text-sm text-gray-600">From</label>
+              <label className="text-sm text-gray-600">{t("from")}</label>
               <Input
                 type="date"
                 value={from}
@@ -144,7 +146,7 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
               />
             </div>
             <div>
-              <label className="text-sm text-gray-600">To</label>
+              <label className="text-sm text-gray-600">{t("to")}</label>
               <Input
                 type="date"
                 value={to}
@@ -153,35 +155,33 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
               />
             </div>
             <div className="flex-1 min-w-48">
-              <label className="text-sm text-gray-600">Summary</label>
+              <label className="text-sm text-gray-600">{t("summary")}</label>
               <Input
-                placeholder="Search summaries"
+                placeholder={t("search")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
             {isFiltered && (
               <Button variant="outline" onClick={clearFilters}>
-                Clear filters
+                {t("clearFilters")}
               </Button>
             )}
           </div>
 
           {filtered.length === 0 ? (
             <p className="py-10 text-center text-gray-600">
-              {events.length === 0
-                ? "This tutor has no events yet."
-                : "No events match these filters."}
+              {events.length === 0 ? t("noEvents") : t("noMatches")}
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow className="bg-gray-50">
-                  <TableHead>Date</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Summary</TableHead>
-                  <TableHead className="text-right">Hours</TableHead>
-                  <TableHead>Logged On</TableHead>
+                  <TableHead>{t("date")}</TableHead>
+                  <TableHead>{t("type")}</TableHead>
+                  <TableHead>{t("summary")}</TableHead>
+                  <TableHead className="text-right">{t("hours")}</TableHead>
+                  <TableHead>{t("loggedOn")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -205,7 +205,7 @@ export default function TutorEventHistory({ tutor, events }: TutorEventHistoryDa
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={3}>Total</TableCell>
+                  <TableCell colSpan={3}>{t("total")}</TableCell>
                   <TableCell className="text-right">{formatHours(totalHours)}</TableCell>
                   <TableCell />
                 </TableRow>

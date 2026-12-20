@@ -1,4 +1,6 @@
 "use client";
+import { useChartText } from "./useChartText";
+import { useLocale, useTranslations } from "next-intl";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
@@ -62,6 +64,10 @@ const toggleClass = (on: boolean) =>
   `text-xs px-3 py-1 rounded border ${on ? "bg-gray-800 text-white border-gray-800" : "text-gray-600"}`;
 
 const DropoffChart = () => {
+  const tr = useChartText();
+  const t = useTranslations("adminOps.dropoffInfo");
+  const ui = useTranslations("adminOps.chartUi");
+  const locale = useLocale();
   const [data, setData] = useState<DropoffRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -79,41 +85,46 @@ const DropoffChart = () => {
   // refetches through the same path and must not discard the admin's From/To pick.
   const rangeInitializedRef = useRef(false);
 
-  const fetchStats = useCallback(async (isManualRefresh = false) => {
-    const requestId = ++latestRequestIdRef.current;
-    if (isManualRefresh) setIsRefreshing(true);
-    else setIsLoading(true);
-    try {
-      const { data, error } = await supabase.rpc("get_dropoff_stats");
-      if (requestId !== latestRequestIdRef.current) return;
-      if (error) throw error;
-      const parsed = DropoffResponseSchema.safeParse(data ?? []);
-      if (!parsed.success) {
-        // Shape changed under us: surface it rather than rendering NaN bars.
-        console.error("Unexpected get_dropoff_stats payload", parsed.error.issues);
-        toast.error("Unable to load drop-off stats");
-        setData([]);
-        return;
+  const fetchStats = useCallback(
+    async (isManualRefresh = false) => {
+      const requestId = ++latestRequestIdRef.current;
+      if (isManualRefresh) setIsRefreshing(true);
+      else setIsLoading(true);
+      try {
+        const { data, error } = await supabase.rpc("get_dropoff_stats");
+        if (requestId !== latestRequestIdRef.current) return;
+        if (error) throw error;
+        const parsed = DropoffResponseSchema.safeParse(data ?? []);
+        if (!parsed.success) {
+          // Shape changed under us: surface it rather than rendering NaN bars.
+          console.error("Unexpected get_dropoff_stats payload", parsed.error.issues);
+          toast.error(tr("Unable to load drop-off stats"));
+          setData([]);
+          return;
+        }
+        const rows: DropoffRow[] = parsed.data;
+        setData(rows);
+        if (rows.length && !rangeInitializedRef.current) {
+          setRangeStart(
+            monthKey(rows.reduce((a, r) => (r.month < a ? r.month : a), rows[0].month)),
+          );
+          setRangeEnd(monthKey(rows.reduce((a, r) => (r.month > a ? r.month : a), rows[0].month)));
+          rangeInitializedRef.current = true;
+        }
+        setRangeError("");
+      } catch (error) {
+        if (requestId !== latestRequestIdRef.current) return;
+        console.error(error);
+        toast.error(tr("Unable to load drop-off stats"));
+      } finally {
+        if (requestId === latestRequestIdRef.current) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
-      const rows: DropoffRow[] = parsed.data;
-      setData(rows);
-      if (rows.length && !rangeInitializedRef.current) {
-        setRangeStart(monthKey(rows.reduce((a, r) => (r.month < a ? r.month : a), rows[0].month)));
-        setRangeEnd(monthKey(rows.reduce((a, r) => (r.month > a ? r.month : a), rows[0].month)));
-        rangeInitializedRef.current = true;
-      }
-      setRangeError("");
-    } catch (error) {
-      if (requestId !== latestRequestIdRef.current) return;
-      console.error(error);
-      toast.error("Unable to load drop-off stats");
-    } finally {
-      if (requestId === latestRequestIdRef.current) {
-        setIsLoading(false);
-        setIsRefreshing(false);
-      }
-    }
-  }, []);
+    },
+    [tr],
+  );
 
   useEffect(() => {
     fetchStats();
@@ -126,8 +137,8 @@ const DropoffChart = () => {
   }, [data]);
 
   const setRange = (start: string, end: string) => {
-    if (!start || !end) return setRangeError("Pick both a start and end month.");
-    if (start > end) return setRangeError("The start month needs to be before the end month.");
+    if (!start || !end) return setRangeError(tr("Pick both a start and end month."));
+    if (start > end) return setRangeError(tr("The start month needs to be before the end month."));
     setRangeError("");
     setRangeStart(start);
     setRangeEnd(end);
@@ -153,7 +164,7 @@ const DropoffChart = () => {
         const left = permanentlyLeft(r);
         return {
           ...r,
-          label: formatMonth(r.month),
+          label: formatMonth(r.month, false, locale),
           left,
           returnedShown: includeReturned ? r.returned : null,
           pending: r.is_complete ? null : placeholder,
@@ -161,34 +172,38 @@ const DropoffChart = () => {
           allRate: r.dropped === null ? null : Number(((100 * r.dropped) / r.active).toFixed(1)),
         };
       }),
-    [rows, includeReturned, placeholder],
+    [rows, includeReturned, placeholder, locale],
   );
 
-  if (isLoading) return <div>Loading drop-off stats...</div>;
-  if (!data.length) return <div>No data available</div>;
+  if (isLoading) return <div>{tr("Loading drop-off stats...")}</div>;
+  if (!data.length) return <div>{tr("No data available")}</div>;
 
   const who = role === "Tutor" ? "tutors" : "students";
+  const people = role === "Tutor" ? t("tutors") : t("students");
 
   const tiles: { label: string; value: string; hint: string }[] = summary.completeMonths.length
     ? [
         {
-          label: includeReturned ? "Avg monthly drop-off, incl. returned" : "Avg monthly drop-off",
+          label: includeReturned ? t("avgReturned") : t("avg"),
           value: formatPct(summary.rate),
-          hint: `of active ${who} each month`,
+          hint: t("activeHint", { who: people }),
         },
         {
-          label: includeReturned ? "Left, incl. returned" : "Permanently left",
+          label: includeReturned ? t("leftTitle") : tr("Permanently left"),
           value: summary.shown.toLocaleString(),
-          hint: `${who} over ${summary.completeMonths.length} month${summary.completeMonths.length > 1 ? "s" : ""}`,
+          hint: t("rangeHint", { who: people, months: summary.completeMonths.length }),
         },
         ...(includeReturned
           ? [
               {
-                label: "Returned",
+                label: tr("Returned"),
                 value: summary.dropped
                   ? `${Math.round((100 * summary.returned) / summary.dropped)}%`
                   : "0%",
-                hint: `${summary.returned.toLocaleString()} of ${summary.dropped.toLocaleString()} drop-offs`,
+                hint: t("returnedHint", {
+                  returned: summary.returned.toLocaleString(),
+                  dropped: summary.dropped.toLocaleString(),
+                }),
               },
             ]
           : []),
@@ -202,20 +217,31 @@ const DropoffChart = () => {
     return (
       <div className="rounded border bg-white px-3 py-2 text-xs shadow">
         <div className="font-medium">
-          {formatMonth(row.month, true)}: {row.active.toLocaleString()} active {who}
+          {formatMonth(row.month, true, locale)}:{" "}
+          {t("activeCount", { count: row.active.toLocaleString(locale), who: people })}
         </div>
         {!row.is_complete ? (
-          <div className="text-gray-500">Too recent to know yet</div>
+          <div className="text-gray-500">{tr("Too recent to know yet")}</div>
         ) : view === "count" ? (
           <>
-            <div className="text-gray-600">Permanently left: {left}</div>
-            {includeReturned && <div className="text-gray-600">Returned: {row.returned}</div>}
+            <div className="text-gray-600">
+              {tr("Permanently left:")} {left}
+            </div>
+            {includeReturned && (
+              <div className="text-gray-600">
+                {tr("Returned:")} {row.returned}
+              </div>
+            )}
           </>
         ) : (
           <>
-            <div className="text-gray-600">Permanently left: {row.leftRate}%</div>
+            <div className="text-gray-600">
+              {tr("Permanently left:")} {row.leftRate}%
+            </div>
             {includeReturned && (
-              <div className="text-gray-600">Including returned: {row.allRate}%</div>
+              <div className="text-gray-600">
+                {tr("Including returned:")} {row.allRate}%
+              </div>
             )}
           </>
         )}
@@ -232,10 +258,14 @@ const DropoffChart = () => {
           includeReturned={includeReturned}
           rangeLabel={
             summary.completeMonths.length
-              ? `${formatMonth(summary.completeMonths[0].month, true)} to ${formatMonth(
-                  summary.completeMonths[summary.completeMonths.length - 1].month,
-                  true,
-                )}`
+              ? ui("range", {
+                  start: formatMonth(summary.completeMonths[0].month, true, locale),
+                  end: formatMonth(
+                    summary.completeMonths[summary.completeMonths.length - 1].month,
+                    true,
+                    locale,
+                  ),
+                })
               : ""
           }
         />
@@ -244,32 +274,32 @@ const DropoffChart = () => {
           disabled={isRefreshing}
           className="text-xs text-blue-600 hover:underline disabled:opacity-50"
         >
-          {isRefreshing ? "Refreshing..." : "Refresh"}
+          {isRefreshing ? ui("refreshing") : ui("refresh")}
         </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-4 mb-3">
-        <div className="flex items-center gap-1" role="group" aria-label="Show">
+        <div className="flex items-center gap-1" role="group" aria-label={tr("Show")}>
           <button onClick={() => setRole("Tutor")} className={toggleClass(role === "Tutor")}>
-            Tutors
+            {tr("Tutors")}
           </button>
           <button onClick={() => setRole("Student")} className={toggleClass(role === "Student")}>
-            Students
+            {tr("Students")}
           </button>
         </div>
-        <div className="flex items-center gap-1" role="group" aria-label="Measure">
+        <div className="flex items-center gap-1" role="group" aria-label={tr("Measure")}>
           <button onClick={() => setView("count")} className={toggleClass(view === "count")}>
-            Count
+            {tr("Count")}
           </button>
           <button onClick={() => setView("rate")} className={toggleClass(view === "rate")}>
-            Rate
+            {tr("Rate")}
           </button>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-4 mb-2 text-sm">
         <label className="flex items-center gap-2">
-          <span className="text-gray-500">From</span>
+          <span className="text-gray-500">{tr("From")}</span>
           <input
             type="month"
             value={rangeStart}
@@ -280,7 +310,7 @@ const DropoffChart = () => {
           />
         </label>
         <label className="flex items-center gap-2">
-          <span className="text-gray-500">To</span>
+          <span className="text-gray-500">{tr("To")}</span>
           <input
             type="month"
             value={rangeEnd}
@@ -294,7 +324,7 @@ const DropoffChart = () => {
           onClick={() => setRange(bounds.min, bounds.max)}
           className="text-xs text-blue-600 hover:underline"
         >
-          Reset range
+          {tr("Reset range")}
         </button>
 
         <label className="flex items-center gap-2 ml-auto">
@@ -303,7 +333,7 @@ const DropoffChart = () => {
             checked={includeReturned}
             onChange={(e) => setIncludeReturned(e.target.checked)}
           />
-          <span className="text-gray-600">Include people who returned</span>
+          <span className="text-gray-600">{tr("Include people who returned")}</span>
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -311,7 +341,7 @@ const DropoffChart = () => {
             checked={showTable}
             onChange={(e) => setShowTable(e.target.checked)}
           />
-          <span className="text-gray-600">Show data table</span>
+          <span className="text-gray-600">{tr("Show data table")}</span>
         </label>
       </div>
       {rangeError && (
@@ -334,8 +364,9 @@ const DropoffChart = () => {
         </div>
       ) : (
         <div className="rounded-lg bg-gray-100 px-4 py-3 mt-3 text-sm text-gray-600">
-          No complete months in this range. Pick a range that includes a month that ended at least 6
-          weeks ago.
+          {tr(
+            "No complete months in this range. Pick a range that includes a month that ended at least 6 weeks ago.",
+          )}
         </div>
       )}
       {pending.length > 0 && (
@@ -354,7 +385,7 @@ const DropoffChart = () => {
 
       {chartData.length === 0 ? (
         <div className="text-sm text-gray-500 py-8 text-center">
-          No months with completed sessions in the selected range.
+          {tr("No months with completed sessions in the selected range.")}
         </div>
       ) : (
         <div style={{ width: "100%", height: 320 }}>
@@ -385,10 +416,7 @@ const DropoffChart = () => {
                 allowDecimals={false}
                 tickFormatter={(v) => (view === "rate" ? `${v}%` : v.toLocaleString())}
                 label={{
-                  value:
-                    view === "rate"
-                      ? `% of active ${who}`
-                      : `${who[0].toUpperCase()}${who.slice(1)}`,
+                  value: view === "rate" ? t("activePercent", { who: people }) : people,
                   angle: -90,
                   position: "insideLeft",
                   style: { fontSize: 11, fill: "#6b7280" },
@@ -450,16 +478,16 @@ const DropoffChart = () => {
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="text-left text-gray-500 border-b">
-                <th className="py-2 pr-4 font-medium">Month</th>
-                <th className="py-2 pr-4 font-medium">Permanently left</th>
-                {includeReturned && <th className="py-2 pr-4 font-medium">Returned</th>}
-                <th className="py-2 font-medium">Drop-off rate</th>
+                <th className="py-2 pr-4 font-medium">{tr("Month")}</th>
+                <th className="py-2 pr-4 font-medium">{tr("Permanently left")}</th>
+                {includeReturned && <th className="py-2 pr-4 font-medium">{tr("Returned")}</th>}
+                <th className="py-2 font-medium">{tr("Drop-off rate")}</th>
               </tr>
             </thead>
             <tbody>
               {chartData.map((d) => (
                 <tr key={d.month} className="border-b last:border-0">
-                  <td className="py-2 pr-4">{formatMonth(d.month, true)}</td>
+                  <td className="py-2 pr-4">{formatMonth(d.month, true, locale)}</td>
                   {d.is_complete ? (
                     <>
                       <td className="py-2 pr-4">{d.left?.toLocaleString()}</td>
@@ -474,7 +502,7 @@ const DropoffChart = () => {
                     <>
                       <td className="py-2 pr-4 text-gray-400">—</td>
                       {includeReturned && <td className="py-2 pr-4 text-gray-400">—</td>}
-                      <td className="py-2 text-gray-400">Too recent</td>
+                      <td className="py-2 text-gray-400">{tr("Too recent")}</td>
                     </>
                   )}
                 </tr>
@@ -517,68 +545,75 @@ const Legend = ({
   includeReturned: boolean;
   hasPending: boolean;
   who: string;
-}) => (
-  <div className="flex flex-wrap gap-4 text-xs text-gray-600 mt-4 mb-1">
-    {view === "count" ? (
-      <>
-        <LegendItem
-          swatch={
-            <span
-              className="inline-block h-2.5 w-2.5 rounded-sm"
-              style={{ background: LEFT_COLOR }}
-            />
-          }
-        >
-          Permanently left
-        </LegendItem>
-        {includeReturned && (
+}) => {
+  const tr = useChartText();
+  const t = useTranslations("adminOps.dropoffInfo");
+  const people = who === "tutors" ? t("tutors") : t("students");
+  return (
+    <div className="flex flex-wrap gap-4 text-xs text-gray-600 mt-4 mb-1">
+      {view === "count" ? (
+        <>
           <LegendItem
             swatch={
               <span
                 className="inline-block h-2.5 w-2.5 rounded-sm"
-                style={{ background: RETURNED_COLOR }}
+                style={{ background: LEFT_COLOR }}
               />
             }
           >
-            Returned
+            {tr("Permanently left")}
           </LegendItem>
-        )}
-        {hasPending && (
+          {includeReturned && (
+            <LegendItem
+              swatch={
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm"
+                  style={{ background: RETURNED_COLOR }}
+                />
+              }
+            >
+              {tr("Returned")}
+            </LegendItem>
+          )}
+          {hasPending && (
+            <LegendItem
+              swatch={
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm border"
+                  style={{
+                    borderColor: RETURNED_COLOR,
+                    background: `repeating-linear-gradient(135deg, ${RETURNED_COLOR} 0 2px, transparent 2px 5px)`,
+                  }}
+                />
+              }
+            >
+              {tr("Too recent to know")}
+            </LegendItem>
+          )}
+        </>
+      ) : (
+        <>
           <LegendItem
             swatch={
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-sm border"
-                style={{
-                  borderColor: RETURNED_COLOR,
-                  background: `repeating-linear-gradient(135deg, ${RETURNED_COLOR} 0 2px, transparent 2px 5px)`,
-                }}
-              />
+              <span className="inline-block w-4 border-t-2" style={{ borderColor: LEFT_COLOR }} />
             }
           >
-            Too recent to know
+            {t("activePercent", { who: people })}
           </LegendItem>
-        )}
-      </>
-    ) : (
-      <>
-        <LegendItem
-          swatch={
-            <span className="inline-block w-4 border-t-2" style={{ borderColor: LEFT_COLOR }} />
-          }
-        >
-          Permanently left, % of active {who}
-        </LegendItem>
-        {includeReturned && (
-          <LegendItem
-            swatch={<span className="inline-block w-4 border-t-2 border-dashed border-gray-500" />}
-          >
-            Including returned
-          </LegendItem>
-        )}
-      </>
-    )}
-  </div>
-);
+          {includeReturned && (
+            <LegendItem
+              swatch={
+                <span className="inline-block w-4 border-t-2 border-dashed border-gray-500" />
+              }
+            >
+              {tr("Including returned")}
+            </LegendItem>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
 
 const LegendItem = ({
   swatch,
@@ -604,153 +639,95 @@ const InfoDialog = ({
   includeReturned: boolean;
   rangeLabel: string;
 }) => {
+  const t = useTranslations("adminOps.dropoffInfo");
+  const people = who === "tutors" ? t("tutors") : t("students");
   const n = summary.completeMonths.length;
-  const counts = includeReturned
-    ? "everyone who dropped off, including people who returned"
-    : "people who permanently left";
+  const bold = { b: (chunks: React.ReactNode) => <b>{chunks}</b> };
   return (
     <Dialog>
       <DialogTrigger asChild>
         <button className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs text-gray-600 hover:bg-gray-50">
-          <Info className="h-3.5 w-3.5" aria-hidden="true" />
-          How this is calculated
+          <Info className="h-3.5 w-3.5" aria-hidden="true" /> {t("trigger")}
         </button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>How drop-off is calculated</DialogTitle>
-          <DialogDescription>
-            Every number follows the Tutors/Students choice, the date range, and the
-            &ldquo;returned&rdquo; setting.
-          </DialogDescription>
+          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-5 text-sm text-gray-600">
           <section>
-            <h4 className="font-semibold text-gray-900 mb-1">What counts as a drop-off</h4>
-            <p>
-              Someone drops off when they go <b>6 weeks (42 days) without a completed session</b>.
-              They&rsquo;re counted in the month of their <b>last session before the gap</b>.
-            </p>
+            <h4 className="font-semibold text-gray-900 mb-1">{t("countsTitle")}</h4>
+            <p>{t.rich("countsBody", bold)}</p>
             <div className="my-2 flex items-center gap-2 text-xs text-gray-500">
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: LEFT_COLOR }} />
-              Nov 10 session
+              {t("nov")}
               <span className="relative flex-1 border-t-2 border-dashed border-gray-300 text-center">
-                <span className="relative -top-2.5 bg-white px-1.5">84 days, no sessions</span>
+                <span className="relative -top-2.5 bg-white px-1.5">{t("gap")}</span>
               </span>
-              Feb 2 session
+              {t("feb")}
               <span className="h-2.5 w-2.5 rounded-full" style={{ background: LEFT_COLOR }} />
             </div>
-            <p>
-              In this example the person dropped off in <b>November</b>. Only sessions marked
-              Complete count; cancelled and upcoming sessions don&rsquo;t.
-            </p>
+            <p>{t.rich("example", bold)}</p>
           </section>
-
           <section>
-            <h4 className="font-semibold text-gray-900 mb-1">Permanently left vs. returned</h4>
+            <h4 className="font-semibold text-gray-900 mb-1">{t("returnedTitle")}</h4>
             <ul className="list-disc pl-5 space-y-1">
-              <li>
-                <b>Permanently left:</b> no completed session after the gap, as of today.
-              </li>
-              <li>
-                <b>Returned:</b> they had another completed session after the gap, so it was a break
-                rather than leaving. These are hidden unless &ldquo;Include people who
-                returned&rdquo; is on.
-              </li>
+              <li>{t.rich("left", bold)}</li>
+              <li>{t.rich("returned", bold)}</li>
             </ul>
-            <p className="mt-1">
-              A person can drop off more than once (for example, leave in December, return in
-              February, leave again in May). Each time counts in its own month.
-            </p>
+            <p className="mt-1">{t("multiple")}</p>
           </section>
-
           <section>
-            <h4 className="font-semibold text-gray-900 mb-1">
-              Why recent months say &ldquo;too recent to know&rdquo;
-            </h4>
-            <p>
-              A 6-week gap can&rsquo;t be confirmed until 6 weeks have passed after a month ends.
-              Those months show as striped and are left out of every total and average; they fill in
-              on their own as time passes.
-            </p>
+            <h4 className="font-semibold text-gray-900 mb-1">{t("recentTitle")}</h4>
+            <p>{t("recent")}</p>
           </section>
-
           <section>
-            <h4 className="font-semibold text-gray-900 mb-1">What each number means</h4>
+            <h4 className="font-semibold text-gray-900 mb-1">{t("numbers")}</h4>
             {n === 0 ? (
-              <p>Pick a range with at least one complete month to see worked examples.</p>
+              <p>{t("empty")}</p>
             ) : (
               <div className="space-y-3">
-                <Metric
-                  title={
-                    includeReturned
-                      ? "Avg monthly drop-off, incl. returned"
-                      : "Avg monthly drop-off"
-                  }
-                >
-                  <p>
-                    The share of active {who} who dropped off in a typical month.
-                    &ldquo;Active&rdquo; means they had at least one completed session that month,
-                    so this is <b>not</b> a percentage of everyone signed up on the portal. It
-                    counts {counts}.
-                  </p>
+                <Metric title={includeReturned ? t("avgReturned") : t("avg")}>
+                  <p>{t.rich("avgBody", { ...bold, who: people })}</p>
                   <Formula
-                    text={`Drop-offs in the range ÷ active ${who} added up across those months`}
-                    example={`Now: ${summary.shown.toLocaleString()} ÷ ${summary.active.toLocaleString()} = ${formatPct(summary.rate)} (${rangeLabel})`}
+                    text={t("avgFormula", { who: people })}
+                    example={t("now", {
+                      example: `${summary.shown.toLocaleString()} ÷ ${summary.active.toLocaleString()} = ${formatPct(summary.rate)} (${rangeLabel})`,
+                    })}
                   />
-                  <p>
-                    Months are pooled rather than averaged, so busy months weigh more than quiet
-                    ones.
-                  </p>
+                  <p>{t("averageNote")}</p>
                 </Metric>
-                <Metric title={includeReturned ? "Left, incl. returned" : "Permanently left"}>
-                  <p>
-                    How many times {who} dropped off in the selected range, counting {counts}.
-                    Someone who leaves twice counts twice.
-                  </p>
+                <Metric title={includeReturned ? t("leftTitle") : t("left")}>
+                  <p>{t("leftBody", { who: people })}</p>
                   <Formula
-                    text="Sum of monthly drop-offs"
-                    example={`Now: ${summary.shown.toLocaleString()} across ${n} complete month${n > 1 ? "s" : ""}`}
+                    text={t("sum")}
+                    example={t("sumExample", { count: summary.shown.toLocaleString(), months: n })}
                   />
                 </Metric>
                 {includeReturned && (
-                  <Metric title="Returned">
-                    <p>
-                      Of everyone who dropped off, the share who later had another completed
-                      session. Recent months are undercounted because those people have had less
-                      time to return.
-                    </p>
+                  <Metric title={t("returnedTitle")}>
+                    <p>{t("returnedBody")}</p>
                     <Formula
-                      text="Returned ÷ all drop-offs"
-                      example={`Now: ${summary.returned.toLocaleString()} ÷ ${summary.dropped.toLocaleString()} = ${
-                        summary.dropped ? Math.round((100 * summary.returned) / summary.dropped) : 0
-                      }%`}
+                      text={t("returnedFormula")}
+                      example={t("now", {
+                        example: `${summary.returned.toLocaleString()} ÷ ${summary.dropped.toLocaleString()} = ${summary.dropped ? Math.round((100 * summary.returned) / summary.dropped) : 0}%`,
+                      })}
                     />
                   </Metric>
                 )}
-                <Metric title="Chart and table">
-                  <p>
-                    Each month shows {who} whose last session before a 6-week gap fell in that
-                    month. A month&rsquo;s drop-off rate is that count ÷ that month&rsquo;s active{" "}
-                    {who}.
-                  </p>
+                <Metric title={t("chart")}>
+                  <p>{t("chartBody", { who: people })}</p>
                 </Metric>
               </div>
             )}
           </section>
-
           <section>
-            <h4 className="font-semibold text-gray-900 mb-1">What isn&rsquo;t counted</h4>
+            <h4 className="font-semibold text-gray-900 mb-1">{t("excluded")}</h4>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Test and dummy accounts.</li>
-              <li>
-                Accounts that were deleted: their sessions lose the person&rsquo;s ID, so they
-                can&rsquo;t be traced. This slightly undercounts drop-off.
-              </li>
-              <li>
-                Why someone left. This measures activity only; a person still enrolled but with all
-                sessions cancelled for 6 weeks counts as a drop-off.
-              </li>
+              <li>{t("accounts")}</li>
+              <li>{t("deleted")}</li>
+              <li>{t("reason")}</li>
             </ul>
           </section>
         </div>

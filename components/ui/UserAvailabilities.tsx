@@ -1,5 +1,6 @@
 import React from "react";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { RefreshCw, ExternalLink, Calendar, BookOpen, Languages } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -51,6 +52,7 @@ interface UserAvailabilitiesProps {
 }
 
 export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
+  const t = useTranslations("common.availability");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -65,22 +67,22 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
     <>
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogTrigger asChild>
-          <Button variant="outline">View Availabilities</Button>
+          <Button variant="outline">{t("view")}</Button>
         </DialogTrigger>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Profile & Availability</DialogTitle>
+            <DialogTitle>{t("title")}</DialogTitle>
           </DialogHeader>
 
           <Card className="p-4">
             <div className="space-y-4">
               <div className="flex justify-between items-center">
                 <h3 className="font-medium">
-                  {user.firstName + " " + user.lastName || "User Profile"}
+                  {[user.firstName, user.lastName].filter(Boolean).join(" ") || t("profile")}
                 </h3>
                 <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
                   <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} />
-                  Refresh
+                  {t("refresh")}
                 </Button>
               </div>
 
@@ -90,7 +92,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                 <div className="flex items-start gap-2">
                   <Calendar className="h-4 w-4 mt-1 text-muted-foreground" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium">Availability</p>
+                    <p className="text-sm font-medium">{t("availability")}</p>
                     {user.availability && user.availability.length > 0 ? (
                       <div className="grid gap-1 mt-1">
                         {/* {user.availability.map((slot, i) => (
@@ -101,7 +103,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                         <AvailabiltyFormat availability={user.availability} card />
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">No availability set</p>
+                      <p className="text-sm text-muted-foreground">{t("noAvailability")}</p>
                     )}
                   </div>
                 </div>
@@ -109,7 +111,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                 <div className="flex items-start gap-2">
                   <BookOpen className="h-4 w-4 mt-1 text-muted-foreground" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium">Subjects</p>
+                    <p className="text-sm font-medium">{t("subjects")}</p>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {user.subjects_of_interest && user.subjects_of_interest.length > 0 ? (
                         user.subjects_of_interest.map((subject, i) => (
@@ -118,7 +120,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                           </Badge>
                         ))
                       ) : (
-                        <p className="text-sm text-muted-foreground">No subjects added</p>
+                        <p className="text-sm text-muted-foreground">{t("noSubjects")}</p>
                       )}
                     </div>
                   </div>
@@ -127,7 +129,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                 <div className="flex items-start gap-2">
                   <Languages className="h-4 w-4 mt-1 text-muted-foreground" />
                   <div className="flex-1">
-                    <p className="text-sm font-medium">Languages</p>
+                    <p className="text-sm font-medium">{t("languages")}</p>
                     <div className="flex flex-wrap gap-1 mt-1">
                       {user.languages_spoken && user.languages_spoken.length > 0 ? (
                         user.languages_spoken.map((language, i) => (
@@ -136,7 +138,7 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                           </Badge>
                         ))
                       ) : (
-                        <p className="text-sm text-muted-foreground">No languages added</p>
+                        <p className="text-sm text-muted-foreground">{t("noLanguages")}</p>
                       )}
                     </div>
                   </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,6 +18,7 @@ import { getUserGrowthMetrics, TimeInterval } from "@/lib/actions/analytics/user
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend);
 
 export default function UserGrowthChart() {
+  const t = useTranslations("adminOps.growthChart");
   const [range, setRange] = useState<TimeInterval>("30d");
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -41,21 +43,21 @@ export default function UserGrowthChart() {
     labels: data?.labels || [],
     datasets: [
       {
-        label: "Tutors Added",
+        label: t("tutorsAdded"),
         data: data?.tutorsAdded || [],
         borderColor: "#3b82f6",
         backgroundColor: "rgba(59, 130, 246, 0.5)",
         tension: 0.2,
       },
       {
-        label: "Students Added",
+        label: t("studentsAdded"),
         data: data?.studentsAdded || [],
         borderColor: "#22c55e",
         backgroundColor: "rgba(34, 197, 94, 0.5)",
         tension: 0.2,
       },
       {
-        label: "Students Removed",
+        label: t("studentsRemoved"),
         data: data?.studentsRemoved || [],
         borderColor: "#ef4444",
         backgroundColor: "rgba(239, 68, 68, 0.5)",
@@ -90,50 +92,56 @@ export default function UserGrowthChart() {
             onClick={() => setRange("7d")}
             className={`px-3 py-1.5 rounded-md ${range === "7d" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
-            Past Week
+            {t("week")}
           </button>
           <button
             onClick={() => setRange("30d")}
             className={`px-3 py-1.5 rounded-md ${range === "30d" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
-            Past Month
+            {t("month")}
           </button>
           <button
             onClick={() => setRange("90d")}
             className={`px-3 py-1.5 rounded-md ${range === "90d" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
-            3 Months
+            {t("threeMonths")}
           </button>
           <button
             onClick={() => setRange("1y")}
             className={`px-3 py-1.5 rounded-md ${range === "1y" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
-            1 Year
+            {t("year")}
           </button>
           <button
             onClick={() => setRange("all")}
             className={`px-3 py-1.5 rounded-md ${range === "all" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
           >
-            All Time
+            {t("all")}
           </button>
         </div>
 
         {data?.summary && (
           <div className="flex items-center gap-3 text-xs font-semibold">
-            <span className="text-blue-600">+{data.summary.totalTutorsAdded} Tutors</span>
-            <span className="text-emerald-600">+{data.summary.totalStudentsAdded} Students</span>
-            <span className="text-rose-600">-{data.summary.totalStudentsRemoved} Removed</span>
+            <span className="text-blue-600">
+              {t("tutorCount", { count: data.summary.totalTutorsAdded })}
+            </span>
+            <span className="text-emerald-600">
+              {t("studentCount", { count: data.summary.totalStudentsAdded })}
+            </span>
+            <span className="text-rose-600">
+              {t("removedCount", { count: data.summary.totalStudentsRemoved })}
+            </span>
           </div>
         )}
       </div>
 
       <div className="h-64 w-full relative flex items-center justify-center">
         {loading ? (
-          <div className="text-sm text-slate-400">Loading chart...</div>
+          <div className="text-sm text-slate-400">{t("loading")}</div>
         ) : err ? (
           <div className="text-sm text-rose-500">{err}</div>
         ) : !data?.labels?.length ? (
-          <div className="text-sm text-slate-400">No data available</div>
+          <div className="text-sm text-slate-400">{t("noData")}</div>
         ) : (
           <Line data={chartData} options={chartOptions} />
         )}

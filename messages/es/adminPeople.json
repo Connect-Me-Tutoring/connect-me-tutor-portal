@@ -1,4 +1,11 @@
 {
+  "orientationLabels": {
+    "completed": "Completada",
+    "notCompleted": "No completada",
+    "all": "Todos",
+    "orientationCompleted": "Orientación completada",
+    "orientationNotCompleted": "Orientación no completada"
+  },
   "pages": {
     "allStudents": {
       "heading": "Todos los Estudiantes"

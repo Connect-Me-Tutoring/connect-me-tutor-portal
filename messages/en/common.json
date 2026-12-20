@@ -1,4 +1,80 @@
 {
+  "consent": {
+    "title": "No action needed",
+    "description": "Thank you. We already have your permission on file from when your child signed up, so this link is no longer needed. Your child's account has been set up and they will get an email to finish signing in.",
+    "contact": "Questions, or want to review or delete your child's information? Email",
+    "privacy": "Privacy Policy"
+  },
+  "scheduleForm": {
+    "title": "Enrollment Schedule (EST)",
+    "enterTime": "Enter enrollment time",
+    "picker": "Use time picker",
+    "day": "Day",
+    "selectDay": "Select a day",
+    "start": "Start Time",
+    "end": "End Time",
+    "selectStart": "Select start time",
+    "startFirst": "Select start time first",
+    "selectEnd": "Select end time",
+    "set": "Set Schedule",
+    "selected": "Selected Schedule",
+    "range": "{day} from {start} to {end}",
+    "empty": "Select a date and time",
+    "days": {
+      "Monday": "Monday",
+      "Tuesday": "Tuesday",
+      "Wednesday": "Wednesday",
+      "Thursday": "Thursday",
+      "Friday": "Friday",
+      "Saturday": "Saturday",
+      "Sunday": "Sunday"
+    }
+  },
+  "errors": {
+    "home": "Go home",
+    "title": "Something went wrong",
+    "pageDescription": "An unexpected error occurred while loading this page.",
+    "retry": "Try again",
+    "backToLogin": "Back to login"
+  },
+  "support": {
+    "error": "We couldn't submit your ticket. Please try again.",
+    "submitted": "Ticket submitted",
+    "confirmation": "Thanks for letting us know. We've emailed you a copy, and our team will follow up there.",
+    "reference": "Reference: {id}",
+    "close": "Close",
+    "title": "Contact Support",
+    "description": "Answer a few quick questions and we'll open a support ticket for you.",
+    "seriousTitle": "Serious incidents only",
+    "seriousDescription": "For safety concerns, harassment, misconduct, or other serious incidents, please use the <link>serious incident report form</link> instead of this ticket form.",
+    "category": "1. What is this about?",
+    "chooseCategory": "Choose a category",
+    "urgency": "2. How much is this affecting you?",
+    "urgencyDescriptions": {
+      "low": "Minor annoyance or a question — no rush",
+      "medium": "Something isn't working but I have a workaround",
+      "high": "I'm blocked or can't attend/run a session"
+    },
+    "subject": "3. Summarize the issue in one line",
+    "subjectPlaceholder": "e.g. Zoom link missing for my Tuesday session",
+    "details": "4. What happened?",
+    "detailsPlaceholder": "What were you trying to do, what did you expect, and what happened instead? Include any session dates or names that help us find it.",
+    "cancel": "Cancel",
+    "submitting": "Submitting...",
+    "submit": "Submit ticket"
+  },
+  "availability": {
+    "view": "View Availabilities",
+    "title": "Profile & Availability",
+    "profile": "User Profile",
+    "refresh": "Refresh",
+    "availability": "Availability",
+    "noAvailability": "No availability set",
+    "subjects": "Subjects",
+    "noSubjects": "No subjects added",
+    "languages": "Languages",
+    "noLanguages": "No languages added"
+  },
   "save": "Save",
   "cancel": "Cancel",
   "loading": "Loading...",

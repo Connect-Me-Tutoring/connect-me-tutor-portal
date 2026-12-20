@@ -81,6 +81,7 @@ import { UserAvailabilities } from "../ui/UserAvailabilities";
 
 const TutorList = ({ initialTutors }: any) => {
   const t = useTranslations("adminPeople.tutorList");
+  const orientationLabel = useTranslations("adminPeople.orientationLabels");
   const supabase = createClient();
   const [tutors, setTutors] = useState<Profile[]>(initialTutors ?? []);
   const [filteredTutors, setFilteredTutors] = useState<Profile[]>(initialTutors ?? []);
@@ -419,9 +420,9 @@ const TutorList = ({ initialTutors }: any) => {
         const completed = Boolean(tutor.orientationCompletedAt);
 
         return completed ? (
-          <span className="text-green-700 font-medium">Completed</span>
+          <span className="text-green-700 font-medium">{orientationLabel("completed")}</span>
         ) : (
-          <span className="text-red-700 font-medium">Not Completed</span>
+          <span className="text-red-700 font-medium">{orientationLabel("notCompleted")}</span>
         );
       },
     },
@@ -520,9 +521,11 @@ const TutorList = ({ initialTutors }: any) => {
               <SelectValue placeholder="Orientation Filter" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="completed">Orientation Completed</SelectItem>
-              <SelectItem value="not_completed">Orientation Not Completed</SelectItem>
+              <SelectItem value="all">{orientationLabel("all")}</SelectItem>
+              <SelectItem value="completed">{orientationLabel("orientationCompleted")}</SelectItem>
+              <SelectItem value="not_completed">
+                {orientationLabel("orientationNotCompleted")}
+              </SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" onClick={handleExportCSV}>

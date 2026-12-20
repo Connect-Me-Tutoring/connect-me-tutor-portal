@@ -5,13 +5,14 @@ import ManualMarkdown from "./ManualMarkdown";
 
 /** The read-only manual: a contents list (sticky on desktop) and one card per section. */
 export default function TutorManualView({ sections }: { sections: TutorManualSection[] }) {
+  const t = useTranslations("tutorPages.manual");
   const ids = tutorManualSectionIds(sections);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)]">
-      <nav aria-label="Manual contents" className="lg:sticky lg:top-6 lg:self-start">
+      <nav aria-label={t("contentsLabel")} className="lg:sticky lg:top-6 lg:self-start">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-connect-me-gray-1">
-          Contents
+          {t("contents")}
         </p>
         <ol className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
           {sections.map((section, index) => (
@@ -43,3 +44,6 @@ export default function TutorManualView({ sections }: { sections: TutorManualSec
     </div>
   );
 }
+("use client");
+
+import { useTranslations } from "next-intl";

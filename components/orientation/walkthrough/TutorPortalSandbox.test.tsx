@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlWrapper } from "@/lib/test-utils/intl";
 import { STATUS } from "react-joyride";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +7,11 @@ import { isGuidedSandboxInteraction, TutorPortalSandbox } from "./TutorPortalSan
 
 describe("TutorPortalSandbox", () => {
   it("renders an isolated tutor practice environment with mock data", () => {
-    const markup = renderToStaticMarkup(<TutorPortalSandbox />);
+    const markup = renderToStaticMarkup(
+      <IntlWrapper>
+        <TutorPortalSandbox />
+      </IntlWrapper>,
+    );
 
     expect(markup).toContain("Exit walkthrough");
     expect(markup).toContain("Taylor Morgan");
@@ -26,5 +31,17 @@ describe("TutorPortalSandbox", () => {
     expect(isGuidedSandboxInteraction(STATUS.RUNNING, "finish")).toBe(false);
     expect(isGuidedSandboxInteraction(STATUS.FINISHED, undefined)).toBe(false);
     expect(isGuidedSandboxInteraction(STATUS.SKIPPED, undefined)).toBe(false);
+  });
+
+  it("renders the practice portal in Spanish", () => {
+    const markup = renderToStaticMarkup(
+      <IntlWrapper locale="es">
+        <TutorPortalSandbox />
+      </IntlWrapper>,
+    );
+    expect(markup).toContain("Salir del recorrido");
+    expect(markup).toContain("Sesiones activas");
+    expect(markup.toLowerCase()).toContain("mis estudiantes");
+    expect(markup).not.toContain("Active Sessions");
   });
 });

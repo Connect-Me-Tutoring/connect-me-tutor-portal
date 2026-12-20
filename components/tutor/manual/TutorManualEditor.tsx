@@ -1,6 +1,7 @@
 "use client";
 
 import { useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
+import { useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import toast from "react-hot-toast";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -44,6 +45,7 @@ import ManualMarkdown from "./ManualMarkdown";
 type ManualFormValues = { sections: TutorManualSection[] };
 
 function SectionPreview({ control, index }: { control: Control<ManualFormValues>; index: number }) {
+  const t = useTranslations("tutorPages.manualEditor");
   const body = useWatch({ control, name: `sections.${index}.body` });
   return body?.trim() ? (
     <div className="rounded-md border border-border p-4">
@@ -51,7 +53,7 @@ function SectionPreview({ control, index }: { control: Control<ManualFormValues>
     </div>
   ) : (
     <p className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-      Nothing to preview yet.
+      {t("empty")}
     </p>
   );
 }
@@ -65,6 +67,7 @@ export default function TutorManualEditor({
   onCancel: () => void;
   onSaved: (manual: TutorManual) => void;
 }) {
+  const t = useTranslations("tutorPages.manualEditor");
   const form = useForm<ManualFormValues>({
     resolver: zodResolver(tutorManualSchema),
     defaultValues: { sections },
@@ -79,11 +82,11 @@ export default function TutorManualEditor({
   const onSubmit = async (values: ManualFormValues) => {
     try {
       const saved = await saveTutorManual(values.sections);
-      toast.success("Manual saved. Tutors will see the new version.");
+      toast.success(t("saved"));
       onSaved(saved);
     } catch (error) {
       console.error("Unable to save tutor manual", error);
-      toast.error("We couldn't save the manual. Your edits are still here. Please try again.");
+      toast.error(t("error"));
     }
   };
 
@@ -92,14 +95,8 @@ export default function TutorManualEditor({
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <Card className="border-connect-me-blue-2 bg-connect-me-blue-1/20">
           <CardContent className="space-y-1 pt-6 text-sm text-connect-me-gray-3">
-            <p className="font-medium text-connect-me-blue-4">Editing the Tutor Portal Manual</p>
-            <p>
-              Sections are written in Markdown: <code>**bold**</code>, <code>### Heading</code>,{" "}
-              <code>- bullet</code>, <code>1. step</code>,{" "}
-              <code>[text](/dashboard/my-students)</code> for portal links (other links open in a
-              new tab), <code>&gt; note</code> for a highlighted callout, and <code>| a | b |</code>{" "}
-              tables. Nothing changes for tutors until you save.
-            </p>
+            <p className="font-medium text-connect-me-blue-4">{t("title")}</p>
+            <p>{t("instructions")}</p>
           </CardContent>
         </Card>
 
@@ -107,14 +104,14 @@ export default function TutorManualEditor({
           <Card key={field.id}>
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
               <span className="text-sm font-semibold text-connect-me-gray-2">
-                Section {index + 1}
+                {t("section", { number: index + 1 })}
               </span>
               <div className="flex items-center gap-1">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label={`Move section ${index + 1} up`}
+                  aria-label={t("up", { number: index + 1 })}
                   disabled={index === 0}
                   onClick={() => move(index, index - 1)}
                 >
@@ -124,7 +121,7 @@ export default function TutorManualEditor({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label={`Move section ${index + 1} down`}
+                  aria-label={t("down", { number: index + 1 })}
                   disabled={index === fields.length - 1}
                   onClick={() => move(index, index + 1)}
                 >
@@ -134,7 +131,7 @@ export default function TutorManualEditor({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label={`Delete section ${index + 1}`}
+                  aria-label={t("delete", { number: index + 1 })}
                   disabled={fields.length === 1}
                   onClick={() => remove(index)}
                 >
@@ -148,7 +145,7 @@ export default function TutorManualEditor({
                 name={`sections.${index}.title`}
                 render={({ field: titleField }) => (
                   <FormItem>
-                    <FormLabel>Title</FormLabel>
+                    <FormLabel>{t("fieldTitle")}</FormLabel>
                     <FormControl>
                       <Input maxLength={TUTOR_MANUAL_LIMITS.title} {...titleField} />
                     </FormControl>
@@ -161,11 +158,11 @@ export default function TutorManualEditor({
                 name={`sections.${index}.body`}
                 render={({ field: bodyField }) => (
                   <FormItem>
-                    <FormLabel>Content</FormLabel>
+                    <FormLabel>{t("content")}</FormLabel>
                     <Tabs defaultValue="write">
                       <TabsList>
-                        <TabsTrigger value="write">Write</TabsTrigger>
-                        <TabsTrigger value="preview">Preview</TabsTrigger>
+                        <TabsTrigger value="write">{t("write")}</TabsTrigger>
+                        <TabsTrigger value="preview">{t("preview")}</TabsTrigger>
                       </TabsList>
                       <TabsContent value="write">
                         <FormControl>
@@ -181,9 +178,7 @@ export default function TutorManualEditor({
                         <SectionPreview control={form.control} index={index} />
                       </TabsContent>
                     </Tabs>
-                    <FormDescription>
-                      Markdown. Preview shows exactly what tutors see.
-                    </FormDescription>
+                    <FormDescription>{t("previewDescription")}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -200,28 +195,25 @@ export default function TutorManualEditor({
               type="button"
               variant="outline"
               disabled={fields.length >= TUTOR_MANUAL_LIMITS.sections}
-              onClick={() => append({ title: "New section", body: "" })}
+              onClick={() => append({ title: t("newSection"), body: "" })}
             >
               <Plus className="mr-2 h-4 w-4" />
-              Add section
+              {t("add")}
             </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button type="button" variant="ghost">
                   <RotateCcw className="mr-2 h-4 w-4" />
-                  Restore default content
+                  {t("restore")}
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Restore the default manual?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This replaces everything in the editor with the manual that ships with the
-                    portal. Nothing is saved until you click Save.
-                  </AlertDialogDescription>
+                  <AlertDialogTitle>{t("restoreTitle")}</AlertDialogTitle>
+                  <AlertDialogDescription>{t("restoreDescription")}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel>Keep my edits</AlertDialogCancel>
+                  <AlertDialogCancel>{t("keep")}</AlertDialogCancel>
                   <AlertDialogAction
                     onClick={() =>
                       form.reset(
@@ -230,7 +222,7 @@ export default function TutorManualEditor({
                       )
                     }
                   >
-                    Restore default
+                    {t("restoreAction")}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
@@ -242,25 +234,23 @@ export default function TutorManualEditor({
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button type="button" variant="outline" disabled={isSubmitting}>
-                    Cancel
+                    {t("cancel")}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Your edits haven&apos;t been saved and will be lost.
-                    </AlertDialogDescription>
+                    <AlertDialogTitle>{t("discardTitle")}</AlertDialogTitle>
+                    <AlertDialogDescription>{t("discardDescription")}</AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Keep editing</AlertDialogCancel>
-                    <AlertDialogAction onClick={onCancel}>Discard</AlertDialogAction>
+                    <AlertDialogCancel>{t("keepEditing")}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onCancel}>{t("discard")}</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             ) : (
               <Button type="button" variant="outline" onClick={onCancel}>
-                Cancel
+                {t("cancel")}
               </Button>
             )}
             <Button
@@ -269,7 +259,7 @@ export default function TutorManualEditor({
               aria-busy={isSubmitting}
               className="bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
             >
-              {isSubmitting ? "Saving..." : "Save manual"}
+              {isSubmitting ? t("saving") : t("save")}
             </Button>
           </div>
         </div>

@@ -682,10 +682,10 @@ const Schedule = () => {
         </p>
         {session.isFirstSession && (
           <span
-            title="First Session"
+            title={t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
             className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200"
           >
-            1st
+            {t("scheduleManagement.firstOrdinal")}
           </span>
         )}
       </div>
@@ -758,9 +758,9 @@ const Schedule = () => {
                 ))}
                 <span className="flex items-center gap-1.5 border-l pl-3">
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200">
-                    1st
+                    {t("scheduleManagement.firstOrdinal")}
                   </span>
-                  First Session
+                  {t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
                 </span>
               </div>
 
@@ -959,7 +959,7 @@ const Schedule = () => {
                             htmlFor="newIsFirstSession"
                             className="text-sm font-medium cursor-pointer"
                           >
-                            First Session
+                            {t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
                           </Label>
                         </div>
                         <Button
@@ -1181,10 +1181,12 @@ const Schedule = () => {
                                 </span>
                                 {session.isFirstSession && (
                                   <span
-                                    title="First Session"
+                                    title={t(
+                                      "scheduleManagement.sessionDetailsDialog.firstSessionBadge",
+                                    )}
                                     className="shrink-0 text-[8px] font-bold px-1 rounded bg-indigo-200 text-indigo-800"
                                   >
-                                    1st
+                                    {t("scheduleManagement.firstOrdinal")}
                                   </span>
                                 )}
                               </div>
@@ -1424,7 +1426,7 @@ const Schedule = () => {
                     className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                   />
                   <Label htmlFor="isFirstSession" className="text-sm font-medium cursor-pointer">
-                    First Session
+                    {t("scheduleManagement.sessionDetailsDialog.firstSessionBadge")}
                   </Label>
                 </div>
                 {(() => {
