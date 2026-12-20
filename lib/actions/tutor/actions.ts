@@ -302,9 +302,15 @@ export async function undoSessionExitForm(sessionId: string): Promise<UndoSessio
       .single();
 
     if (error) {
-      // No row matched: the session's hour was removed (access was checked above).
+      // No row matched. Say why only if the hour was actually removed; a session reassigned
+      // or deleted mid-request is a plain failure.
       if ((error as { code?: string }).code === "PGRST116") {
-        return { ok: false, reason: "hour_revoked" };
+        const { data: current } = await supabase
+          .from(Table.Sessions)
+          .select("status")
+          .eq("id", sessionId)
+          .maybeSingle();
+        if (current?.status === "Hour Revoked") return { ok: false, reason: "hour_revoked" };
       }
       throw error;
     }

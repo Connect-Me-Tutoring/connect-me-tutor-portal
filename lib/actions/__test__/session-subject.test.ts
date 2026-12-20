@@ -8,6 +8,7 @@ const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
   savedRow: { id: "session-1", status: "Complete", subject: "Math" },
 }));
 let builder: Record<string, ReturnType<typeof vi.fn>>;
+let readStatus: ReturnType<typeof vi.fn>;
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/actions/auth/authz.server", () => ({
@@ -37,7 +38,11 @@ beforeEach(() => {
     single: vi.fn().mockResolvedValue({ data: { ...savedRow, subject: null }, error: null }),
   };
   update.mockReturnValue(builder);
-  requireAccess.mockResolvedValue({ from: vi.fn().mockReturnValue({ update }) });
+  readStatus = vi.fn().mockResolvedValue({ data: { status: "Hour Revoked" }, error: null });
+  const read = { eq: vi.fn().mockReturnThis(), maybeSingle: readStatus };
+  requireAccess.mockResolvedValue({
+    from: vi.fn().mockReturnValue({ update, select: vi.fn().mockReturnValue(read) }),
+  });
 });
 
 describe("session subject persistence", () => {
@@ -132,5 +137,11 @@ describe("session subject persistence", () => {
       reason: "hour_revoked",
     });
     expect(builder.neq).toHaveBeenCalledWith("status", "Hour Revoked");
+  });
+
+  it("fails plainly when no row matched for another reason", async () => {
+    builder.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+    readStatus.mockResolvedValueOnce({ data: null, error: null }); // deleted mid-request
+    await expect(undoSessionExitForm(input.sessionId)).rejects.toMatchObject({ code: "PGRST116" });
   });
 });
