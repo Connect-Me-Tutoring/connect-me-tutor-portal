@@ -283,10 +283,13 @@ const TutorDashboard = () => {
       }
       const result = await undoSessionExitForm(sessionId);
       if (!result.ok) {
-        // The list was loaded before the spot check: show the new status, which hides Undo.
-        TC.setPastSessions((prev) =>
-          prev.map((s) => (s.id === sessionId ? { ...s, status: "Hour Revoked" } : s)),
-        );
+        // The lists were loaded before the spot check: show the new status everywhere the
+        // session appears, which hides its Undo buttons.
+        const markRevoked = (prev: Session[]) =>
+          prev.map((s) => (s.id === sessionId ? { ...s, status: "Hour Revoked" as const } : s));
+        TC.setSessions(markRevoked);
+        TC.setPastSessions(markRevoked);
+        TC.setCurrentSessions(markRevoked);
         toast.error(HOUR_REMOVED_UNDO_ERROR);
         return;
       }

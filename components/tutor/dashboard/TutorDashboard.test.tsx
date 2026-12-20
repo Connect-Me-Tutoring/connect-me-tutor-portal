@@ -322,6 +322,7 @@ describe("SEF submission", () => {
     // Shown as removed, which hides Undo on the past-sessions list.
     expect(context.pastSessions).toHaveLength(1);
     expect(context.pastSessions[0].status).toBe("Hour Revoked");
+    expect(context.currentSessions[0].status).toBe("Hour Revoked");
   });
 
   it("keeps notes and confirmation on save failure, then allows a successful retry", async () => {
