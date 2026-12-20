@@ -23,11 +23,18 @@ begin
     end;
     return new;
   end if;
-  -- Same status, or revoking or restoring an hour (neither is a cancellation or an undo):
-  -- keep the time the session was cancelled or marked a no-show, whatever was sent.
-  if new.status is not distinct from old.status
-     or 'Hour Revoked' in (old.status, new.status) then
+  -- Same status, or revoking an hour (not a cancellation or an undo): keep the time the
+  -- session was cancelled or marked a no-show, whatever was sent.
+  if new.status is not distinct from old.status or new.status = 'Hour Revoked' then
     new.cancelled_at := old.cancelled_at;
+  elsif old.status = 'Hour Revoked' then
+    -- Giving the hour back: a no-show restored as a no-show keeps its original time. An
+    -- admin may instead pick another status; a cancel status without a time gets one now,
+    -- and any other status has none.
+    new.cancelled_at := case
+      when new.status in ('Cancelled', 'Student Did Not Attend')
+        then coalesce(old.cancelled_at, now())
+    end;
   elsif new.status in ('Cancelled', 'Student Did Not Attend') then
     new.cancelled_at := now();
   else
