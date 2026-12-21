@@ -1,5 +1,6 @@
 import React from "react";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { formatSessionDate, formatDateAdmin, formatSessionDuration } from "@/lib/utils";
 import { Session, Meeting } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -87,20 +88,22 @@ const CurrentSessionsTable = ({
   };
 
   const TC = useDashboardContext();
+  const t = useTranslations("tutorSessions.tables");
+  const ui = useTranslations("common.uiLabels");
   return (
     <>
       <div className="hidden md:block w-full">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Status</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Title</TableHead>
-              <TableHead>Student</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Meeting</TableHead>
-              <TableHead>Session Exit Form</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead>{t("common.columns.status")}</TableHead>
+              <TableHead>{t("common.columns.date")}</TableHead>
+              <TableHead>{t("common.columns.title")}</TableHead>
+              <TableHead>{t("common.columns.student")}</TableHead>
+              <TableHead>{t("common.columns.duration")}</TableHead>
+              <TableHead>{t("common.columns.meeting")}</TableHead>
+              <TableHead>{t("common.columns.sessionExitForm")}</TableHead>
+              <TableHead>{t("common.columns.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -111,7 +114,10 @@ const CurrentSessionsTable = ({
                 </TableCell>
                 <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
-                  Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                  {t("common.sessionTitle", {
+                    firstName: session.student?.firstName ?? "",
+                    lastName: session.student?.lastName ?? "",
+                  })}
                 </TableCell>
                 <TableCell>
                   {session.student?.firstName} {session.student?.lastName}
@@ -124,10 +130,12 @@ const CurrentSessionsTable = ({
                       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-connect-me-blue-2 transition-colors"
                     >
                       <Video className="h-4 w-4" />
-                      Meeting
+                      {t("common.meetingLinkLabel")}
                     </button>
                   ) : (
-                    <span className="text-sm text-muted-foreground/50">N/A</span>
+                    <span className="text-sm text-muted-foreground/50">
+                      {t("common.noMeetingLink")}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -157,7 +165,7 @@ const CurrentSessionsTable = ({
                       </Button>
                     </HoverCardTrigger>
                     <HoverCardContent>
-                      <center>Request a Substitute</center>
+                      <center>{t("current.requestSubstituteHover")}</center>
                     </HoverCardContent>
                   </HoverCard>
                   {/* Undo for cancelled sessions, cancel for active ones */}
@@ -167,14 +175,14 @@ const CurrentSessionsTable = ({
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label="Undo cancel"
+                          aria-label={ui("undoCancel")}
                           onClick={() => handleUndoCancel?.(session.id)}
                         >
                           <Undo2 className="h-4 w-4 text-connect-me-blue-3" />
                         </Button>
                       </HoverCardTrigger>
                       <HoverCardContent>
-                        <center>Undo Cancel</center>
+                        <center>{t("current.undoCancelHover")}</center>
                       </HoverCardContent>
                     </HoverCard>
                   ) : (
@@ -203,7 +211,10 @@ const CurrentSessionsTable = ({
           <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
-                Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                {t("common.sessionTitle", {
+                  firstName: session.student?.firstName ?? "",
+                  lastName: session.student?.lastName ?? "",
+                })}
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
@@ -211,7 +222,9 @@ const CurrentSessionsTable = ({
               {formatSessionDate(session.date, timeZone)}
             </div>
             <div className="text-sm space-y-1">
-              <div>Duration: {formatSessionDuration(session.duration)}</div>
+              <div>
+                {t("common.columns.duration")}: {formatSessionDuration(session.duration)}
+              </div>
               <div>
                 {session?.meeting?.meetingId ? (
                   <button
@@ -219,10 +232,12 @@ const CurrentSessionsTable = ({
                     className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-connect-me-blue-2 transition-colors"
                   >
                     <Video className="h-4 w-4" />
-                    Meeting
+                    {t("common.meetingLinkLabel")}
                   </button>
                 ) : (
-                  <span className="text-sm text-muted-foreground/50">No meeting link</span>
+                  <span className="text-sm text-muted-foreground/50">
+                    {t("common.noMeetingLinkMobile")}
+                  </span>
                 )}
               </div>
             </div>
@@ -254,7 +269,7 @@ const CurrentSessionsTable = ({
                   onClick={() => handleUndoCancel?.(session.id)}
                 >
                   <Undo2 className="mr-1 h-4 w-4" />
-                  Undo cancel
+                  {ui("undoCancel")}
                 </Button>
               ) : (
                 <AlertDialog>

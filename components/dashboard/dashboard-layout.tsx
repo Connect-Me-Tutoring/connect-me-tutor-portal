@@ -1,6 +1,7 @@
 "use client"; // This needs to be at the top to declare a client component
 
 import React, { use, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -72,6 +73,7 @@ import { toast, Toaster } from "react-hot-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
 import { Profile } from "@/types";
 import { getUserProfiles, switchProfile } from "@/lib/actions/profile/server.actions";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { isTutorNavigationRestricted } from "@/lib/orientation/navigation";
 import ReportIssueDialog from "@/components/dashboard/ReportIssueDialog";
 import {
@@ -93,6 +95,7 @@ export default function DashboardLayout({
   profile: Profile | null;
   userProfilesPromise: Promise<Partial<Profile>[]>;
 }) {
+  const t = useTranslations("common");
   // const [role, setRole] = useState<string | null>(null);
   const userProfiles: Partial<Profile>[] = use(userProfilesPromise) || [];
 
@@ -118,7 +121,7 @@ export default function DashboardLayout({
 
   const settingsSidebarItems = [
     {
-      title: "Profile",
+      title: t("sidebar.profile"),
       href: "/dashboard/profile",
       icon: <CircleUserRound className="h-5 w-5" />,
     },
@@ -126,34 +129,34 @@ export default function DashboardLayout({
 
   const studentSidebarItems = [
     {
-      title: "Dashboard",
+      title: t("nav.dashboard"),
       href: "/dashboard",
       icon: <LayoutDashboardIcon className="h-5 w-5" />,
     },
     {
-      title: "Announcements",
+      title: t("sidebar.announcements"),
       href: "/dashboard/announcements",
       icon: <BellPlus className="h-5 w-5" />,
     },
     {
-      title: "Chats",
+      title: t("sidebar.chats"),
       href: "/dashboard/chats",
       icon: <MessageCircleIcon className="h-5 w-5" />,
     },
     {
-      title: "Pairings",
+      title: t("sidebar.pairings"),
       href: "/dashboard/pairings",
       icon: <LinkIcon className="h-5 w-5" />,
     },
     {
-      title: "Profile",
+      title: t("sidebar.profile"),
       href: "/dashboard/profile",
       icon: <User className="h-5 w-5" />,
     },
   ];
 
   const tutorOrientationSidebarItem = {
-    title: "Orientation",
+    title: t("sidebar.orientation"),
     href: "/orientation",
     icon: <GraduationCap className="h-5 w-5" />,
   };
@@ -162,48 +165,48 @@ export default function DashboardLayout({
     ? [tutorOrientationSidebarItem]
     : [
         {
-          title: "Dashboard",
+          title: t("nav.dashboard"),
           href: "/dashboard",
           icon: <LayoutDashboardIcon className="h-5 w-5" />,
         },
         {
-          title: "Announcements",
+          title: t("sidebar.announcements"),
           href: "/dashboard/announcements",
           icon: <BellPlus className="h-5 w-5" />,
         },
         {
-          title: "My Students",
+          title: t("sidebar.myStudents"),
           href: "/dashboard/my-students",
           icon: <Users className="h-5 w-5" />,
         },
         {
-          title: "My Enrollments",
+          title: t("sidebar.myEnrollments"),
           href: "/dashboard/my-enrollments",
           icon: <BookOpenText className="h-5 w-5" />,
         },
         {
-          title: "Chats",
+          title: t("sidebar.chats"),
           href: "/dashboard/chats",
           icon: <MessageCircleIcon className="h-5 w-5" />,
         },
         {
-          title: "My Hours",
+          title: t("sidebar.myHours"),
           href: "/dashboard/my-stats",
           icon: <TrendingUp className="h-5 w-5" />,
         },
         {
-          title: "Resources",
+          title: t("sidebar.resources"),
           href: "/dashboard/resources",
           icon: <Layers className="h-5 w-5" />,
         },
         ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
         {
-          title: "Worksheets",
+          title: t("sidebar.worksheets"),
           href: "/dashboard/worksheets",
           icon: <FileText className="h-5 w-5" />,
         },
         {
-          title: "Pairings",
+          title: t("sidebar.pairings"),
           href: "/dashboard/pairings",
           icon: <LinkIcon className="h-5 w-5" />,
         },
@@ -213,7 +216,7 @@ export default function DashboardLayout({
         //   icon: <Sparkles className="h-5 w-5" />,
         // },
         {
-          title: "Profile",
+          title: t("sidebar.profile"),
           href: "/dashboard/profile",
           icon: <User className="h-5 w-5" />,
         },
@@ -223,7 +226,7 @@ export default function DashboardLayout({
 
   const adminTopItems: SidebarItem[] = [
     {
-      title: "Dashboard",
+      title: t("nav.dashboard"),
       href: "/dashboard",
       icon: <LayoutDashboardIcon className="h-5 w-5" />,
     },
@@ -231,77 +234,89 @@ export default function DashboardLayout({
 
   const adminSidebarGroups: { title: string; items: SidebarItem[] }[] = [
     {
-      title: "Scheduling",
+      title: t("sidebar.groups.scheduling"),
       items: [
-        { title: "Schedule", href: "/dashboard/schedule", icon: <Calendar className="h-5 w-5" /> },
         {
-          title: "Enrollments",
+          title: t("sidebar.schedule"),
+          href: "/dashboard/schedule",
+          icon: <Calendar className="h-5 w-5" />,
+        },
+        {
+          title: t("sidebar.enrollments"),
           href: "/dashboard/enrollments",
           icon: <BookOpenText className="h-5 w-5" />,
         },
         {
-          title: "Meeting Schedule",
+          title: t("sidebar.meetingSchedule"),
           href: "/dashboard/hq-schedule",
           icon: <CalendarRange className="h-5 w-5" />,
         },
         {
-          title: "Hours Manager",
+          title: t("sidebar.hoursManager"),
           href: "/dashboard/hours-manager",
           icon: <Clock className="h-5 w-5" />,
         },
       ],
     },
     {
-      title: "People",
+      title: t("sidebar.groups.people"),
       items: [
-        { title: "All Tutors", href: "/dashboard/all-tutors", icon: <Users className="h-5 w-5" /> },
+        {
+          title: t("sidebar.allTutors"),
+          href: "/dashboard/all-tutors",
+          icon: <Users className="h-5 w-5" />,
+        },
         ...(orientationEnabled
           ? [
               {
-                title: "Tutor Orientation",
+                title: t("sidebar.tutorOrientation"),
                 href: "/orientation",
                 icon: <GraduationCap className="h-5 w-5" />,
               },
             ]
           : []),
         {
-          title: "All Students",
+          title: t("sidebar.allStudents"),
           href: "/dashboard/all-students",
           icon: <Users className="h-5 w-5" />,
         },
         {
-          title: "Pairing Queue",
+          title: t("sidebar.pairingQueue"),
           href: "/dashboard/pairing-que",
           icon: <ListOrdered className="h-5 w-5" />,
         },
       ],
     },
     {
-      title: "Communication",
+      title: t("sidebar.groups.communication"),
       items: [
         {
-          title: "Email Manager",
+          title: t("sidebar.emailManager"),
           href: "/dashboard/email-manager",
           icon: <Mail className="h-5 w-5" />,
         },
         {
-          title: "Announcements",
+          title: t("sidebar.announcements"),
           href: "/dashboard/announcements",
           icon: <BellPlus className="h-5 w-5" />,
         },
         {
-          title: "Conversations",
+          title: t("sidebar.conversations"),
           href: "/dashboard/admin-conversations",
           icon: <Book className="h-5 w-5" />,
         },
-        { title: "Tickets", href: "/dashboard/tickets", icon: <Ticket className="h-5 w-5" /> },
+        {
+          title: t("sidebar.tickets"),
+          href: "/dashboard/tickets",
+          icon: <Ticket className="h-5 w-5" />,
+        },
       ],
     },
     {
-      title: "Insights",
+      title: t("sidebar.groups.insights"),
       items: [
         {
-          title: "Analytics",
+          title: t("sidebar.analytics"),
           href: "/dashboard/data-analytics",
           icon: <ChartColumn className="h-5 w-5" />,
         },
@@ -367,7 +382,7 @@ export default function DashboardLayout({
 
   const handleLogout = async () => {
     await logoutUser();
-    toast.success("Successfully logging out");
+    toast.success(t("toasts.logoutSuccess"));
     window.location.href = "/";
   };
 
@@ -376,10 +391,10 @@ export default function DashboardLayout({
       if (profile) {
         await Promise.all([switchProfile(profile?.userId, newProfileId)]);
         router.refresh();
-        toast.success("Switched Profile");
+        toast.success(t("toasts.switchProfileSuccess"));
       }
     } catch (error) {
-      toast.error("Unable to switch profiles");
+      toast.error(t("toasts.switchProfileError"));
       console.error(error);
     }
   };
@@ -442,9 +457,7 @@ export default function DashboardLayout({
                 {isOpen && (
                   <div className="px-4 py-2">
                     <div className="relative">
-                      <p className="text-sm text-gray-500">
-                        Manage your account settings and preferences.
-                      </p>
+                      <p className="text-sm text-gray-500">{t("sidebar.manageAccountSettings")}</p>
                     </div>
                   </div>
                 )}
@@ -453,11 +466,11 @@ export default function DashboardLayout({
                   <Breadcrumb className="p-4">
                     <BreadcrumbList>
                       <BreadcrumbItem>
-                        <BreadcrumbLink href="/dashboard">Dashboard</BreadcrumbLink>
+                        <BreadcrumbLink href="/dashboard">{t("nav.dashboard")}</BreadcrumbLink>
                       </BreadcrumbItem>
                       <BreadcrumbSeparator />
                       <BreadcrumbItem>
-                        <BreadcrumbPage>Settings</BreadcrumbPage>
+                        <BreadcrumbPage>{t("nav.settings")}</BreadcrumbPage>
                       </BreadcrumbItem>
                     </BreadcrumbList>
                   </Breadcrumb>
@@ -472,13 +485,13 @@ export default function DashboardLayout({
                         >
                           <Link href="/dashboard/">
                             <LayoutDashboardIcon className="h-5 w-5" />
-                            {isOpen && <span className="ml-3">Dashboard</span>}
+                            {isOpen && <span className="ml-3">{t("nav.dashboard")}</span>}
                           </Link>
                         </Button>
                       </TooltipTrigger>
                       {!isOpen && (
                         <TooltipContent side="right">
-                          <p>Dashboard</p>
+                          <p>{t("nav.dashboard")}</p>
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -633,7 +646,7 @@ export default function DashboardLayout({
                       "w-full h-auto py-2 justify-start",
                       !isOpen && "justify-center px-2",
                     )}
-                    aria-label="Account menu"
+                    aria-label={t("nav.accountMenu")}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-400/10 text-sm font-semibold text-blue-500">
                       {profile?.firstName?.[0]?.toUpperCase() ?? <User className="h-4 w-4" />}
@@ -645,7 +658,9 @@ export default function DashboardLayout({
                             className="truncate text-sm font-medium"
                             title={profile ? `${profile.firstName} ${profile.lastName}` : undefined}
                           >
-                            {profile ? `${profile.firstName} ${profile.lastName}` : "Account"}
+                            {profile
+                              ? `${profile.firstName} ${profile.lastName}`
+                              : t("nav.account")}
                           </span>
                           {profile && (
                             <span className="truncate text-xs text-muted-foreground">
@@ -664,7 +679,7 @@ export default function DashboardLayout({
                       <DropdownMenuItem asChild>
                         <Link href="/dashboard/settings">
                           <Settings className="mr-2 h-4 w-4" />
-                          Settings
+                          {t("nav.settings")}
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
@@ -675,18 +690,18 @@ export default function DashboardLayout({
                     <DropdownMenuItem asChild>
                       <Link href="/dashboard/manual">
                         <HelpCircleIcon className="mr-2 h-4 w-4" />
-                        Tutor Portal Manual
+                        {t("nav.tutorPortalManual")}
                       </Link>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onSelect={() => setReportIssueOpen(true)}>
                     <LifeBuoy className="mr-2 h-4 w-4" />
-                    Get Help
+                    {t("nav.getHelp")}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={handleLogout}>
                     <LogOut className="mr-2 h-4 w-4" />
-                    Logout
+                    {t("nav.logout")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -733,7 +748,7 @@ export default function DashboardLayout({
                   className="flex w-full items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark"
                 >
                   <LifeBuoy className="h-5 w-5" />
-                  <span>Get Help</span>
+                  <span>{t("nav.getHelp")}</span>
                 </button>
                 {!orientationNavigationRestricted && (
                   <Link
@@ -745,7 +760,7 @@ export default function DashboardLayout({
                     )}
                   >
                     <Settings className="h-5 w-5" />
-                    <span>Settings</span>
+                    <span>{t("nav.settings")}</span>
                   </Link>
                 )}
               </nav>
@@ -775,6 +790,7 @@ export default function DashboardLayout({
               )}
               {/* Capped width so long names truncate instead of covering the mobile menu button */}
               <div className="flex items-center space-x-2 absolute right-4 sm:right-8 max-w-[calc(100%-5rem)] sm:max-w-xs">
+                <LanguageSwitcher />
                 {profile ? (
                   <Select onValueChange={handleSwitchProfile}>
                     <SelectTrigger className="z-50 min-w-0 gap-2 [&>svg]:shrink-0">
@@ -797,7 +813,7 @@ export default function DashboardLayout({
                 ) : (
                   <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium">
                     <User className="w-4 h-4" />
-                    <span>Complete your account</span>
+                    <span>{t("sidebar.completeYourAccount")}</span>
                   </div>
                 )}
               </div>

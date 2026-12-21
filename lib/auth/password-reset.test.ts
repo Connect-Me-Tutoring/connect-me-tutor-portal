@@ -1,9 +1,6 @@
 import { AuthApiError, createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/types/database.types";
-
-const resendInviteForUnconfirmedLogin = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/actions/auth/resend-invite", () => ({ resendInviteForUnconfirmedLogin }));
 import {
   passwordResetError,
   resetCodeSchema,
@@ -32,10 +29,7 @@ function requestBody(fetch: ReturnType<typeof vi.fn>) {
   return JSON.parse(fetch.mock.calls[0][1].body);
 }
 
-afterEach(() => {
-  vi.useRealTimers();
-  resendInviteForUnconfirmedLogin.mockReset();
-});
+afterEach(() => vi.useRealTimers());
 
 describe("password reset codes", () => {
   it("accepts email whitespace and pasted code whitespace without losing leading zeros", () => {
@@ -55,56 +49,11 @@ describe("password reset codes", () => {
     expect(requestBody(fetch)).toMatchObject({ email: "tutor@example.com", create_user: false });
   });
 
-  it("keeps unknown emails private", async () => {
-    const { client } = authClient(
-      { code: "otp_disabled", msg: "Signups not allowed for otp" },
-      422,
-    );
+  it.each(["otp_disabled", "signup_disabled"])("keeps %s responses private", async (code) => {
+    const { client } = authClient({ code, msg: "Account not found" }, 400);
     await expect(sendPasswordResetCode(client, "unknown@example.com")).resolves.toEqual({
       kind: "sent",
     });
-    expect(resendInviteForUnconfirmedLogin).not.toHaveBeenCalled();
-  });
-
-  it("sends a fresh invite when Auth refuses an unconfirmed (invited) login", async () => {
-    resendInviteForUnconfirmedLogin.mockResolvedValue({ kind: "sent" });
-    const { client } = authClient(
-      { code: "signup_disabled", msg: "Signups not allowed for this instance" },
-      422,
-    );
-    await expect(sendPasswordResetCode(client, "invited@example.com")).resolves.toEqual({
-      kind: "sent",
-    });
-    expect(resendInviteForUnconfirmedLogin).toHaveBeenCalledWith("invited@example.com");
-  });
-
-  it("reports a recent invite as recently sent", async () => {
-    resendInviteForUnconfirmedLogin.mockResolvedValue({ kind: "recently_sent" });
-    const { client } = authClient({ code: "signup_disabled", msg: "Signups not allowed" }, 422);
-    await expect(sendPasswordResetCode(client, "invited@example.com")).resolves.toEqual({
-      kind: "recently_sent",
-      waitSeconds: null,
-    });
-  });
-
-  it.each([
-    ["daily_limit", /several emails to this address today/],
-    ["busy", /Too many code requests/],
-    ["failed", /couldn't send a code right now/],
-  ])("explains an invite resend that ends %s", async (kind, message) => {
-    resendInviteForUnconfirmedLogin.mockResolvedValue({ kind });
-    const { client } = authClient({ code: "signup_disabled", msg: "Signups not allowed" }, 422);
-    const error = await sendPasswordResetCode(client, "invited@example.com").catch((e) => e);
-    expect(sendCodeErrorMessage(error)).toMatch(message);
-  });
-
-  it("hides a server action that throws behind the generic failure message", async () => {
-    resendInviteForUnconfirmedLogin.mockRejectedValue(new Error("internal details"));
-    const { client } = authClient({ code: "signup_disabled", msg: "Signups not allowed" }, 422);
-    const error = await sendPasswordResetCode(client, "invited@example.com").catch((e) => e);
-    expect(sendCodeErrorMessage(error)).toBe(
-      "We couldn't send a code right now. Please try again in a minute.",
-    );
   });
 
   it("treats a code sent moments ago as sent so the user can enter it", async () => {

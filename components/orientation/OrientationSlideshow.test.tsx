@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { IntlWrapper } from "@/lib/test-utils/intl";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -24,7 +25,11 @@ describe("OrientationSlideshow", () => {
   });
 
   it("renders the exact first slide as the primary portal component", () => {
-    const markup = renderToStaticMarkup(<OrientationSlideshow />);
+    const markup = renderToStaticMarkup(
+      <IntlWrapper>
+        <OrientationSlideshow />
+      </IntlWrapper>,
+    );
 
     expect(markup).toContain("/api/orientation/slides/slide-01.webp?v=3");
     expect(markup).toContain('alt="Connect Me tutor orientation slide 1 of 20"');
@@ -33,7 +38,11 @@ describe("OrientationSlideshow", () => {
   });
 
   it("provides restart and optional fullscreen controls", () => {
-    const markup = renderToStaticMarkup(<OrientationSlideshow />);
+    const markup = renderToStaticMarkup(
+      <IntlWrapper>
+        <OrientationSlideshow />
+      </IntlWrapper>,
+    );
 
     expect(markup).toContain('aria-label="Restart orientation"');
     expect(markup).toContain('aria-label="Enter fullscreen"');

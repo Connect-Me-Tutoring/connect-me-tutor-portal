@@ -1,4 +1,6 @@
 "use client";
+import { useChartText } from "./useChartText";
+import { useLocale, useTranslations } from "next-intl";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
@@ -44,8 +46,8 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 const months = (days: number) => (days / 30.44).toFixed(1);
 
-const shortDate = (isoDate: string) =>
-  new Date(`${isoDate}T00:00:00`).toLocaleDateString("en-US", {
+const shortDate = (isoDate: string, locale: string) =>
+  new Date(`${isoDate}T00:00:00`).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
   });
@@ -81,6 +83,9 @@ const fillMissingWeeks = (points: HistoryPoint[]) => {
 };
 
 const PairingLengthCard = () => {
+  const tr = useChartText();
+  const t = useTranslations("adminOps.chartUi");
+  const locale = useLocale();
   const [stats, setStats] = useState<PairingLengthStat[]>([]);
   const [rows, setRows] = useState<PairingRow[]>([]);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
@@ -112,63 +117,69 @@ const PairingLengthCard = () => {
       setStats((data ?? []) as PairingLengthStat[]);
     } catch (error) {
       console.error(error);
-      toast.error("Unable to load pairing length stats");
+      toast.error(tr("Unable to load pairing length stats"));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [tr]);
 
-  const fetchHistory = useCallback(async (pop: Population) => {
-    const requestId = ++historyRequestIdRef.current;
-    try {
-      const { data, error } = await supabase.rpc("get_pairing_length_history", {
-        p_population: pop,
-      });
-      if (requestId !== historyRequestIdRef.current) return;
-      if (error) throw error;
-      setHistory(data ?? []);
-    } catch (error) {
-      if (requestId !== historyRequestIdRef.current) return;
-      console.error(error);
-      toast.error("Unable to load pairing length history");
-      // Otherwise the previous population's series stays on screen under the new
-      // population's label.
-      setHistory([]);
-    }
-  }, []);
-
-  const fetchRows = useCallback(async (pop: Population, term: string, offset: number) => {
-    const requestId = ++rowsRequestIdRef.current;
-    if (offset === 0) setIsLoadingRows(true);
-    else setIsLoadingMore(true);
-
-    try {
-      const { data, error } = await supabase.rpc("get_pairing_lengths", {
-        p_population: pop,
-        // Omitted rather than nulled: the RPC parameter defaults to null server-side.
-        p_search: term === "" ? undefined : term,
-        p_limit: PAGE_SIZE,
-        p_offset: offset,
-      });
-      if (requestId !== rowsRequestIdRef.current) return;
-      if (error) throw error;
-
-      const page = (data ?? []) as PairingRow[];
-      setRows((prev) => (offset === 0 ? page : [...prev, ...page]));
-      setNextOffset(offset + page.length);
-      // A short page means the server ran out of rows, so there is no next page.
-      setHasMore(page.length === PAGE_SIZE);
-    } catch (error) {
-      if (requestId !== rowsRequestIdRef.current) return;
-      console.error(error);
-      toast.error("Unable to load pairing lengths");
-    } finally {
-      if (requestId === rowsRequestIdRef.current) {
-        setIsLoadingRows(false);
-        setIsLoadingMore(false);
+  const fetchHistory = useCallback(
+    async (pop: Population) => {
+      const requestId = ++historyRequestIdRef.current;
+      try {
+        const { data, error } = await supabase.rpc("get_pairing_length_history", {
+          p_population: pop,
+        });
+        if (requestId !== historyRequestIdRef.current) return;
+        if (error) throw error;
+        setHistory(data ?? []);
+      } catch (error) {
+        if (requestId !== historyRequestIdRef.current) return;
+        console.error(error);
+        toast.error(tr("Unable to load pairing length history"));
+        // Otherwise the previous population's series stays on screen under the new
+        // population's label.
+        setHistory([]);
       }
-    }
-  }, []);
+    },
+    [tr],
+  );
+
+  const fetchRows = useCallback(
+    async (pop: Population, term: string, offset: number) => {
+      const requestId = ++rowsRequestIdRef.current;
+      if (offset === 0) setIsLoadingRows(true);
+      else setIsLoadingMore(true);
+
+      try {
+        const { data, error } = await supabase.rpc("get_pairing_lengths", {
+          p_population: pop,
+          // Omitted rather than nulled: the RPC parameter defaults to null server-side.
+          p_search: term === "" ? undefined : term,
+          p_limit: PAGE_SIZE,
+          p_offset: offset,
+        });
+        if (requestId !== rowsRequestIdRef.current) return;
+        if (error) throw error;
+
+        const page = (data ?? []) as PairingRow[];
+        setRows((prev) => (offset === 0 ? page : [...prev, ...page]));
+        setNextOffset(offset + page.length);
+        // A short page means the server ran out of rows, so there is no next page.
+        setHasMore(page.length === PAGE_SIZE);
+      } catch (error) {
+        if (requestId !== rowsRequestIdRef.current) return;
+        console.error(error);
+        toast.error(tr("Unable to load pairing lengths"));
+      } finally {
+        if (requestId === rowsRequestIdRef.current) {
+          setIsLoadingRows(false);
+          setIsLoadingMore(false);
+        }
+      }
+    },
+    [tr],
+  );
 
   useEffect(() => {
     fetchStats();
@@ -198,9 +209,6 @@ const PairingLengthCard = () => {
     }
   };
 
-  // Trailing space included so "all" collapses cleanly instead of leaving a double space.
-  const populationLabel = population === "all" ? "" : `${population} `;
-
   const byPop = (p: Population) => stats.find((s) => s.population === p);
   const active = byPop("active");
   const ended = byPop("ended");
@@ -211,14 +219,14 @@ const PairingLengthCard = () => {
   const chartData = useMemo(
     () =>
       fillMissingWeeks(history).map(({ week, point }) => ({
-        label: shortDate(week),
+        label: shortDate(week, locale),
         days: point ? (historyMetric === "avg" ? point.avg_days : point.median_days) : null,
       })),
-    [history, historyMetric],
+    [history, historyMetric, locale],
   );
 
-  if (isLoading) return <div>Loading pairing lengths...</div>;
-  if (!stats.length) return <div>No data available</div>;
+  if (isLoading) return <div>{tr("Loading pairing lengths...")}</div>;
+  if (!stats.length) return <div>{tr("No data available")}</div>;
 
   return (
     <div className="w-full flex flex-col gap-4">
@@ -233,7 +241,7 @@ const PairingLengthCard = () => {
                 population === p ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
               }`}
             >
-              {p}
+              {t(p)}
             </button>
           ))}
         </div>
@@ -243,30 +251,34 @@ const PairingLengthCard = () => {
           disabled={isRefreshing}
           className="text-xs text-blue-600 hover:underline disabled:opacity-50"
         >
-          {isRefreshing ? "Refreshing..." : "Refresh"}
+          {isRefreshing ? t("refreshing") : t("refresh")}
         </button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-4">
-          <p className="text-xs text-slate-500 mb-1">Active pairings</p>
+          <p className="text-xs text-slate-500 mb-1">{tr("Active pairings")}</p>
           <p className="text-2xl font-semibold">{active?.pairs.toLocaleString() ?? "-"}</p>
           <p className="text-xs text-slate-400 mt-1">
-            Median {active ? months(active.median_days) : "-"} months
+            {tr("Median")} {active ? months(active.median_days) : "-"} {tr("months")}
           </p>
         </div>
         <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-4">
-          <p className="text-xs text-slate-500 mb-1">Ended pairings</p>
+          <p className="text-xs text-slate-500 mb-1">{tr("Ended pairings")}</p>
           <p className="text-2xl font-semibold">{ended?.pairs.toLocaleString() ?? "-"}</p>
-          <p className="text-xs text-slate-400 mt-1">Median {ended?.median_days ?? "-"} days</p>
+          <p className="text-xs text-slate-400 mt-1">
+            {tr("Median")} {ended?.median_days ?? "-"} {tr("days")}
+          </p>
         </div>
         <div className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-4">
-          <p className="text-xs text-slate-500 mb-1">Single-session pairings</p>
+          <p className="text-xs text-slate-500 mb-1">{tr("Single-session pairings")}</p>
           <p className="text-2xl font-semibold">
             {ended?.single_session_pairs.toLocaleString() ?? "-"}
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            {singleSessionPct !== null ? `${singleSessionPct}% of ended pairings` : "-"}
+            {singleSessionPct !== null
+              ? t("endedPairingPercent", { percent: singleSessionPct })
+              : "-"}
           </p>
         </div>
       </div>
@@ -274,8 +286,8 @@ const PairingLengthCard = () => {
       <div className="rounded-lg border p-4">
         <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
           <div>
-            <p className="text-sm font-medium">Length over time</p>
-            <p className="text-xs text-slate-400">One point per week, {population} pairings</p>
+            <p className="text-sm font-medium">{tr("Length over time")}</p>
+            <p className="text-xs text-slate-400">{t("weeklyPairings", { population })}</p>
           </div>
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg text-xs font-medium">
             {(
@@ -283,7 +295,7 @@ const PairingLengthCard = () => {
                 ["median", "Median"],
                 ["avg", "Average"],
               ] as [HistoryMetric, string][]
-            ).map(([value, label]) => (
+            ).map(([value]) => (
               <button
                 key={value}
                 type="button"
@@ -292,7 +304,7 @@ const PairingLengthCard = () => {
                   historyMetric === value ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
                 }`}
               >
-                {label}
+                {t(value === "avg" ? "avg" : "median")}
               </button>
             ))}
           </div>
@@ -300,8 +312,9 @@ const PairingLengthCard = () => {
 
         {chartData.length === 0 ? (
           <div className="h-24 flex items-center justify-center text-center text-xs text-slate-400 px-4">
-            No snapshots recorded yet. The first point appears after the next weekly capture, and
-            the line fills in one point per week from there.
+            {tr(
+              "No snapshots recorded yet. The first point appears after the next weekly capture, and the line fills in one point per week from there.",
+            )}
           </div>
         ) : (
           <>
@@ -331,17 +344,19 @@ const PairingLengthCard = () => {
             </div>
             {chartData.length === 1 && (
               <p className="text-xs text-slate-400 mt-2">
-                Only one snapshot so far, so there is no trend to read yet.
+                {tr("Only one snapshot so far, so there is no trend to read yet.")}
               </p>
             )}
             <p className="text-xs text-slate-400 mt-2">
-              A break in the line means no snapshot was captured that week. Past weeks cannot be
-              recovered, so a repeated gap means the weekly job needs looking at.
+              {tr(
+                "A break in the line means no snapshot was captured that week. Past weeks cannot be recovered, so a repeated gap means the weekly job needs looking at.",
+              )}
             </p>
             {population !== "ended" && (
               <p className="text-xs text-slate-400 mt-2">
-                Active length is measured from the pairing date to today, so it climbs by seven days
-                a week on its own. A dip means new pairings started or long-running ones ended.
+                {tr(
+                  "Active length is measured from the pairing date to today, so it climbs by seven days a week on its own. A dip means new pairings started or long-running ones ended.",
+                )}
               </p>
             )}
           </>
@@ -353,7 +368,7 @@ const PairingLengthCard = () => {
           type="text"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Search a tutor or student name"
+          placeholder={tr("Search a tutor or student name")}
           className="w-full sm:w-80 rounded-lg border px-3 py-2 text-sm"
         />
         {searchInput && (
@@ -362,7 +377,7 @@ const PairingLengthCard = () => {
             onClick={() => setSearchInput("")}
             className="text-xs text-blue-600 hover:underline"
           >
-            Clear
+            {tr("Clear")}
           </button>
         )}
       </div>
@@ -371,11 +386,11 @@ const PairingLengthCard = () => {
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left text-slate-500 border-b">
-              <th className="py-2 pr-4 font-medium">Tutor</th>
-              <th className="py-2 pr-4 font-medium">Student</th>
-              <th className="py-2 pr-4 font-medium">Started</th>
-              <th className="py-2 pr-4 font-medium text-right">Length</th>
-              <th className="py-2 font-medium text-right">Status</th>
+              <th className="py-2 pr-4 font-medium">{tr("Tutor")}</th>
+              <th className="py-2 pr-4 font-medium">{tr("Student")}</th>
+              <th className="py-2 pr-4 font-medium">{tr("Started")}</th>
+              <th className="py-2 pr-4 font-medium text-right">{tr("Length")}</th>
+              <th className="py-2 font-medium text-right">{tr("Status")}</th>
             </tr>
           </thead>
           <tbody>
@@ -387,7 +402,7 @@ const PairingLengthCard = () => {
                 <td className="py-2 pr-4">{r.tutor_name || "Unknown"}</td>
                 <td className="py-2 pr-4">{r.student_name || "Unknown"}</td>
                 <td className="py-2 pr-4 text-slate-500">
-                  {new Date(`${r.started_on}T00:00:00`).toLocaleDateString("en-US", {
+                  {new Date(`${r.started_on}T00:00:00`).toLocaleDateString(locale, {
                     month: "short",
                     year: "numeric",
                   })}
@@ -405,24 +420,23 @@ const PairingLengthCard = () => {
           </tbody>
         </table>
 
-        {isLoadingRows && <p className="py-3 text-xs text-slate-400">Loading pairings...</p>}
+        {isLoadingRows && (
+          <p className="py-3 text-xs text-slate-400">{tr("Loading pairings...")}</p>
+        )}
 
         {!isLoadingRows && rows.length === 0 && (
-          <p className="py-3 text-xs text-slate-400">
-            {search
-              ? `No matching ${populationLabel}pairings.${
-                  population === "all" ? "" : " Try All to search every pairing."
-                }`
-              : "No pairings to show."}
-          </p>
+          <p className="py-3 text-xs text-slate-400">{search ? t("noMatch") : t("noRows")}</p>
         )}
       </div>
 
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs text-slate-400">
-          Showing {rows.length.toLocaleString()} {search ? "matching" : "longest"} {populationLabel}
-          pairings
-          {hasMore ? ", more available" : ""}
+          {t("showing", {
+            count: rows.length,
+            mode: search ? t("matching") : t("longest"),
+            population: population === "all" ? "" : t(population),
+          })}
+          {hasMore ? t("more") : ""}
         </p>
         {hasMore && (
           <button
@@ -431,7 +445,7 @@ const PairingLengthCard = () => {
             disabled={isLoadingMore}
             className="text-xs text-blue-600 hover:underline disabled:opacity-50"
           >
-            {isLoadingMore ? "Loading..." : `Load next ${PAGE_SIZE}`}
+            {isLoadingMore ? t("loading") : t("loadNext", { count: PAGE_SIZE })}
           </button>
         )}
       </div>

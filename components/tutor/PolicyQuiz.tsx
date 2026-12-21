@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   Card,
   CardContent,
@@ -49,6 +50,9 @@ function shuffle<T>(arr: T[]): T[] {
 type Phase = "answering" | "feedback" | "questions" | "complete";
 
 export default function PolicyQuiz({ previewMode = false }: { previewMode?: boolean }) {
+  const t = useTranslations("tutorPages.policyQuiz");
+  const content = useTranslations("tutorPages.quizContent");
+  const ui = useTranslations("tutorPages.quizUi");
   /* ---- state ---- */
   const [queue, setQueue] = useState<QuizQuestion[]>(policyQuizQuestions);
   const [completed, setCompleted] = useState<Set<string>>(new Set());
@@ -207,18 +211,14 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
       <main className="relative min-h-screen p-8 backdrop-blur-sm">
         <div className="mx-auto max-w-2xl">
           <div className="mb-8">
-            <h1 className="mb-1 text-3xl font-bold">Almost Done!</h1>
-            <p className="text-sm text-muted-foreground">
-              You&apos;ve answered all the questions correctly. One last thing before we finish.
-            </p>
+            <h1 className="mb-1 text-3xl font-bold">{ui("almost")}</h1>
+            <p className="text-sm text-muted-foreground">{ui("answered")}</p>
           </div>
 
           {/* full progress bar */}
           <div className="mb-6">
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-medium text-green-600">
-                {total} of {total} mastered ✓
-              </span>
+              <span className="font-medium text-green-600">{ui("mastered", { total })}</span>
             </div>
             <div className="h-3 overflow-hidden rounded-full bg-gray-100">
               <div
@@ -232,18 +232,16 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
             <CardHeader className="border-b bg-gray-50/80 pb-4">
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-5 w-5 text-connect-me-blue-3" />
-                <CardTitle className="text-lg">Do you have any questions?</CardTitle>
+                <CardTitle className="text-lg">{ui("questions")}</CardTitle>
               </div>
               <CardDescription className="mt-2">
-                {previewMode
-                  ? "Preview mode does not save completion or send questions to Operations."
-                  : "If you have any questions about policies, your role, or anything else, write them below and our Operations team will get back to you."}
+                {previewMode ? ui("previewDescription") : ui("description")}
               </CardDescription>
             </CardHeader>
 
             <CardContent className="p-6">
               <Textarea
-                placeholder="Type your questions here... (optional)"
+                placeholder={ui("placeholder")}
                 value={questionsText}
                 onChange={(e) => setQuestionsText(e.target.value)}
                 rows={5}
@@ -262,11 +260,11 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Submitting...
+                    {ui("submitting")}
                   </>
                 ) : (
                   <>
-                    {previewMode ? "Finish preview" : "Submit & Finish"}
+                    {previewMode ? ui("finishPreview") : ui("submit")}
                     <ChevronRight className="h-4 w-4" />
                   </>
                 )}
@@ -276,7 +274,7 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                 disabled={isSubmitting}
                 className="text-sm text-muted-foreground underline hover:text-foreground"
               >
-                {previewMode ? "Finish without a question" : "Skip — I don't have any questions"}
+                {previewMode ? ui("skipPreview") : ui("skip")}
               </button>
             </CardFooter>
           </Card>
@@ -298,10 +296,8 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                   <Trophy className="h-12 w-12 text-yellow-500" />
                 </div>
               </div>
-              <h1 className="mb-2 text-3xl font-bold">Wahoo! Quiz Completed</h1>
-              <p className="text-lg text-muted-foreground">
-                You&apos;ve mastered all the policies &amp; FAQs
-              </p>
+              <h1 className="mb-2 text-3xl font-bold">{t("complete.title")}</h1>
+              <p className="text-lg text-muted-foreground">{t("complete.subtitle")}</p>
             </div>
 
             <CardContent className="space-y-6 p-8">
@@ -309,15 +305,15 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div className="rounded-xl bg-green-50 p-4">
                   <p className="text-2xl font-bold text-green-700">{total}</p>
-                  <p className="text-sm text-green-600">Questions</p>
+                  <p className="text-sm text-green-600">{t("complete.questions")}</p>
                 </div>
                 <div className="rounded-xl bg-blue-50 p-4">
                   <p className="text-2xl font-bold text-blue-700">{totalAttempts}</p>
-                  <p className="text-sm text-blue-600">Total Attempts</p>
+                  <p className="text-sm text-blue-600">{t("complete.totalAttempts")}</p>
                 </div>
                 <div className="rounded-xl bg-amber-50 p-4">
                   <p className="text-2xl font-bold text-amber-700">{retries}</p>
-                  <p className="text-sm text-amber-600">Retries Needed</p>
+                  <p className="text-sm text-amber-600">{t("complete.retriesNeeded")}</p>
                 </div>
               </div>
 
@@ -325,41 +321,30 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                 <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
                   <Sparkles className="h-5 w-5 flex-shrink-0 text-green-600" />
                   <p className="text-sm text-green-800">
-                    <strong>Perfect score!</strong> You answered every question correctly on your
-                    first try. You&apos;re ready to start tutoring!
+                    <strong>{t("complete.perfectTitle")}</strong> {t("complete.perfectBody")}
                   </p>
                 </div>
               ) : (
                 <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
                   <BookOpen className="h-5 w-5 flex-shrink-0 text-blue-600" />
-                  <p className="text-sm text-blue-800">
-                    Great job working through the tricky questions! You now have a solid
-                    understanding of Connect Me&apos;s policies.
-                  </p>
+                  <p className="text-sm text-blue-800">{t("complete.goodJobBody")}</p>
                 </div>
               )}
 
               <div className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
                 <BookOpen className="mt-0.5 h-5 w-5 flex-shrink-0 text-gray-500" />
-                <p className="text-sm text-gray-600">
-                  Don&apos;t worry if you can&apos;t memorize everything right away — you can always
-                  refer to the <strong className="text-gray-800">Tutor Manual</strong> and reach out
-                  to the <strong className="text-gray-800">leadership team</strong> if you have any
-                  questions.
-                </p>
+                <p className="text-sm text-gray-600">{ui("manual")}</p>
               </div>
 
               <div className="rounded-xl border-2 border-connect-me-blue-2 bg-blue-50 p-5">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-xl">🎉</span>
                   <p className="text-base font-bold text-connect-me-blue-5">
-                    {previewMode ? "Preview Complete" : "Portal Access Unlocked"}
+                    {previewMode ? ui("previewComplete") : ui("unlocked")}
                   </p>
                 </div>
                 <p className="text-sm text-connect-me-blue-5/80">
-                  {previewMode
-                    ? "No profile or completion data was changed during this admin preview."
-                    : "You've completed the orientation quiz and now have full access to the Tutor Portal — including your students, sessions, resources, and chat."}
+                  {previewMode ? ui("previewResult") : ui("result")}
                 </p>
               </div>
             </CardContent>
@@ -370,13 +355,13 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                 className="w-full gap-2 bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
               >
                 <Link href={previewMode ? "/orientation" : "/dashboard"}>
-                  {previewMode ? "Finish orientation preview" : "Finish orientation"}
+                  {previewMode ? ui("finishPreviewOrientation") : ui("finish")}
                   <ChevronRight className="h-4 w-4" />
                 </Link>
               </Button>
               <Button variant="outline" onClick={handleRestart} className="w-full gap-2">
                 <RotateCcw className="h-4 w-4" />
-                Retake Quiz
+                {t("complete.retakeQuiz")}
               </Button>
             </CardFooter>
           </Card>
@@ -395,20 +380,19 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
       <div className="mx-auto max-w-2xl">
         {/* header */}
         <div className="mb-8">
-          <h1 className="mb-1 text-3xl font-bold">Policy &amp; FAQ Quiz</h1>
-          <p className="text-sm text-muted-foreground">
-            Answer all questions correctly to complete the quiz. Missed questions will come back
-            later.
-          </p>
+          <h1 className="mb-1 text-3xl font-bold">{t("heading")}</h1>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         {/* progress bar */}
         <div className="mb-6">
           <div className="mb-2 flex items-center justify-between text-sm">
             <span className="font-medium text-muted-foreground">
-              {completed.size} of {total} mastered
+              {t("mastered", { completed: completed.size, total })}
             </span>
-            <span className="font-medium text-muted-foreground">{queue.length} remaining</span>
+            <span className="font-medium text-muted-foreground">
+              {t("remainingCount", { count: queue.length })}
+            </span>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-gray-100">
             <div
@@ -443,20 +427,24 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                     }
                   >
                     {current.category === "policy"
-                      ? "Policy"
+                      ? t("categoryPolicy")
                       : current.category === "protocol"
-                        ? "Protocol"
-                        : "FAQ"}
+                        ? t("categoryProtocol")
+                        : t("categoryFaq")}
                   </Badge>
                   {current.multiSelect && (
                     <Badge variant="outline" className="text-xs">
-                      Select all that apply
+                      {t("selectAllThatApply")}
                     </Badge>
                   )}
                 </div>
-                <span className="text-sm text-muted-foreground">Question {questionNumber}</span>
+                <span className="text-sm text-muted-foreground">
+                  {t("questionLabel", { number: questionNumber })}
+                </span>
               </div>
-              <CardTitle className="mt-3 text-lg leading-relaxed">{current.question}</CardTitle>
+              <CardTitle className="mt-3 text-lg leading-relaxed">
+                {content.has(current.id) ? content(`${current.id}.question`) : current.question}
+              </CardTitle>
             </CardHeader>
 
             <CardContent className="p-6">
@@ -489,7 +477,11 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                           className="mt-0.5"
                           onCheckedChange={() => toggleMultiOption(idx)}
                         />
-                        <span className="text-sm leading-relaxed">{option}</span>
+                        <span className="text-sm leading-relaxed">
+                          {content.has(current.id)
+                            ? (content.raw(`${current.id}.options`) as string[])[idx]
+                            : option}
+                        </span>
                       </Label>
                     );
                   })}
@@ -528,7 +520,11 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                           disabled={phase === "feedback"}
                           className="mt-0.5"
                         />
-                        <span className="text-sm leading-relaxed">{option}</span>
+                        <span className="text-sm leading-relaxed">
+                          {content.has(current.id)
+                            ? (content.raw(`${current.id}.options`) as string[])[idx]
+                            : option}
+                        </span>
                       </Label>
                     );
                   })}
@@ -549,10 +545,12 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                     <p
                       className={`text-sm font-semibold ${wasCorrect ? "text-green-800" : "text-red-800"}`}
                     >
-                      {wasCorrect ? "Correct!" : "Not quite — this one will come back later"}
+                      {wasCorrect ? t("correct") : t("incorrect")}
                     </p>
                     <p className={`mt-1 text-sm ${wasCorrect ? "text-green-700" : "text-red-700"}`}>
-                      {current.explanation}
+                      {content.has(current.id)
+                        ? content(`${current.id}.explanation`)
+                        : current.explanation}
                     </p>
                   </div>
                 </div>
@@ -566,7 +564,7 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                   disabled={!hasSelection}
                   className="w-full gap-2 bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                 >
-                  Check Answer
+                  {t("checkAnswer")}
                 </Button>
               ) : (
                 <Button
@@ -577,7 +575,7 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
                       : "bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                   }`}
                 >
-                  {queue.length <= 1 && wasCorrect ? "Finish" : "Next"}
+                  {queue.length <= 1 && wasCorrect ? t("finish") : t("next")}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               )}
@@ -587,9 +585,7 @@ export default function PolicyQuiz({ previewMode = false }: { previewMode?: bool
 
         {/* bottom hint */}
         <p className="mt-4 text-center text-xs text-muted-foreground">
-          {queue.length > 1
-            ? `${queue.length - 1} more question${queue.length - 1 !== 1 ? "s" : ""} in the queue`
-            : "Last question!"}
+          {queue.length > 1 ? t("remaining", { count: queue.length - 1 }) : t("lastQuestion")}
         </p>
       </div>
     </main>

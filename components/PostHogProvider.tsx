@@ -8,7 +8,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const posthogKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
-    if (!posthogKey) return;
+    if (!posthogKey || posthog.__loaded) return;
 
     posthog.init(posthogKey, {
       api_host: "/ingest",

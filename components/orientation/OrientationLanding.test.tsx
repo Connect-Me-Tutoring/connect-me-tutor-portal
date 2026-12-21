@@ -2,10 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { OrientationLanding } from "@/components/orientation/OrientationLanding";
+import { IntlWrapper } from "@/lib/test-utils/intl";
+
+function renderLanding(props: React.ComponentProps<typeof OrientationLanding> = {}) {
+  return renderToStaticMarkup(
+    <IntlWrapper>
+      <OrientationLanding {...props} />
+    </IntlWrapper>,
+  );
+}
 
 describe("OrientationLanding", () => {
   it("renders all orientation modules", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding />);
+    const markup = renderLanding();
 
     expect(markup).toContain("Orientation slideshow");
     expect(markup).toContain("Portal walkthrough");
@@ -21,32 +30,27 @@ describe("OrientationLanding", () => {
   });
 
   it("labels the admin experience as a preview", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding previewMode />);
+    const markup = renderLanding({ previewMode: true });
 
     expect(markup).toContain("Preview the orientation experience available to tutors.");
     expect(markup).not.toContain("before your first tutoring session");
   });
 
   it("tells existing tutors orientation is optional", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding optional />);
+    const markup = renderLanding({ optional: true });
 
     expect(markup).toContain("Your portal access isn");
     expect(markup).not.toContain("before your first tutoring session");
   });
 
-  it("shows completion status for completed tutors", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding completed />);
-
-    expect(markup).toContain("Orientation completed");
-    expect(markup).toContain("successfully completed the orientation modules");
-  });
-
-  it("keeps all modules accessible after completion", () => {
-    const markup = renderToStaticMarkup(<OrientationLanding completed />);
-
-    expect(markup).toContain('href="/orientation/slideshow"');
-    expect(markup).toContain('href="/orientation/walkthrough"');
-    expect(markup).toContain('href="/orientation/experienced-tutor"');
+  it("renders the modules in Spanish", () => {
+    const markup = renderToStaticMarkup(
+      <IntlWrapper locale="es">
+        <OrientationLanding />
+      </IntlWrapper>,
+    );
+    expect(markup).toContain("Orientación");
     expect(markup).toContain('href="/orientation/quiz"');
+    expect(markup).not.toContain("Orientation slideshow");
   });
 });

@@ -1,4 +1,6 @@
 "use client";
+import { useChartText } from "./useChartText";
+import { useLocale, useTranslations } from "next-intl";
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   ComposedChart,
@@ -46,6 +48,9 @@ const rangeKey = (isoDate: string, g: Granularity) =>
   g === "month" ? isoDate.slice(0, 7) : isoDate.slice(0, 10);
 
 const SessionCompletionChart = () => {
+  const tr = useChartText();
+  const locale = useLocale();
+  const t = useTranslations("adminOps.chartUi");
   const [data, setData] = useState<PeriodStat[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -89,7 +94,7 @@ const SessionCompletionChart = () => {
       } catch (error) {
         if (requestId !== latestRequestIdRef.current) return;
         console.error(error);
-        toast.error("Unable to load session completion stats");
+        toast.error(tr("Unable to load session completion stats"));
       } finally {
         if (requestId === latestRequestIdRef.current) {
           setIsLoading(false);
@@ -97,7 +102,7 @@ const SessionCompletionChart = () => {
         }
       }
     },
-    [],
+    [tr],
   );
 
   useEffect(() => {
@@ -108,18 +113,18 @@ const SessionCompletionChart = () => {
     (iso: string, long = false) => {
       const d = new Date(`${iso}T00:00:00`);
       if (granularity === "month") {
-        return d.toLocaleDateString("en-US", {
+        return d.toLocaleDateString(locale, {
           month: "short",
           year: long ? "numeric" : "2-digit",
         });
       }
-      return d.toLocaleDateString("en-US", {
+      return d.toLocaleDateString(locale, {
         month: "short",
         day: "numeric",
         ...(long ? { year: "numeric" } : {}),
       });
     },
-    [granularity],
+    [granularity, locale],
   );
 
   // Filtering is client-side: one fetch per granularity, then filter in memory
@@ -156,11 +161,15 @@ const SessionCompletionChart = () => {
     setRangeEnd(rangeKey(data[data.length - 1].period, granularity));
   };
 
-  if (isLoading) return <div>Loading completion stats...</div>;
-  if (!data.length) return <div>No data available</div>;
+  if (isLoading) return <div>{tr("Loading completion stats...")}</div>;
+  if (!data.length) return <div>{tr("No data available")}</div>;
 
-  const scopeLabel = firstOnly ? "First sessions" : "Sessions";
-  const axisTitle = metric === "completed" ? `${scopeLabel} completed` : "% completed";
+  const axisTitle =
+    metric === "completed"
+      ? firstOnly
+        ? tr("First sessions completed")
+        : tr("Sessions completed")
+      : tr("% completed");
 
   const renderTooltip = ({ active, payload }: any) => {
     if (!active || !payload?.length) return null;
@@ -169,14 +178,13 @@ const SessionCompletionChart = () => {
       <div className="rounded border bg-white px-3 py-2 text-xs shadow">
         <div className="font-medium">
           {granularity === "week"
-            ? `Week of ${formatPeriod(row.period, true)}`
+            ? t("sessionsWeek", { date: formatPeriod(row.period, true) })
             : formatPeriod(row.period, true)}
         </div>
         <div className="text-gray-600">
-          {row.total_completed.toLocaleString()} completed ({row.pct_completed}
-          %)
+          {t("completed", { count: row.total_completed, percent: row.pct_completed })}
         </div>
-        <div className="text-gray-500">{row.total_resolved.toLocaleString()} resolved</div>
+        <div className="text-gray-500">{t("resolved", { count: row.total_resolved })}</div>
       </div>
     );
   };
@@ -189,8 +197,8 @@ const SessionCompletionChart = () => {
             <button
               type="button"
               className="text-gray-400 hover:text-gray-600 transition-colors p-0.5"
-              aria-label="First session tracking info"
-              title="First session tracking info"
+              aria-label={tr("First session tracking info")}
+              title={tr("First session tracking info")}
             >
               <Info className="h-4 w-4" />
             </button>
@@ -199,15 +207,19 @@ const SessionCompletionChart = () => {
             align="end"
             className="w-80 p-4 text-xs text-gray-600 space-y-2 shadow-md"
           >
-            <p className="font-medium text-gray-900">First Session Tracking</p>
-            <p>Measures the share of pairings that turn into active tutoring relationships.</p>
+            <p className="font-medium text-gray-900">{tr("First Session Tracking")}</p>
             <p>
-              A pairing is counted as a successful first session on the date of its first completed
-              session (green SEF), even if pushed to the following week.
+              {tr("Measures the share of pairings that turn into active tutoring relationships.")}
             </p>
             <p>
-              Pairings only count as unsuccessful if they have zero completed sessions across their
-              entire history.
+              {tr(
+                "A pairing is counted as a successful first session on the date of its first completed session (green SEF), even if pushed to the following week.",
+              )}
+            </p>
+            <p>
+              {tr(
+                "Pairings only count as unsuccessful if they have zero completed sessions across their entire history.",
+              )}
             </p>
           </PopoverContent>
         </Popover>
@@ -217,7 +229,7 @@ const SessionCompletionChart = () => {
           disabled={isRefreshing}
           className="text-xs text-blue-600 hover:underline disabled:opacity-50"
         >
-          {isRefreshing ? "Refreshing..." : "Refresh"}
+          {isRefreshing ? t("refreshing") : t("refresh")}
         </button>
       </div>
 
@@ -230,7 +242,7 @@ const SessionCompletionChart = () => {
               !firstOnly ? "bg-emerald-700 text-white border-emerald-700" : "text-gray-600"
             }`}
           >
-            All sessions
+            {tr("All sessions")}
           </button>
           <button
             onClick={() => setFirstOnly(true)}
@@ -238,7 +250,7 @@ const SessionCompletionChart = () => {
               firstOnly ? "bg-emerald-700 text-white border-emerald-700" : "text-gray-600"
             }`}
           >
-            First sessions
+            {tr("First sessions")}
           </button>
         </div>
 
@@ -249,7 +261,7 @@ const SessionCompletionChart = () => {
               granularity === "month" ? "bg-gray-800 text-white border-gray-800" : "text-gray-600"
             }`}
           >
-            Monthly
+            {tr("Monthly")}
           </button>
           <button
             onClick={() => setGranularity("week")}
@@ -257,7 +269,7 @@ const SessionCompletionChart = () => {
               granularity === "week" ? "bg-gray-800 text-white border-gray-800" : "text-gray-600"
             }`}
           >
-            Weekly
+            {tr("Weekly")}
           </button>
         </div>
 
@@ -268,7 +280,7 @@ const SessionCompletionChart = () => {
               metric === "completed" ? "bg-blue-600 text-white border-blue-600" : "text-gray-600"
             }`}
           >
-            Sessions completed
+            {tr("Sessions completed")}
           </button>
           <button
             onClick={() => setMetric("pct")}
@@ -276,7 +288,7 @@ const SessionCompletionChart = () => {
               metric === "pct" ? "bg-blue-600 text-white border-blue-600" : "text-gray-600"
             }`}
           >
-            % completed
+            {tr("% completed")}
           </button>
         </div>
       </div>
@@ -284,7 +296,7 @@ const SessionCompletionChart = () => {
       {/* Range + display options */}
       <div className="flex flex-wrap items-center gap-4 mb-4 text-sm">
         <label className="flex items-center gap-2">
-          <span className="text-gray-500">From</span>
+          <span className="text-gray-500">{tr("From")}</span>
           <input
             type={granularity === "month" ? "month" : "date"}
             value={rangeStart}
@@ -294,7 +306,7 @@ const SessionCompletionChart = () => {
           />
         </label>
         <label className="flex items-center gap-2">
-          <span className="text-gray-500">To</span>
+          <span className="text-gray-500">{tr("To")}</span>
           <input
             type={granularity === "month" ? "month" : "date"}
             value={rangeEnd}
@@ -304,7 +316,7 @@ const SessionCompletionChart = () => {
           />
         </label>
         <button onClick={resetRange} className="text-xs text-blue-600 hover:underline">
-          Reset range
+          {tr("Reset range")}
         </button>
 
         <label className="flex items-center gap-2 ml-auto">
@@ -313,7 +325,7 @@ const SessionCompletionChart = () => {
             checked={showTrendline}
             onChange={(e) => setShowTrendline(e.target.checked)}
           />
-          <span className="text-gray-600">Trendline</span>
+          <span className="text-gray-600">{tr("Trendline")}</span>
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -321,14 +333,17 @@ const SessionCompletionChart = () => {
             checked={showTable}
             onChange={(e) => setShowTable(e.target.checked)}
           />
-          <span className="text-gray-600">Show data table</span>
+          <span className="text-gray-600">{tr("Show data table")}</span>
         </label>
       </div>
 
       {chartData.length === 0 ? (
         <div className="text-sm text-gray-500 py-8 text-center">
-          No {granularity === "week" ? "weeks" : "months"} with{" "}
-          {firstOnly ? "first sessions" : "sessions"} in the selected range.
+          {tr(
+            granularity === "week"
+              ? "No weeks with completed sessions in the selected range."
+              : "No months with completed sessions in the selected range.",
+          )}
         </div>
       ) : (
         <div style={{ width: "100%", height: 320 }}>
@@ -380,11 +395,11 @@ const SessionCompletionChart = () => {
             <thead>
               <tr className="text-left text-gray-500 border-b">
                 <th className="py-2 pr-4 font-medium">
-                  {granularity === "week" ? "Week of" : "Month"}
+                  {granularity === "week" ? tr("Week of") : tr("Month")}
                 </th>
-                <th className="py-2 pr-4 font-medium">Completed</th>
-                <th className="py-2 pr-4 font-medium">Resolved</th>
-                <th className="py-2 font-medium">% completed</th>
+                <th className="py-2 pr-4 font-medium">{tr("Completed")}</th>
+                <th className="py-2 pr-4 font-medium">{tr("Resolved")}</th>
+                <th className="py-2 font-medium">{tr("% completed")}</th>
               </tr>
             </thead>
             <tbody>

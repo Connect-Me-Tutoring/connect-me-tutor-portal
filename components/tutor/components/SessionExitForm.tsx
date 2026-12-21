@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
 import { Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -61,7 +62,9 @@ const calculateDeadline = (sessionDate: Date) => {
   return mmdd;
 };
 
-const sessionExitFormDeadline = (currSession: Session) => {
+type SessionExitT = ReturnType<typeof useTranslations>;
+
+const sessionExitFormDeadline = (currSession: Session, t: SessionExitT) => {
   const date = new Date(currSession.date);
   const deadlineDate = addDays(date, 2);
   const daysUntilDeadline = differenceInDays(deadlineDate, new Date());
@@ -71,22 +74,22 @@ const sessionExitFormDeadline = (currSession: Session) => {
 
   if (currSession.status === "Complete") {
     urgencyClass = "bg-green-500 text-white hover:bg-green-600 border-green-500";
-    deadlineText = "SEF Submitted";
+    deadlineText = t("deadline.submitted");
   } else if (currSession.status === "Unconfirmed" || daysUntilDeadline < 0) {
     urgencyClass = "bg-gray-400 text-white hover:bg-gray-500 border-gray-400";
-    deadlineText = "Submit overdue SEF";
+    deadlineText = t("deadline.overdue");
   } else if (isToday(deadlineDate) || daysUntilDeadline === 0) {
     urgencyClass = "bg-red-500 text-white hover:bg-red-600 border-red-500";
-    deadlineText = "SEF Due TODAY by 11:59pm EST";
+    deadlineText = t("deadline.dueToday");
   } else if (isTomorrow(deadlineDate) || daysUntilDeadline === 1) {
     urgencyClass = "bg-orange-500 text-white hover:bg-orange-600 border-orange-500";
-    deadlineText = `SEF Due Tomorrow`;
+    deadlineText = t("deadline.dueTomorrow");
   } else if (daysUntilDeadline <= 2) {
     urgencyClass = "bg-yellow-500 text-white hover:bg-yellow-600 border-yellow-500";
-    deadlineText = `SEF Due in ${daysUntilDeadline} days`;
+    deadlineText = t("deadline.dueInDays", { days: daysUntilDeadline });
   } else {
     urgencyClass = "bg-gray-100 text-gray-700 hover:bg-gray-200 border-gray-200";
-    deadlineText = `SEF Due ${calculateDeadline(date)}`;
+    deadlineText = t("deadline.dueOn", { date: calculateDeadline(date) });
   }
 
   return { urgencyClass, deadlineText };
@@ -107,13 +110,12 @@ const canCompleteSessionExitForm = (session: Session) =>
   hasSessionStarted(session) && ["Active", "Unconfirmed", "Cancelled"].includes(session.status);
 
 /** Why an open form can't be submitted, so the tutor is never left with a dead button. */
-const notSubmittableReason = (session: Session) =>
-  hasSessionStarted(session)
-    ? "This session is no longer active, so a Session Exit Form can't be submitted."
-    : "The Session Exit Form opens once your session has started.";
+const notSubmittableReason = (session: Session, t: SessionExitT) =>
+  hasSessionStarted(session) ? t("errors.noLongerActive") : t("errors.notStartedYet");
 
 export const SessionExitFormTrigger = ({ currSession }: { currSession: Session }) => {
   const TC = useDashboardContext();
+  const t = useTranslations("tutorSessions.forms.sessionExit");
   return (
     <HoverCard>
       <HoverCardTrigger asChild>
@@ -126,15 +128,13 @@ export const SessionExitFormTrigger = ({ currSession }: { currSession: Session }
           }}
           className=""
         >
-          {sessionExitFormDeadline(currSession).deadlineText}
+          {sessionExitFormDeadline(currSession, t).deadlineText}
         </Button>
       </HoverCardTrigger>
       <HoverCardContent>
         <div className="space-y-1 text-sm">
-          <p className="font-medium">Submit by 11:59pm EST</p>
-          <p className="text-muted-foreground">
-            Session Exit Form will be available after your session
-          </p>
+          <p className="font-medium">{t("submitByLabel")}</p>
+          <p className="text-muted-foreground">{t("availabilityHint")}</p>
         </div>
       </HoverCardContent>
     </HoverCard>
@@ -148,6 +148,7 @@ const SessionExitForm = ({
   actor = "tutor",
 }: SessionExitFormProps) => {
   const TC = useDashboardContext();
+  const t = useTranslations("tutorSessions.forms.sessionExit");
 
   // Notes and the next-class confirmation live in the dashboard context (the dashboard clears
   // them after a save); the form mirrors them so every field is validated the same way.
@@ -224,9 +225,7 @@ const SessionExitForm = ({
       }
     } catch (error) {
       console.error("Session Exit Form submit failed", error);
-      setSubmitError(
-        "We couldn't save your Session Exit Form. Your notes are still here. Please try again.",
-      );
+      setSubmitError(t("errors.saveFailed"));
     } finally {
       submittingRef.current = false;
       setIsSubmitting(false);
@@ -237,11 +236,7 @@ const SessionExitForm = ({
     if (submittingRef.current) return;
     const session = TC.selectedSession;
     if (!session || !canCompleteSessionExitForm(session)) {
-      setSubmitError(
-        session
-          ? notSubmittableReason(session)
-          : "Something went wrong opening this form. Please close it and try again.",
-      );
+      setSubmitError(session ? notSubmittableReason(session, t) : t("errors.openFailed"));
       return;
     }
     setSubmitError(null);
@@ -266,11 +261,11 @@ const SessionExitForm = ({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center justify-between">
-            Session Exit Form
+            {t("dialogTitle")}
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" disabled={isSubmitting}>
-                  The session did not happen
+                  {t("sessionDidNotHappen")}
                 </Button>
               </AlertDialogTrigger>
               {TC.selectedSession ? (
@@ -311,7 +306,7 @@ const SessionExitForm = ({
                     />
                   </FormControl>
                   <FormLabel className="text-sm font-medium">
-                    I have a question or a concern
+                    {t("questionOrConcernLabel")}
                   </FormLabel>
                 </FormItem>
               )}
@@ -323,12 +318,12 @@ const SessionExitForm = ({
                 name="category"
                 rules={{
                   validate: (value, values) =>
-                    !values.isQuestionOrConcern || !!value || "Please select an issue category.",
+                    !values.isQuestionOrConcern || !!value || t("errors.categoryRequired"),
                 }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Issue Category <span className="text-destructive">*</span>
+                      {t("issueCategoryLabel")} <span className="text-destructive">*</span>
                     </FormLabel>
                     <Select
                       name={field.name}
@@ -338,7 +333,7 @@ const SessionExitForm = ({
                     >
                       <FormControl>
                         <SelectTrigger ref={field.ref} onBlur={field.onBlur} aria-required="true">
-                          <SelectValue placeholder="Select a category..." />
+                          <SelectValue placeholder={t("selectCategoryPlaceholder")} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -358,11 +353,11 @@ const SessionExitForm = ({
             <FormField
               control={form.control}
               name="subject"
-              rules={{ required: "Please select a subject." }}
+              rules={{ required: t("errors.subjectRequired") }}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    Subject <span className="text-destructive">*</span>
+                    {t("subjectLabel")} <span className="text-destructive">*</span>
                   </FormLabel>
                   <Select
                     name={field.name}
@@ -373,7 +368,7 @@ const SessionExitForm = ({
                   >
                     <FormControl>
                       <SelectTrigger ref={field.ref} onBlur={field.onBlur} aria-required="true">
-                        <SelectValue placeholder="Select a subject..." />
+                        <SelectValue placeholder={t("selectSubjectPlaceholder")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -396,13 +391,13 @@ const SessionExitForm = ({
                 validate: (value, values) =>
                   !!value.trim() ||
                   (values.isQuestionOrConcern
-                    ? "Please describe your question or concern."
-                    : "Please describe what you covered in this session."),
+                    ? t("errors.questionRequired")
+                    : t("errors.notesRequired")),
               }}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>
-                    {isQuestionOrConcern ? "Question or concern" : "Session notes"}{" "}
+                    {isQuestionOrConcern ? t("questionLabel") : t("notesLabel")}{" "}
                     <span className="text-destructive">*</span>
                   </FormLabel>
                   <FormControl>
@@ -419,8 +414,8 @@ const SessionExitForm = ({
                       aria-required="true"
                       placeholder={
                         isQuestionOrConcern
-                          ? "What is your question or concern?"
-                          : "In 2-4 sentences, What did you cover during your session?"
+                          ? t("notesPlaceholderQuestion")
+                          : t("notesPlaceholderDefault")
                       }
                     />
                   </FormControl>
@@ -435,9 +430,7 @@ const SessionExitForm = ({
                 name="nextClassConfirmed"
                 rules={{
                   validate: (value, values) =>
-                    values.isQuestionOrConcern ||
-                    value ||
-                    "Please confirm your student knows about your next class.",
+                    values.isQuestionOrConcern || value || t("errors.nextClassRequired"),
                 }}
                 render={({ field }) => (
                   <FormItem>
@@ -455,8 +448,7 @@ const SessionExitForm = ({
                         />
                       </FormControl>
                       <FormLabel className="text-sm font-medium">
-                        <span className="text-destructive">*</span> My student knows about our next
-                        class
+                        <span className="text-destructive">*</span> {t("nextClassConfirmedLabel")}
                       </FormLabel>
                     </div>
                     <FormMessage />
@@ -476,10 +468,10 @@ const SessionExitForm = ({
           {isSubmitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Saving…
+              {t("saving")}
             </>
           ) : (
-            "Submit"
+            t("submit")
           )}
         </Button>
       </DialogContent>

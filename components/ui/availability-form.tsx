@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   Select,
   SelectTrigger,
@@ -69,6 +70,7 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
   availabilityList,
   setAvailabilityList,
 }) => {
+  const t = useTranslations("common.scheduleForm");
   const [selectedDay, setSelectedDay] = useState("");
   const [selectedStartTime, setSelectedStartTime] = useState("");
   const [selectedEndTime, setSelectedEndTime] = useState("");
@@ -110,16 +112,16 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
 
   return (
     <div className="availability-form space-y-4">
-      <Label className="text-base font-semibold">Enrollment Schedule (EST)</Label>
+      <Label className="text-base font-semibold">{t("title")}</Label>
 
       <Separator />
 
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <Label className="font-medium text-sm">Enter enrollment time</Label>
+          <Label className="font-medium text-sm">{t("enterTime")}</Label>
           <div className="flex items-center gap-2">
             <Label htmlFor="use-time-picker" className="text-sm font-normal text-muted-foreground">
-              Use time picker
+              {t("picker")}
             </Label>
             <Switch
               id="use-time-picker"
@@ -132,16 +134,16 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
         <div className="grid grid-cols-3 gap-4">
           <div>
             <Label htmlFor="day" className="text-sm">
-              Day
+              {t("day")}
             </Label>
             <Select name="day" value={selectedDay} onValueChange={(value) => setSelectedDay(value)}>
               <SelectTrigger>
-                <SelectValue placeholder="Select a day" />
+                <SelectValue placeholder={t("selectDay")} />
               </SelectTrigger>
               <SelectContent>
                 {DAYS_OF_WEEK.map((day) => (
                   <SelectItem key={day} value={day}>
-                    {day}
+                    {t(`days.${day}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -150,12 +152,12 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
 
           <div>
             <Label htmlFor="start-time" className="text-sm">
-              Start Time
+              {t("start")}
             </Label>
             {usePickerTime ? (
               <Select value={selectedStartTime} onValueChange={handleStartTimeChange}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select start time" />
+                  <SelectValue placeholder={t("selectStart")} />
                 </SelectTrigger>
                 <SelectContent>
                   {startOptions.map((time) => (
@@ -177,7 +179,7 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
 
           <div>
             <Label htmlFor="end-time" className="text-sm">
-              End Time
+              {t("end")}
             </Label>
             {usePickerTime ? (
               <Select
@@ -187,7 +189,7 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
               >
                 <SelectTrigger>
                   <SelectValue
-                    placeholder={!selectedStartTime ? "Select start time first" : "Select end time"}
+                    placeholder={!selectedStartTime ? t("startFirst") : t("selectEnd")}
                   />
                 </SelectTrigger>
                 <SelectContent>
@@ -213,14 +215,14 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
           onClick={addAvailability}
           disabled={!selectedDay || !selectedStartTime || !selectedEndTime}
         >
-          Set Schedule
+          {t("set")}
         </Button>
       </div>
 
       <Separator />
 
       <div className="space-y-2">
-        <Label className="font-medium text-sm">Selected Schedule</Label>
+        <Label className="font-medium text-sm">{t("selected")}</Label>
         {availabilityList.length > 0 ? (
           <div className="space-y-2">
             {availabilityList.map((availability, index) => (
@@ -231,8 +233,13 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-muted-foreground" />
                   <span>
-                    <strong>{availability.day}</strong> from {formatTime(availability.startTime)} to{" "}
-                    {formatTime(availability.endTime)}
+                    {t("range", {
+                      day: t.has(`days.${availability.day}`)
+                        ? t(`days.${availability.day}`)
+                        : availability.day,
+                      start: formatTime(availability.startTime) ?? "",
+                      end: formatTime(availability.endTime) ?? "",
+                    })}
                   </span>
                 </div>
                 <Button
@@ -249,7 +256,7 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
           </div>
         ) : (
           <p className="text-muted-foreground text-sm bg-muted/50 p-4 rounded-lg border-dashed border-2">
-            Select a date and time
+            {t("empty")}
           </p>
         )}
       </div>

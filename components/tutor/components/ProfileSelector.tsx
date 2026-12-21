@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
 import {
   Command,
   CommandEmpty,
@@ -35,11 +36,12 @@ export const ProfileSelector = ({
   setSelectedUserId,
   setUserSearch,
 }: ProfileSelectorProps) => {
+  const t = useTranslations("tutorPages.studentSelector");
   return (
     <div className="grid grid-cols-4 items-center gap-4">
       {" "}
       <Label htmlFor="tutor" className="text-right">
-        Student
+        {t("student")}
       </Label>
       <Popover open={openOptions} onOpenChange={setOpenUserOptions}>
         <PopoverTrigger asChild>
@@ -51,19 +53,19 @@ export const ProfileSelector = ({
           >
             {selectedUserId && usersMap[selectedUserId]
               ? `${usersMap[selectedUserId].firstName} ${usersMap[selectedUserId].lastName}`
-              : "Select a student"}
+              : t("select")}
             <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="">
           <Command>
             <CommandInput
-              placeholder="Search student..."
+              placeholder={t("search")}
               value={userSearch}
               onValueChange={setUserSearch}
             />
             <CommandList>
-              <CommandEmpty>No student found.</CommandEmpty>
+              <CommandEmpty>{t("empty")}</CommandEmpty>
               <CommandGroup>
                 {users.map((user) => (
                   <CommandItem

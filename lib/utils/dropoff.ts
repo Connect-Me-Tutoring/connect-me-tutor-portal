@@ -80,8 +80,8 @@ export const summarize = (rows: DropoffRow[], includeReturned: boolean): Dropoff
 export const pendingMonths = (rows: DropoffRow[]): DropoffRow[] =>
   rows.filter((r) => !r.is_complete);
 
-export const formatMonth = (isoDate: string, long = false) =>
-  new Date(`${isoDate.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", {
+export const formatMonth = (isoDate: string, long = false, locale = "en-US") =>
+  new Date(`${isoDate.slice(0, 10)}T00:00:00`).toLocaleDateString(locale, {
     month: "short",
     year: long ? "numeric" : "2-digit",
   });

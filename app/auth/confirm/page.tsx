@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import Logo from "@/components/ui/logo";
@@ -13,11 +14,13 @@ import {
 import { parseEmailLinkType, safeNextPath } from "@/lib/auth/email-link";
 import { ContinueForm } from "./continue-form";
 
-export const metadata: Metadata = {
-  title: "Continue to Connect Me",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: await localizedPageTitle("continue"),
+    robots: { index: false, follow: false },
+    referrer: "no-referrer",
+  };
+}
 
 const COPY: Partial<Record<EmailOtpType, { title: string; description: string }>> = {
   invite: {

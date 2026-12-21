@@ -19,23 +19,26 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import Link from "next/link";
 import toast, { Toaster } from "react-hot-toast";
-
-const formSchema = z
-  .object({
-    password: z.string().min(8, {
-      message: "Password must be at least 8 characters",
-    }),
-    confirmPassword: z.string().min(8, {
-      message: "Password must be at least 8 characters",
-    }),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  });
+import { useTranslations } from "next-intl";
 
 export default function ResetPassword() {
   const supabase = createClient();
+  const t = useTranslations("auth.setPassword");
+  const tCommon = useTranslations("auth.common");
+
+  const formSchema = z
+    .object({
+      password: z.string().min(8, {
+        message: t("errors.passwordMin"),
+      }),
+      confirmPassword: z.string().min(8, {
+        message: t("errors.passwordMin"),
+      }),
+    })
+    .refine((data) => data.password === data.confirmPassword, {
+      message: tCommon("errors.passwordsNoMatch"),
+      path: ["confirmPassword"],
+    });
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -59,9 +62,7 @@ export default function ResetPassword() {
       );
       if (error) {
         if (error.code === "session_not_found" || error.name === "AuthSessionMissingError") {
-          setErrorMessage(
-            "Your reset session has expired. Request a new code to reset your password.",
-          );
+          setErrorMessage(t("errors.sessionExpired"));
           return;
         }
         if (error.code === "same_password" || error.code === "weak_password") {
@@ -71,13 +72,11 @@ export default function ResetPassword() {
         throw error;
       }
       if (!resetData.user) throw new Error("Password update returned no user");
-      toast.success("Login information updated");
+      toast.success(t("toasts.success"));
       window.location.assign("/");
     } catch (error) {
       console.error("Password update error:", error);
-      setErrorMessage(
-        passwordResetError(error, "We couldn't update your password. Please try again."),
-      );
+      setErrorMessage(passwordResetError(error, t("errors.updateFailed")));
     } finally {
       pending.current = false;
       setIsLoading(false);
@@ -97,7 +96,7 @@ export default function ResetPassword() {
           <div className="container h-full mx-auto max-w-lg p-10 flex flex-col items-center justify-center align-center">
             <div className="p-8 flex flex-col items-center justify-center gap-4 border border-border rounded-xl">
               <div className="flex flex-col gap-3">
-                <h1 className="text-2xl text-center font-bold">Set your Password</h1>
+                <h1 className="text-2xl text-center font-bold">{t("title")}</h1>
               </div>
               <Form {...form}>
                 <form
@@ -110,7 +109,7 @@ export default function ResetPassword() {
                     name="password"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Enter your new password</FormLabel>
+                        <FormLabel>{t("newPasswordLabel")}</FormLabel>
                         <FormControl>
                           <Input
                             type={showPassword ? "text" : "password"}
@@ -128,7 +127,7 @@ export default function ResetPassword() {
                     name="confirmPassword"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Confirm your new password</FormLabel>
+                        <FormLabel>{t("confirmPasswordLabel")}</FormLabel>
                         <FormControl>
                           <Input
                             type={showPassword ? "text" : "password"}
@@ -148,7 +147,7 @@ export default function ResetPassword() {
                     onClick={() => setShowPassword((shown) => !shown)}
                     aria-pressed={showPassword}
                   >
-                    {showPassword ? "Hide passwords" : "Show passwords"}
+                    {showPassword ? t("hidePasswords") : t("showPasswords")}
                   </Button>
                   {errorMessage && (
                     <p role="alert" className="text-sm text-destructive">
@@ -160,17 +159,19 @@ export default function ResetPassword() {
                     className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                     disabled={isLoading}
                   >
-                    {isLoading ? "Updating..." : "Set Password"}
+                    {isLoading ? t("updating") : t("submit")}
                   </Button>
                   <Link href="/forgot-password" className="text-sm text-center underline">
-                    Request a new reset code
+                    {t("requestNewCode")}
                   </Link>
                   <p className="text-xs text-center text-muted-foreground">
-                    By setting your password you agree to our{" "}
-                    <Link href="/privacy" className="underline">
-                      Privacy Policy
-                    </Link>
-                    .
+                    {t.rich("privacyAgreement", {
+                      link: (chunks) => (
+                        <Link href="/privacy" className="underline">
+                          {chunks}
+                        </Link>
+                      ),
+                    })}
                   </p>
                 </form>
               </Form>

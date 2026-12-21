@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,8 @@ import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 import TutorManualEditor from "./TutorManualEditor";
 import TutorManualView from "./TutorManualView";
 
-function formatUpdatedAt(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
+function formatUpdatedAt(iso: string, locale: string) {
+  return new Date(iso).toLocaleDateString(locale, {
     month: "long",
     day: "numeric",
     year: "numeric",
@@ -27,6 +28,8 @@ export default function TutorManualPage({
   initialManual: TutorManual;
   canEdit: boolean;
 }) {
+  const t = useTranslations("tutorPages.manual");
+  const locale = useLocale();
   const [manual, setManual] = useState(initialManual);
   const [isEditing, setIsEditing] = useState(false);
 
@@ -34,18 +37,18 @@ export default function TutorManualPage({
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-connect-me-blue-4">Tutor Portal Manual</h1>
+          <h1 className="text-3xl font-bold text-connect-me-blue-4">{t("title")}</h1>
           {manual.updatedAt ? (
             <p className="text-sm text-connect-me-gray-1">
-              Last updated {formatUpdatedAt(manual.updatedAt)}
-              {canEdit && manual.updatedByName ? ` by ${manual.updatedByName}` : ""}
+              {canEdit && manual.updatedByName
+                ? t("updatedBy", {
+                    date: formatUpdatedAt(manual.updatedAt, locale),
+                    name: manual.updatedByName,
+                  })
+                : t("updated", { date: formatUpdatedAt(manual.updatedAt, locale) })}
             </p>
           ) : (
-            canEdit && (
-              <p className="text-sm text-connect-me-gray-1">
-                Showing the built-in default. Your first save becomes the live version.
-              </p>
-            )
+            canEdit && <p className="text-sm text-connect-me-gray-1">{t("defaultNotice")}</p>
           )}
         </div>
         {canEdit && !isEditing && (
@@ -54,7 +57,7 @@ export default function TutorManualPage({
             className="bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
           >
             <Pencil className="mr-2 h-4 w-4" />
-            Edit manual
+            {t("edit")}
           </Button>
         )}
       </header>

@@ -1,0 +1,166 @@
+{
+  "pageTitles": {
+    "app": "Aplicación",
+    "login": "Iniciar sesión",
+    "dashboard": "Panel principal",
+    "orientation": "Orientación",
+    "tutorOrientation": "Orientación para tutores",
+    "slideshow": "Presentación de orientación",
+    "walkthrough": "Recorrido del portal",
+    "experiencedTutor": "Ejemplos de tutores con experiencia",
+    "tutorManual": "Manual del portal de tutores",
+    "parentalPermission": "Permiso parental",
+    "continue": "Continuar a Connect Me"
+  },
+  "uiLabels": {
+    "graduated": "Graduado",
+    "markDidNotAttend": "Marcar como no asistió",
+    "createdAt": "Fecha de creación",
+    "orientationFilter": "Filtro de orientación",
+    "viewEventHistory": "Ver historial de eventos",
+    "trainingClips": "Videos de capacitación",
+    "sessionActions": "Acciones de sesión",
+    "undoCancel": "Deshacer cancelación",
+    "subject": "Materia",
+    "privacy": "Política de privacidad"
+  },
+  "consent": {
+    "title": "No se requiere ninguna acción",
+    "description": "Gracias. Ya tenemos tu permiso desde que tu hijo se registró, por lo que este enlace ya no es necesario. La cuenta de tu hijo está configurada y recibirá un correo para completar el inicio de sesión.",
+    "contact": "¿Tienes preguntas o quieres revisar o eliminar la información de tu hijo? Escribe a",
+    "privacy": "Política de privacidad"
+  },
+  "scheduleForm": {
+    "title": "Horario de inscripción (EST)",
+    "enterTime": "Introduce el horario",
+    "picker": "Usar selector de hora",
+    "day": "Día",
+    "selectDay": "Selecciona un día",
+    "start": "Hora de inicio",
+    "end": "Hora de fin",
+    "selectStart": "Selecciona la hora de inicio",
+    "startFirst": "Selecciona primero la hora de inicio",
+    "selectEnd": "Selecciona la hora de fin",
+    "set": "Establecer horario",
+    "selected": "Horario seleccionado",
+    "range": "{day} de {start} a {end}",
+    "empty": "Selecciona un día y una hora",
+    "days": {
+      "Monday": "Lunes",
+      "Tuesday": "Martes",
+      "Wednesday": "Miércoles",
+      "Thursday": "Jueves",
+      "Friday": "Viernes",
+      "Saturday": "Sábado",
+      "Sunday": "Domingo"
+    }
+  },
+  "errors": {
+    "home": "Ir al inicio",
+    "title": "Algo salió mal",
+    "pageDescription": "Ocurrió un error inesperado al cargar esta página.",
+    "retry": "Intentar de nuevo",
+    "backToLogin": "Volver al inicio de sesión"
+  },
+  "support": {
+    "error": "No pudimos enviar tu ticket. Inténtalo de nuevo.",
+    "submitted": "Ticket enviado",
+    "confirmation": "Gracias por avisarnos. Te enviamos una copia por correo y nuestro equipo responderá allí.",
+    "reference": "Referencia: {id}",
+    "close": "Cerrar",
+    "title": "Contactar con soporte",
+    "description": "Responde unas preguntas rápidas para abrir un ticket de soporte.",
+    "seriousTitle": "Solo incidentes graves",
+    "seriousDescription": "Para problemas de seguridad, acoso, conducta inapropiada u otros incidentes graves, utiliza el <link>formulario de incidentes graves</link> en lugar de este ticket.",
+    "category": "1. ¿De qué se trata?",
+    "chooseCategory": "Elige una categoría",
+    "urgency": "2. ¿Cuánto te afecta?",
+    "urgencyDescriptions": {
+      "low": "Una molestia menor o una pregunta, sin prisa",
+      "medium": "Algo no funciona, pero tengo una solución temporal",
+      "high": "No puedo asistir ni dirigir una sesión"
+    },
+    "subject": "3. Resume el problema en una línea",
+    "subjectPlaceholder": "p. ej., falta el enlace de Zoom para mi sesión del martes",
+    "details": "4. ¿Qué pasó?",
+    "detailsPlaceholder": "¿Qué intentabas hacer, qué esperabas y qué ocurrió? Incluye fechas o nombres que nos ayuden a encontrarlo.",
+    "cancel": "Cancelar",
+    "submitting": "Enviando...",
+    "submit": "Enviar ticket"
+  },
+  "availability": {
+    "view": "Ver disponibilidad",
+    "title": "Perfil y disponibilidad",
+    "profile": "Perfil de usuario",
+    "refresh": "Actualizar",
+    "availability": "Disponibilidad",
+    "noAvailability": "Sin disponibilidad definida",
+    "subjects": "Materias",
+    "noSubjects": "Sin materias añadidas",
+    "languages": "Idiomas",
+    "noLanguages": "Sin idiomas añadidos"
+  },
+  "save": "Guardar",
+  "cancel": "Cancelar",
+  "loading": "Cargando...",
+  "nav": {
+    "dashboard": "Panel",
+    "settings": "Configuración",
+    "logout": "Cerrar sesión",
+    "reportIssue": "Reportar un problema",
+    "tutorPortalManual": "Manual del portal de tutores",
+    "accountMenu": "Menú de la cuenta",
+    "account": "Cuenta",
+    "getHelp": "Obtener ayuda"
+  },
+  "toasts": {
+    "logoutSuccess": "Sesión cerrada con éxito",
+    "switchProfileSuccess": "Perfil cambiado",
+    "switchProfileError": "No se pudo cambiar de perfil"
+  },
+  "languageSwitcher": {
+    "label": "Idioma",
+    "english": "Inglés",
+    "spanish": "Español"
+  },
+  "sidebar": {
+    "announcements": "Anuncios",
+    "chats": "Chats",
+    "pairings": "Emparejamientos",
+    "profile": "Perfil",
+    "myStudents": "Mis Estudiantes",
+    "myEnrollments": "Mis Inscripciones",
+    "myHours": "Mis Horas",
+    "resources": "Recursos",
+    "worksheets": "Hojas de Trabajo",
+    "notifications": "Notificaciones",
+    "schedule": "Horario",
+    "enrollments": "Inscripciones",
+    "meetingSchedule": "Horario de Reuniones",
+    "hoursManager": "Gestor de Horas",
+    "allTutors": "Todos los Tutores",
+    "allStudents": "Todos los Estudiantes",
+    "emailManager": "Gestor de Correos",
+    "pairingQueue": "Cola de Emparejamiento",
+    "conversations": "Conversaciones",
+    "analytics": "Analítica",
+    "completeYourAccount": "Completa tu cuenta",
+    "manageAccountSettings": "Administra la configuración y preferencias de tu cuenta.",
+    "orientation": "Orientación",
+    "tutorOrientation": "Orientación de tutores",
+    "tickets": "Tickets",
+    "groups": {
+      "scheduling": "Programación",
+      "people": "Personas",
+      "communication": "Comunicación",
+      "insights": "Análisis"
+    }
+  },
+  "sessionStatus": {
+    "active": "Activa",
+    "complete": "Completada",
+    "cancelled": "Cancelada",
+    "noShow": "No asistió",
+    "unconfirmed": "Sin confirmar"
+  }
+}

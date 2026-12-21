@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { CircleAlert, CircleCheckBig, CircleX, Clock, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -6,30 +7,30 @@ import { Session } from "@/types";
 type Status = Session["status"];
 
 const STATUS_STYLES: Partial<
-  Record<Status, { label: string; className: string; icon: typeof Clock }>
+  Record<Status, { labelKey: string; className: string; icon: typeof Clock }>
 > = {
   Active: {
-    label: "Active",
+    labelKey: "active",
     className: "bg-blue-100 text-blue-800 border-blue-200",
     icon: Clock,
   },
   Complete: {
-    label: "Complete",
+    labelKey: "complete",
     className: "bg-green-100 text-green-800 border-green-200",
     icon: CircleCheckBig,
   },
   Cancelled: {
-    label: "Cancelled",
+    labelKey: "cancelled",
     className: "bg-red-100 text-red-800 border-red-200",
     icon: CircleX,
   },
   "Student Did Not Attend": {
-    label: "No-show",
+    labelKey: "noShow",
     className: "bg-orange-100 text-orange-800 border-orange-200",
     icon: UserX,
   },
   Unconfirmed: {
-    label: "Unconfirmed",
+    labelKey: "unconfirmed",
     className: "bg-amber-100 text-amber-800 border-amber-200",
     icon: CircleAlert,
   },
@@ -37,6 +38,7 @@ const STATUS_STYLES: Partial<
 
 /** Renders nothing for statuses without a badge treatment (e.g. Rescheduled). */
 export function SessionStatusBadge({ status, className }: { status: Status; className?: string }) {
+  const t = useTranslations("common.sessionStatus");
   const style = STATUS_STYLES[status];
   if (!style) return null;
 
@@ -54,7 +56,7 @@ export function SessionStatusBadge({ status, className }: { status: Status; clas
       )}
     >
       <Icon size={14} />
-      {style.label}
+      {t(style.labelKey)}
     </Badge>
   );
 }

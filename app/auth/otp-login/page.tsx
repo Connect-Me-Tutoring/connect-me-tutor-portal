@@ -6,9 +6,9 @@ import * as z from "zod";
 import { useRouter } from "next/navigation";
 import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
+import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
-import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
-import { sendCodeErrorMessage, sendPasswordResetCode } from "@/lib/auth/password-reset";
+import { classifyOtpSendError, otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -25,16 +25,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { getErrorMessage } from "@/lib/utils/error";
 
-// Define your Zod schema for OTP login
-const emailSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email." }),
-});
-
-const otpSchema = z.object({
-  email: z.string().email(), // Keep email for verification if needed
-  token: z.string().min(6, { message: "OTP must be 6 digits." }).max(6),
-});
-
 function OTPLogin() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -43,6 +33,20 @@ function OTPLogin() {
   const [otpSent, setOtpSent] = useState(false);
   const [emailForOtp, setEmailForOtp] = useState("");
   const sentOtp = useRef(false);
+  const t = useTranslations("auth.otpLogin");
+  const tCommon = useTranslations("auth.common");
+
+  const emailSchema = z.object({
+    email: z.string().email({ message: tCommon("errors.invalidEmail") }),
+  });
+
+  const otpSchema = z.object({
+    email: z.string().email(),
+    token: z
+      .string()
+      .min(6, { message: t("errors.otpLength") })
+      .max(6),
+  });
 
   const emailForm = useForm<z.infer<typeof emailSchema>>({
     resolver: zodResolver(emailSchema),
@@ -84,24 +88,28 @@ function OTPLogin() {
     setEmailForOtp(values.email);
 
     try {
-      // Same request as forgot password: never creates an account (admins add
-      // accounts), counts unknown emails as sent so the page doesn't reveal which
-      // emails have accounts, and sends a fresh invite with a code to an invited
-      // account that was never confirmed.
+      const { error } = await supabase.auth.signInWithOtp({
+        email: values.email,
+        options: {
+          // Accounts are created by admins only; never sign up a new email from here.
+          shouldCreateUser: false,
+          // emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      // Unknown emails count as sent so the page doesn't reveal which emails have accounts.
       // If a code went out moments ago (e.g. the page was reloaded), that code still
       // works, so go to the code step instead of leaving them stuck on this one.
-      let outcome: Awaited<ReturnType<typeof sendPasswordResetCode>>;
-      try {
-        outcome = await sendPasswordResetCode(supabase, values.email);
-      } catch (error) {
-        toast.error(sendCodeErrorMessage(error));
+      const outcome = classifyOtpSendError(error);
+      if (outcome.kind === "rate_limited" || outcome.kind === "failed") {
+        toast.error(otpSendErrorMessage(outcome)!);
         throw error;
       }
 
       if (outcome.kind === "recently_sent") {
         toast(otpSendErrorMessage(outcome)!);
       } else {
-        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+        toast.success(t("toasts.otpSentIfExists"));
       }
       setOtpSent(true);
       emailForm.reset();
@@ -136,12 +144,12 @@ function OTPLogin() {
       }
 
       if (session) {
-        toast.success("Logged in successfully!");
+        toast.success(t("toasts.success"));
         startNavigationProgress();
         window.location.assign("/dashboard");
         return;
       } else {
-        toast.error("Failed to verify OTP. Please try again.");
+        toast.error(tCommon("toasts.otpVerifyFailed"));
       }
     } catch (error) {
       console.error("Error verifying OTP:", error);
@@ -166,10 +174,8 @@ function OTPLogin() {
               {!otpSent ? (
                 <>
                   <div className="flex flex-col gap-3 text-center">
-                    <h1 className="text-xl sm:text-2xl font-bold">Login with OTP</h1>
-                    <p className="text-sm text-gray-600">
-                      Enter your email to receive a One-Time Password.
-                    </p>
+                    <h1 className="text-xl sm:text-2xl font-bold">{t("title")}</h1>
+                    <p className="text-sm text-gray-600">{t("description")}</p>
                   </div>
                   <Form {...emailForm}>
                     <form
@@ -181,9 +187,13 @@ function OTPLogin() {
                         name="email"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Email</FormLabel>
+                            <FormLabel>{tCommon("email")}</FormLabel>
                             <FormControl>
-                              <Input type="email" placeholder="youremail@example.com" {...field} />
+                              <Input
+                                type="email"
+                                placeholder={tCommon("emailPlaceholder")}
+                                {...field}
+                              />
                             </FormControl>
                             <FormMessage />
                           </FormItem>
@@ -194,7 +204,7 @@ function OTPLogin() {
                         className="w-full bg-blue-500 hover:bg-blue-600 text-white"
                         disabled={isLoading}
                       >
-                        {isLoading ? "Sending OTP..." : "Send OTP"}
+                        {isLoading ? t("sendingOtp") : t("sendOtp")}
                       </Button>
                     </form>
                   </Form>
@@ -202,9 +212,9 @@ function OTPLogin() {
               ) : (
                 <>
                   <div className="flex flex-col gap-3 text-center">
-                    <h1 className="text-xl sm:text-2xl font-bold">Enter OTP</h1>
+                    <h1 className="text-xl sm:text-2xl font-bold">{t("enterOtpTitle")}</h1>
                     <p className="text-sm text-gray-600">
-                      An OTP has been sent to {emailForOtp}. Please enter it below.
+                      {t("otpSentDescription", { email: emailForOtp })}
                     </p>
                   </div>
                   <Form {...otpForm} key="otp-form">
@@ -217,11 +227,11 @@ function OTPLogin() {
                         name="token"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>One-Time Password</FormLabel>
+                            <FormLabel>{t("otpLabel")}</FormLabel>
                             <FormControl>
                               <Input
                                 type="text"
-                                placeholder="Enter your 6-digit OTP"
+                                placeholder={t("otpPlaceholder")}
                                 maxLength={6}
                                 {...field}
                               />
@@ -235,7 +245,7 @@ function OTPLogin() {
                         className="w-full bg-green-500 hover:bg-green-600 text-white"
                         disabled={isLoading}
                       >
-                        {isLoading ? "Verifying..." : "Verify OTP & Login"}
+                        {isLoading ? tCommon("verifying") : t("verifyAndLogin")}
                       </Button>
                     </form>
                   </Form>
@@ -248,7 +258,7 @@ function OTPLogin() {
                     }}
                     disabled={isLoading}
                   >
-                    Use a different email?
+                    {tCommon("useDifferentEmail")}
                   </Button>
                 </>
               )}

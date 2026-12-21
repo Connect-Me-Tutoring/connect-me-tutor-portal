@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import {
   useEffect,
   useMemo,
@@ -53,6 +54,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -66,6 +68,13 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+
+function usePracticeText() {
+  const t = useTranslations("orientation");
+  const dictionary = Object.fromEntries(t.raw("practiceText") as [string, string][]);
+  const extra = Object.fromEntries(t.raw("practiceExtra") as [string, string][]);
+  return (value: string) => extra[value] ?? dictionary[value] ?? value;
+}
 
 type SandboxView = "dashboard" | "students" | "profile" | "resources" | "hours";
 
@@ -100,170 +109,179 @@ export function isGuidedSandboxInteraction(status: Status, stepId: Step["id"] | 
 }
 
 export function TutorPortalSandbox() {
+  const t = useTranslations("orientation.walkthrough");
+  const practice = usePracticeText();
   const [view, setView] = useState<SandboxView>("dashboard");
   const [actionsOpen, setActionsOpen] = useState(false);
   const [exitFormOpen, setExitFormOpen] = useState(false);
   const [exitFormCompleted, setExitFormCompleted] = useState(false);
 
   const steps = useMemo<Step[]>(
-    () => [
-      {
-        id: "welcome",
-        target: "[data-tour='sandbox-shell']",
-        placement: "center",
-        buttons: ["primary"],
-        title: "Tutor Portal Walkthrough",
-        content:
-          "This is a simulation of the tutor portal using sample data. Nothing in this walkthrough is saved.",
-      },
-      {
-        id: "dashboard",
-        target: "[data-tour='dashboard-sessions']",
-        placement: "bottom",
-        before: async () => setView("dashboard"),
-        title: "Dashboard",
-        content:
-          "Your active sessions appear here. This row includes the meeting link, Session Exit Form, and session actions.",
-      },
-      {
-        id: "open-actions",
-        target: "[data-tour='session-actions']",
-        placement: "left",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        before: async () => setActionsOpen(false),
-        title: "Open the session actions",
-        content: "Select the three-dot button.",
-      },
-      {
-        id: "actions-menu",
-        target: "[data-tour='session-actions-menu']",
-        placement: "left",
-        before: async () => setActionsOpen(true),
-        after: () => setActionsOpen(false),
-        title: "Session actions",
-        content:
-          "Use these options to edit a session, request a substitute, or cancel a session. Substitute requests should be made at least 24 hours in advance.",
-      },
-      {
-        id: "open-exit-form",
-        target: "[data-tour='session-exit-trigger']",
-        placement: "left",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        before: async () => {
-          setView("dashboard");
-          setActionsOpen(false);
-          setExitFormOpen(false);
-        },
-        title: "Open the Session Exit Form",
-        content: "Select the SEF button for the session.",
-      },
-      {
-        id: "submit-exit-form",
-        target: "[data-tour='exit-form-submit']",
-        placement: "left",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        before: async () => setExitFormOpen(true),
-        title: "Submit the Session Exit Form",
-        content:
-          "The practice form is already filled in. Submit it to continue. Session hours are recorded from completed sessions and their SEFs.",
-      },
-      {
-        id: "open-students",
-        target: "[data-tour='nav-students']",
-        placement: "right",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        before: async () => setExitFormOpen(false),
-        title: "Open My Students",
-        content: "Select My Students.",
-      },
-      {
-        id: "student-contacts",
-        target: "[data-tour='student-contacts']",
-        placement: "bottom",
-        before: async () => setView("students"),
-        title: "Student and parent contact information",
-        content:
-          "For a no-show, wait five minutes, call the parent using the number listed here, text if there is no answer, and wait up to 15 minutes total.",
-      },
-      {
-        id: "open-profile",
-        target: "[data-tour='nav-profile']",
-        placement: "right",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        title: "Open Profile",
-        content: "Select Profile.",
-      },
-      {
-        id: "profile-form",
-        target: "[data-tour='profile-form']",
-        placement: "bottom",
-        before: async () => setView("profile"),
-        title: "Keep your profile current",
-        content:
-          "Update your availability, subjects, and languages when they change. Connect Me uses this information for tutor matching.",
-      },
-      {
-        id: "open-resources",
-        target: "[data-tour='nav-resources']",
-        placement: "right",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        title: "Open Resources",
-        content: "Select Resources.",
-      },
-      {
-        id: "resource-list",
-        target: "[data-tour='resource-list']",
-        placement: "bottom",
-        before: async () => setView("resources"),
-        title: "Tutor Resources",
-        content:
-          "Use the resource table when a student does not have homework. The handbook, portal manual, and tutor FAQs are available on this page.",
-      },
-      {
-        id: "open-hours",
-        target: "[data-tour='nav-hours']",
-        placement: "right",
-        buttons: CLICK_STEP_BUTTONS,
-        disableFocusTrap: true,
-        title: "Open My Hours",
-        content: "Select My Hours.",
-      },
-      {
-        id: "hours-summary",
-        target: "[data-tour='hours-summary']",
-        placement: "bottom",
-        before: async () => setView("hours"),
-        title: "Review your volunteer hours",
-        content:
-          "Use this page to review tutoring and event hours. The totals shown in this walkthrough are sample data.",
-      },
-      {
-        id: "finish",
-        target: "[data-tour='sandbox-shell']",
-        placement: "center",
-        buttons: ["back"],
-        hideOverlay: true,
-        title: "Walkthrough complete",
-        content: (
-          <div>
-            <p>You have reviewed the tutor workflows covered in orientation.</p>
-            <Button asChild className="mt-4 w-full">
-              <Link data-walkthrough-control href="/orientation/experienced-tutor">
-                Next module
-                <ChevronRight aria-hidden="true" className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [],
+    () =>
+      (
+        [
+          {
+            id: "welcome",
+            target: "[data-tour='sandbox-shell']",
+            placement: "center",
+            buttons: ["primary"],
+            title: "Tutor Portal Walkthrough",
+            content:
+              "This is a simulation of the tutor portal using sample data. Nothing in this walkthrough is saved.",
+          },
+          {
+            id: "dashboard",
+            target: "[data-tour='dashboard-sessions']",
+            placement: "bottom",
+            before: async () => setView("dashboard"),
+            title: "Dashboard",
+            content:
+              "Your active sessions appear here. This row includes the meeting link, Session Exit Form, and session actions.",
+          },
+          {
+            id: "open-actions",
+            target: "[data-tour='session-actions']",
+            placement: "left",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            before: async () => setActionsOpen(false),
+            title: "Open the session actions",
+            content: "Select the three-dot button.",
+          },
+          {
+            id: "actions-menu",
+            target: "[data-tour='session-actions-menu']",
+            placement: "left",
+            before: async () => setActionsOpen(true),
+            after: () => setActionsOpen(false),
+            title: "Session actions",
+            content:
+              "Use these options to edit a session, request a substitute, or cancel a session. Substitute requests should be made at least 24 hours in advance.",
+          },
+          {
+            id: "open-exit-form",
+            target: "[data-tour='session-exit-trigger']",
+            placement: "left",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            before: async () => {
+              setView("dashboard");
+              setActionsOpen(false);
+              setExitFormOpen(false);
+            },
+            title: "Open the Session Exit Form",
+            content: "Select the SEF button for the session.",
+          },
+          {
+            id: "submit-exit-form",
+            target: "[data-tour='exit-form-submit']",
+            placement: "left",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            before: async () => setExitFormOpen(true),
+            title: "Submit the Session Exit Form",
+            content:
+              "The practice form is already filled in. Submit it to continue. Session hours are recorded from completed sessions and their SEFs.",
+          },
+          {
+            id: "open-students",
+            target: "[data-tour='nav-students']",
+            placement: "right",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            before: async () => setExitFormOpen(false),
+            title: "Open My Students",
+            content: "Select My Students.",
+          },
+          {
+            id: "student-contacts",
+            target: "[data-tour='student-contacts']",
+            placement: "bottom",
+            before: async () => setView("students"),
+            title: "Student and parent contact information",
+            content:
+              "For a no-show, wait five minutes, call the parent using the number listed here, text if there is no answer, and wait up to 15 minutes total.",
+          },
+          {
+            id: "open-profile",
+            target: "[data-tour='nav-profile']",
+            placement: "right",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            title: "Open Profile",
+            content: "Select Profile.",
+          },
+          {
+            id: "profile-form",
+            target: "[data-tour='profile-form']",
+            placement: "bottom",
+            before: async () => setView("profile"),
+            title: "Keep your profile current",
+            content:
+              "Update your availability, subjects, and languages when they change. Connect Me uses this information for tutor matching.",
+          },
+          {
+            id: "open-resources",
+            target: "[data-tour='nav-resources']",
+            placement: "right",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            title: "Open Resources",
+            content: "Select Resources.",
+          },
+          {
+            id: "resource-list",
+            target: "[data-tour='resource-list']",
+            placement: "bottom",
+            before: async () => setView("resources"),
+            title: "Tutor Resources",
+            content:
+              "Use the resource table when a student does not have homework. The handbook, portal manual, and tutor FAQs are available on this page.",
+          },
+          {
+            id: "open-hours",
+            target: "[data-tour='nav-hours']",
+            placement: "right",
+            buttons: CLICK_STEP_BUTTONS,
+            disableFocusTrap: true,
+            title: "Open My Hours",
+            content: "Select My Hours.",
+          },
+          {
+            id: "hours-summary",
+            target: "[data-tour='hours-summary']",
+            placement: "bottom",
+            before: async () => setView("hours"),
+            title: "Review your volunteer hours",
+            content:
+              "Use this page to review tutoring and event hours. The totals shown in this walkthrough are sample data.",
+          },
+          {
+            id: "finish",
+            target: "[data-tour='sandbox-shell']",
+            placement: "center",
+            buttons: ["back"],
+            hideOverlay: true,
+            title: "Walkthrough complete",
+            content: (
+              <div>
+                <p>{t("steps.finish.content")}</p>
+                <Button asChild className="mt-4 w-full">
+                  <Link data-walkthrough-control href="/orientation/experienced-tutor">
+                    {t("nextModule")}
+                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </div>
+            ),
+          },
+        ] satisfies Step[]
+      ).map((item) => ({
+        ...item,
+        title: item.id ? t(`steps.${item.id}.title`) : item.title,
+        content: item.id && item.id !== "finish" ? t(`steps.${item.id}.content`) : item.content,
+      })),
+    [t],
   );
 
   const { controls, state, step, Tour } = useJoyride({
@@ -311,9 +329,9 @@ export function TutorPortalSandbox() {
       zIndex: 140,
     },
     locale: {
-      back: "Back",
-      next: "Next",
-      nextWithProgress: "Next ({current} of {total})",
+      back: t("back"),
+      next: t("next"),
+      nextWithProgress: t("nextProgress", { current: "{current}", total: "{total}" }),
     },
     styles: {
       arrow: { pointerEvents: "none" },
@@ -425,7 +443,7 @@ export function TutorPortalSandbox() {
         className="pointer-events-none fixed left-4 top-4 z-[139] max-w-xs rounded-md border bg-background/95 px-3 py-2 text-xs font-medium shadow-sm lg:hidden"
         role="note"
       >
-        This desktop-style walkthrough is best viewed on a larger screen.
+        {practice("This desktop-style walkthrough is best viewed on a larger screen.")}
       </div>
       <div
         className="fixed inset-0 z-[70] overflow-auto bg-background text-foreground"
@@ -459,7 +477,7 @@ export function TutorPortalSandbox() {
         href="/orientation"
       >
         <X aria-hidden="true" className="h-4 w-4" />
-        Exit walkthrough
+        {practice("Exit walkthrough")}
       </Link>
       {exitFormOpen && <SessionExitPracticeDialog onSubmit={submitExitForm} />}
     </div>
@@ -473,6 +491,9 @@ function PortalSidebar({
   activeView: SandboxView;
   onSelect: (view: SandboxView) => void;
 }) {
+  const t = useTranslations("common.sidebar");
+  const nav = useTranslations("common.nav");
+  const practice = usePracticeText();
   return (
     <aside className="flex h-full w-56 shrink-0 flex-col bg-card" data-tour="practice-sidebar">
       <div className="relative flex h-16 items-center p-4">
@@ -481,7 +502,7 @@ function PortalSidebar({
           <span className="ml-2 text-lg font-bold">Connect Me</span>
         </div>
         <Button
-          aria-label="Collapse sidebar"
+          aria-label={practice("Collapse sidebar")}
           className="absolute right-3 top-3"
           size="icon"
           variant="ghost"
@@ -490,8 +511,8 @@ function PortalSidebar({
         </Button>
       </div>
 
-      <nav aria-label="Practice tutor navigation" className="flex-grow space-y-1 px-3">
-        {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+      <nav aria-label={practice("Practice tutor navigation")} className="flex-grow space-y-1 px-3">
+        {NAV_ITEMS.map(({ key, icon: Icon }) => {
           const supported = ["dashboard", "students", "profile", "resources", "hours"].includes(
             key,
           );
@@ -511,28 +532,63 @@ function PortalSidebar({
               variant="ghost"
             >
               <Icon aria-hidden="true" className="h-5 w-5" />
-              <span className="ml-3">{label}</span>
+              <span className="ml-3">
+                {key === "dashboard"
+                  ? nav("dashboard")
+                  : key === "hours"
+                    ? t("myHours")
+                    : key === "students"
+                      ? t("myStudents")
+                      : key === "enrollments"
+                        ? t("myEnrollments")
+                        : t(key)}
+              </span>
             </Button>
           );
         })}
       </nav>
 
-      <div className="space-y-1 px-3 pb-3">
-        <SidebarUtility icon={Settings} label="Settings" />
-        <SidebarUtility icon={HelpCircle} label="Tutor Portal Manual" />
-        <SidebarUtility icon={LifeBuoy} label="Get Help" />
-        <SidebarUtility icon={LogOut} label="Logout" />
+      <div className="mx-3 mb-2 border-t pt-2">
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              aria-label={nav("accountMenu")}
+              className="h-auto w-full justify-start py-2"
+              variant="ghost"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-400/10 text-sm font-semibold text-blue-500">
+                T
+              </span>
+              <span className="ml-3 flex min-w-0 flex-1 flex-col text-left">
+                <span className="truncate text-sm font-medium">Taylor Morgan</span>
+                <span className="truncate text-xs text-muted-foreground">{practice("Tutor")}</span>
+              </span>
+              <Ellipsis aria-hidden="true" className="ml-2 h-4 w-4 text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56" side="top">
+            <DropdownMenuItem>
+              <Settings className="mr-2 h-4 w-4" />
+              {nav("settings")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <HelpCircle className="mr-2 h-4 w-4" />
+              {nav("tutorPortalManual")}
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <LifeBuoy className="mr-2 h-4 w-4" />
+              {nav("getHelp")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <LogOut className="mr-2 h-4 w-4" />
+              {nav("logout")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </aside>
-  );
-}
-
-function SidebarUtility({ icon: Icon, label }: { icon: typeof LifeBuoy; label: string }) {
-  return (
-    <Button className="w-full justify-start text-primary-dark" variant="ghost">
-      <Icon aria-hidden="true" className="h-5 w-5" />
-      <span className="ml-3">{label}</span>
-    </Button>
   );
 }
 
@@ -575,10 +631,11 @@ function DashboardPracticeView({
   onOpenActions: () => void;
   onOpenExitForm: () => void;
 }) {
+  const tr = usePracticeText();
   return (
     <>
       <section className="p-8">
-        <h1 className="mb-6 text-3xl font-bold">This Week</h1>
+        <h1 className="mb-6 text-3xl font-bold">{tr("This Week")}</h1>
         <div className="flex space-x-6">
           <div className="flex-grow rounded-lg bg-white p-6 shadow">
             <SessionTable
@@ -593,10 +650,10 @@ function DashboardPracticeView({
       </section>
 
       <section className="p-8 pt-0" data-tour="dashboard-sessions">
-        <h2 className="mb-6 text-3xl font-bold">Active Sessions</h2>
+        <h2 className="mb-6 text-3xl font-bold">{tr("Active Sessions")}</h2>
         <div className="flex space-x-6">
           <div className="flex-grow rounded-lg bg-white p-6 shadow">
-            <Input className="mb-4 w-64" placeholder="Filter sessions..." readOnly />
+            <Input className="mb-4 w-64" placeholder={tr("Filter sessions...")} readOnly />
             <SessionTable
               actionsOpen={actionsOpen}
               exitFormCompleted={exitFormCompleted}
@@ -604,25 +661,25 @@ function DashboardPracticeView({
               onOpenActions={onOpenActions}
               onOpenExitForm={onOpenExitForm}
             />
-            <TableFooterSummary label="1 row(s) total." />
+            <TableFooterSummary label="1 row total." />
           </div>
         </div>
       </section>
 
       <section className="p-8 pt-0">
-        <h2 className="mb-6 text-3xl font-bold">Past Sessions</h2>
+        <h2 className="mb-6 text-3xl font-bold">{tr("Past Sessions")}</h2>
         <div className="flex space-x-6">
           <div className="flex-grow rounded-lg bg-white p-6 shadow">
-            <Input className="mb-4 w-64" placeholder="Filter sessions..." readOnly />
+            <Input className="mb-4 w-64" placeholder={tr("Filter sessions...")} readOnly />
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Meeting Notes</TableHead>
+                  <TableHead>{tr("Status")}</TableHead>
+                  <TableHead>{tr("Date")}</TableHead>
+                  <TableHead>{tr("Title")}</TableHead>
+                  <TableHead>{tr("Student")}</TableHead>
+                  <TableHead>{tr("Duration")}</TableHead>
+                  <TableHead>{tr("Meeting Notes")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -630,15 +687,17 @@ function DashboardPracticeView({
                   <TableCell>
                     <span className="inline-flex items-center rounded-full border border-green-200 bg-green-100 px-3 py-1 text-green-800">
                       <CheckCircle className="mr-1 h-3.5 w-3.5" />
-                      Complete
+                      {tr("Complete")}
                     </span>
                   </TableCell>
-                  <TableCell>August 11, 2026 at 4:00 PM EDT</TableCell>
-                  <TableCell className="font-medium">Tutoring Session with Jordan Lee</TableCell>
+                  <TableCell>{tr("August 11, 2026 at 4:00 PM EDT")}</TableCell>
+                  <TableCell className="font-medium">
+                    {tr("Tutoring Session with Jordan Lee")}
+                  </TableCell>
                   <TableCell>Jordan Lee</TableCell>
-                  <TableCell>1 hr</TableCell>
+                  <TableCell>{tr("1 hr")}</TableCell>
                   <TableCell>
-                    <Button variant="outline">View Session Notes</Button>
+                    <Button variant="outline">{tr("View Session Notes")}</Button>
                   </TableCell>
                 </TableRow>
               </TableBody>
@@ -663,18 +722,19 @@ function SessionTable({
   onOpenActions: () => void;
   onOpenExitForm: () => void;
 }) {
+  const tr = usePracticeText();
   return (
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Status</TableHead>
-          <TableHead>Date</TableHead>
-          <TableHead>Title</TableHead>
-          <TableHead>Student</TableHead>
-          <TableHead>Duration</TableHead>
-          <TableHead>Meeting</TableHead>
-          <TableHead>Session Exit Form</TableHead>
-          <TableHead>Actions</TableHead>
+          <TableHead>{tr("Status")}</TableHead>
+          <TableHead>{tr("Date")}</TableHead>
+          <TableHead>{tr("Title")}</TableHead>
+          <TableHead>{tr("Student")}</TableHead>
+          <TableHead>{tr("Duration")}</TableHead>
+          <TableHead>{tr("Meeting")}</TableHead>
+          <TableHead>{tr("Session Exit Form")}</TableHead>
+          <TableHead>{tr("Actions")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -682,20 +742,20 @@ function SessionTable({
           <TableCell>
             <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-3 py-1 text-blue-800">
               <Clock className="mr-1 h-3.5 w-3.5" />
-              {exitFormCompleted ? "Complete" : "Active"}
+              {exitFormCompleted ? tr("Complete") : tr("Active")}
             </span>
           </TableCell>
-          <TableCell>August 18, 2026 at 4:00 PM EDT</TableCell>
-          <TableCell className="font-medium">Tutoring Session with Jordan Lee</TableCell>
+          <TableCell>{tr("August 18, 2026 at 4:00 PM EDT")}</TableCell>
+          <TableCell className="font-medium">{tr("Tutoring Session with Jordan Lee")}</TableCell>
           <TableCell>Jordan Lee</TableCell>
-          <TableCell>1 hr</TableCell>
+          <TableCell>{tr("1 hr")}</TableCell>
           <TableCell>
             <button
               className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
               type="button"
             >
               <Video className="h-4 w-4" />
-              Meeting
+              {tr("Meeting")}
             </button>
           </TableCell>
           <TableCell>
@@ -704,7 +764,7 @@ function SessionTable({
               onClick={interactive ? onOpenExitForm : undefined}
               variant="outline"
             >
-              {exitFormCompleted ? "SEF Submitted" : "SEF Due 08/20"}
+              {exitFormCompleted ? tr("SEF Submitted") : tr("SEF Due 08/20")}
             </Button>
           </TableCell>
           <TableCell>
@@ -717,7 +777,7 @@ function SessionTable({
             >
               <DropdownMenuTrigger asChild>
                 <Button
-                  aria-label="Session actions"
+                  aria-label={tr("Session actions")}
                   data-tour={interactive ? "session-actions" : undefined}
                   size="icon"
                   variant="ghost"
@@ -735,6 +795,7 @@ function SessionTable({
 }
 
 function SessionActionsMenu() {
+  const tr = usePracticeText();
   return (
     <DropdownMenuContent
       align="end"
@@ -743,18 +804,18 @@ function SessionActionsMenu() {
       onCloseAutoFocus={(event) => event.preventDefault()}
     >
       <DropdownMenuGroup className="pointer-events-none">
-        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr("Actions")}</DropdownMenuLabel>
         <DropdownMenuItem>
           <Edit className="mr-2 h-4 w-4" />
-          Edit Session
+          {tr("Edit Session")}
         </DropdownMenuItem>
         <DropdownMenuItem>
           <UserRoundPlus className="mr-2 h-4 w-4" />
-          Request Substitute
+          {tr("Request Substitute")}
         </DropdownMenuItem>
         <DropdownMenuItem>
           <CalendarX className="mr-2 h-4 w-4" />
-          Cancel
+          {tr("Cancel")}
         </DropdownMenuItem>
       </DropdownMenuGroup>
     </DropdownMenuContent>
@@ -762,13 +823,14 @@ function SessionActionsMenu() {
 }
 
 function TableFooterSummary({ label }: { label: string }) {
+  const tr = usePracticeText();
   return (
     <div className="mt-4 flex items-center justify-between">
       <span>{label}</span>
       <div className="flex items-center gap-2">
-        <span>Rows per page</span>
+        <span>{tr("Rows per page")}</span>
         <div className="rounded-md border px-3 py-2">5</div>
-        <span>Page 1 of 1</span>
+        <span>{tr("Page 1 of 1")}</span>
         <Button disabled size="icon" variant="ghost">
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -781,29 +843,34 @@ function TableFooterSummary({ label }: { label: string }) {
 }
 
 function SessionExitPracticeDialog({ onSubmit }: { onSubmit: () => void }) {
+  const tr = usePracticeText();
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4">
       <div className="relative max-h-full w-full max-w-lg overflow-y-auto rounded-lg border bg-background p-6 shadow-lg">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold">Session Exit Form</h2>
-          <Button variant="outline">The session did not happen</Button>
+          <h2 className="text-lg font-semibold">{tr("Session Exit Form")}</h2>
+          <Button variant="outline">{tr("The session did not happen")}</Button>
         </div>
         <div className="space-y-5">
           <label className="flex items-center gap-2 text-sm font-medium">
-            <Checkbox disabled />I have a question or a concern
+            <Checkbox disabled />
+            {tr("I have a question or a concern")}
           </label>
           <Textarea
             disabled
-            value="Reviewed integer operations and practiced two-step equations. Jordan completed the examples independently."
+            value={tr(
+              "Reviewed integer operations and practiced two-step equations. Jordan completed the examples independently.",
+            )}
           />
           <label className="flex items-center gap-2 text-sm font-medium">
             <Checkbox checked disabled />
             <span>
-              <span className="text-red-500">*</span> My student knows about our next class
+              <span className="text-red-500">*</span>
+              {tr("My student knows about our next class")}
             </span>
           </label>
           <Button className="w-full" data-tour="exit-form-submit" onClick={onSubmit}>
-            Submit
+            {tr("Submit")}
           </Button>
         </div>
       </div>
@@ -812,24 +879,25 @@ function SessionExitPracticeDialog({ onSubmit }: { onSubmit: () => void }) {
 }
 
 function StudentsPracticeView() {
+  const tr = usePracticeText();
   return (
     <div className="p-8">
-      <h1 className="mb-6 text-3xl font-bold">My Students</h1>
+      <h1 className="mb-6 text-3xl font-bold">{tr("My Students")}</h1>
       <div className="flex space-x-6">
         <div className="flex-grow rounded-lg bg-white p-6 shadow">
-          <Input className="mb-4 w-64" placeholder="Filter students..." readOnly />
+          <Input className="mb-4 w-64" placeholder={tr("Filter students...")} readOnly />
           <div className="overflow-x-auto rounded-lg border" data-tour="student-contacts">
             <Table className="min-w-[1100px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Start Date</TableHead>
-                  <TableHead>Student Name</TableHead>
-                  <TableHead>Availability</TableHead>
-                  <TableHead>Subjects</TableHead>
-                  <TableHead>Student Email</TableHead>
-                  <TableHead>Parent Email</TableHead>
-                  <TableHead>Parent Phone</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead>{tr("Start Date")}</TableHead>
+                  <TableHead>{tr("Student Name")}</TableHead>
+                  <TableHead>{tr("Availability")}</TableHead>
+                  <TableHead>{tr("Subjects")}</TableHead>
+                  <TableHead>{tr("Student Email")}</TableHead>
+                  <TableHead>{tr("Parent Email")}</TableHead>
+                  <TableHead>{tr("Parent Phone")}</TableHead>
+                  <TableHead>{tr("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -837,12 +905,12 @@ function StudentsPracticeView() {
                   <TableCell>2026-08-03</TableCell>
                   <TableCell>Jordan Lee</TableCell>
                   <TableCell>
-                    <Button variant="outline">View Availabilities</Button>
+                    <Button variant="outline">{tr("View Availabilities")}</Button>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
-                      <span>Math</span>
-                      <span>Science</span>
+                      <span>{tr("Math")}</span>
+                      <span>{tr("Science")}</span>
                     </div>
                   </TableCell>
                   <TableCell>jordan.lee@example.test</TableCell>
@@ -850,7 +918,7 @@ function StudentsPracticeView() {
                   <TableCell>(202) 555-0147</TableCell>
                   <TableCell>
                     <Button
-                      aria-label="Remove student pairing"
+                      aria-label={tr("Remove student pairing")}
                       className="text-red-500"
                       size="icon"
                       variant="ghost"
@@ -863,8 +931,8 @@ function StudentsPracticeView() {
             </Table>
           </div>
           <div className="mt-4 flex items-center justify-between">
-            <span>1 row(s) total.</span>
-            <span>Rows per page&nbsp;&nbsp; 10 &nbsp;&nbsp; Page 1 of 1</span>
+            <span>{tr("1 row total.")}</span>
+            <span>{tr("Rows per page · Page 1 of 1")}</span>
           </div>
         </div>
       </div>
@@ -873,17 +941,19 @@ function StudentsPracticeView() {
 }
 
 function ProfilePracticeView() {
+  const tr = usePracticeText();
   return (
     <div className="min-h-screen p-8">
       <div className="mx-auto max-w-6xl" data-tour="profile-form">
         <div className="mb-8 text-center">
           <div className="mb-4 flex items-center justify-center gap-2">
             <User className="h-8 w-8 text-blue-600" />
-            <h1 className="text-4xl font-bold text-gray-900">Update Your Profile</h1>
+            <h1 className="text-4xl font-bold text-gray-900">{tr("Update Your Profile")}</h1>
           </div>
           <p className="mx-auto max-w-2xl text-lg text-gray-600">
-            Keep your profile information up to date to help others connect with you more
-            effectively
+            {tr(
+              "Keep your profile information up to date to help others connect with you more effectively",
+            )}
           </p>
         </div>
 
@@ -892,21 +962,21 @@ function ProfilePracticeView() {
             <div className="p-6">
               <h2 className="flex items-center gap-2 text-2xl font-semibold">
                 <Calendar className="h-5 w-5 text-blue-600" />
-                Availability Schedule
+                {tr("Availability Schedule")}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Set your available days and times for meetings or sessions
+                {tr("Set your available days and times for meetings or sessions")}
               </p>
             </div>
             <div className="px-6 pb-6">
               <div className="mb-4 grid grid-cols-3 gap-2 rounded-lg border bg-gray-50 p-4">
-                <ProfileValue label="Day" value="Monday" />
+                <ProfileValue label="Day" value={tr("Monday")} />
                 <ProfileValue label="Start Time" value="4:00 PM" />
                 <ProfileValue label="End Time" value="6:00 PM" />
               </div>
               <Button className="w-full bg-transparent" variant="outline">
                 <Plus className="mr-2 h-4 w-4" />
-                Add Time Slot
+                {tr("Add Time Slot")}
               </Button>
             </div>
           </section>
@@ -915,14 +985,14 @@ function ProfilePracticeView() {
             <ProfileEntryCard
               description="Add topics and subjects you're passionate about or knowledgeable in"
               icon={<BookOpen className="h-5 w-5 text-green-600" />}
-              placeholder="e.g., Mathematics, Physics, Literature"
+              placeholder={tr("e.g., Mathematics, Physics, Literature")}
               title="Subjects of Interest"
               values={["Mathematics", "Science"]}
             />
             <ProfileEntryCard
               description="List the languages you can communicate in"
               icon={<Languages className="h-5 w-5 text-purple-600" />}
-              placeholder="e.g., English, Spanish, French"
+              placeholder={tr("e.g., English, Spanish, French")}
               title="Languages Spoken"
               values={["English"]}
             />
@@ -932,7 +1002,7 @@ function ProfilePracticeView() {
         <div className="flex justify-center pt-16">
           <Button className="px-12 py-3 text-lg" size="lg">
             <CheckCircle className="mr-2 h-5 w-5" />
-            Update Profile
+            {tr("Update Profile")}
           </Button>
         </div>
       </div>
@@ -941,10 +1011,11 @@ function ProfilePracticeView() {
 }
 
 function ProfileValue({ label, value }: { label: string; value: string }) {
+  const tr = usePracticeText();
   return (
     <div>
-      <p className="text-xs text-gray-500">{label}</p>
-      <div className="mt-1 rounded-md border bg-background px-3 py-2 text-sm">{value}</div>
+      <p className="text-xs text-gray-500">{tr(label)}</p>
+      <div className="mt-1 rounded-md border bg-background px-3 py-2 text-sm">{tr(value)}</div>
     </div>
   );
 }
@@ -962,14 +1033,15 @@ function ProfileEntryCard({
   title: string;
   values: string[];
 }) {
+  const tr = usePracticeText();
   return (
     <section className="rounded-lg border bg-card">
       <div className="p-6">
         <h2 className="flex items-center gap-2 text-2xl font-semibold">
           {icon}
-          {title}
+          {tr(title)}
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{tr(description)}</p>
       </div>
       <div className="px-6 pb-6">
         <div className="flex gap-2">
@@ -981,7 +1053,7 @@ function ProfileEntryCard({
         <div className="mt-4 flex gap-2">
           {values.map((value) => (
             <span className="rounded-md bg-secondary px-3 py-1 text-sm" key={value}>
-              {value}
+              {tr(value)}
             </span>
           ))}
         </div>
@@ -1013,43 +1085,44 @@ const SAMPLE_RESOURCES = [
 ];
 
 function ResourcesPracticeView() {
+  const tr = usePracticeText();
   return (
     <div className="relative p-8">
-      <h1 className="mb-6 text-3xl font-bold">Tutor Resources</h1>
+      <h1 className="mb-6 text-3xl font-bold">{tr("Tutor Resources")}</h1>
       <div className="flex gap-6" data-tour="resource-list">
         <div className="flex-grow rounded-lg bg-white p-6 shadow">
           <input
             className="mb-4 w-64 rounded border p-2"
-            placeholder="Filter resources..."
+            placeholder={tr("Filter resources...")}
             readOnly
           />
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Link</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Subject</TableHead>
+                <TableHead>{tr("Title")}</TableHead>
+                <TableHead>{tr("Description")}</TableHead>
+                <TableHead>{tr("Link")}</TableHead>
+                <TableHead>{tr("Type")}</TableHead>
+                <TableHead>{tr("Subject")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {SAMPLE_RESOURCES.map((resource) => (
                 <TableRow key={resource.title}>
-                  <TableCell>{resource.title}</TableCell>
-                  <TableCell>{resource.description}</TableCell>
+                  <TableCell>{tr(resource.title)}</TableCell>
+                  <TableCell>{tr(resource.description)}</TableCell>
                   <TableCell>
-                    <Button variant="outline">Open Resource</Button>
+                    <Button variant="outline">{tr("Open Resource")}</Button>
                   </TableCell>
-                  <TableCell>{resource.type}</TableCell>
-                  <TableCell>{resource.subject}</TableCell>
+                  <TableCell>{tr(resource.type)}</TableCell>
+                  <TableCell>{tr(resource.subject)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
           <div className="mt-4 flex items-center justify-between">
-            <span>19 resource(s) total.</span>
-            <span>Rows per page&nbsp;&nbsp; 10 &nbsp;&nbsp; Page 1 of 2</span>
+            <span>{tr("19 resources total.")}</span>
+            <span>{tr("Rows per page · Page 1 of 2")}</span>
           </div>
         </div>
 
@@ -1084,34 +1157,36 @@ function ResourceCard({
   subtitle: string;
   title: string;
 }) {
+  const tr = usePracticeText();
   return (
     <section className="flex aspect-square flex-col justify-between rounded-lg border bg-card p-6">
       <div>
-        <h2 className="text-2xl font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
-        <p className="mt-8">{description}</p>
+        <h2 className="text-2xl font-semibold">{tr(title)}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{tr(subtitle)}</p>
+        <p className="mt-8">{tr(description)}</p>
       </div>
-      <Button className="w-full">Open {title}</Button>
+      <Button className="w-full">{tr("Open {title}").replace("{title}", tr(title))}</Button>
     </section>
   );
 }
 
 function HoursPracticeView() {
+  const tr = usePracticeText();
   return (
     <div className="min-h-screen bg-gray-50 p-8">
-      <h1 className="mb-6 text-3xl font-bold">My Hours</h1>
+      <h1 className="mb-6 text-3xl font-bold">{tr("My Hours")}</h1>
       <div className="mb-6 flex gap-1 rounded-lg bg-white p-1">
         <Button className="bg-blue-100 text-blue-700 hover:bg-blue-100" size="sm">
-          Card Layout
+          {tr("Card Layout")}
         </Button>
         <Button className="bg-white text-gray-600 hover:bg-gray-100" size="sm">
-          Unified Table
+          {tr("Unified Table")}
         </Button>
       </div>
 
       <section className="mb-6 rounded-lg border bg-card" data-tour="hours-summary">
         <div className="p-6">
-          <h2 className="text-2xl font-semibold">Hours Summary</h2>
+          <h2 className="text-2xl font-semibold">{tr("Hours Summary")}</h2>
         </div>
         <div className="grid grid-cols-3 gap-5 px-6 pb-6 text-center">
           <HoursMetric label="Session Hours" value="12" />
@@ -1142,20 +1217,21 @@ function HoursTable({
   leftValue: string;
   title: string;
 }) {
+  const tr = usePracticeText();
   return (
     <section className="mb-6 rounded-lg border bg-card p-4">
-      <h2 className="mb-6 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-6 text-lg font-semibold">{tr(title)}</h2>
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow className="bg-gray-50">
-              <TableHead>{leftHeading}</TableHead>
-              <TableHead>Hours</TableHead>
+              <TableHead>{tr(leftHeading)}</TableHead>
+              <TableHead>{tr("Hours")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow>
-              <TableCell>{leftValue}</TableCell>
+              <TableCell>{tr(leftValue)}</TableCell>
               <TableCell>{hours}</TableCell>
             </TableRow>
           </TableBody>
@@ -1166,10 +1242,11 @@ function HoursTable({
 }
 
 function HoursMetric({ label, value }: { label: string; value: string }) {
+  const tr = usePracticeText();
   return (
     <div>
       <div className="text-3xl font-bold text-blue-800">{value}</div>
-      <div className="mt-1 text-sm text-gray-600">{label}</div>
+      <div className="mt-1 text-sm text-gray-600">{tr(label)}</div>
     </div>
   );
 }

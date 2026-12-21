@@ -1,0 +1,86 @@
+{
+  "title": "Política de privacidad",
+  "description": "Cómo el portal de tutorías de Connect Me recopila, usa y protege la información personal.",
+  "modified": "Última modificación: {date}",
+  "date": "29 de octubre de 2026",
+  "intro": [
+    "Connect Me valora la privacidad de sus estudiantes, padres, madres, tutores legales y tutores académicos. Esta Política de privacidad («Política») explica qué información personal recopila el portal de tutorías de Connect Me («Portal»), por qué la recopilamos, con quién se comparte y qué opciones tienes. Se aplica al Portal. Nuestro sitio público connectmego.org tiene su propia política de privacidad.",
+    "Connect Me es una organización sin fines de lucro 501(c)(3), registrada en Michigan y dirigida por estudiantes. Al usar el Portal aceptas esta Política. Si eres padre, madre o tutor legal, la aceptas en nombre de tu hijo al autorizar su cuenta."
+  ],
+  "collectTitle": "Información que recopilamos",
+  "collectIntro": "Los administradores de Connect Me crean las cuentas del Portal. No hay registro público. Según tu función, recopilamos:",
+  "collect": [
+    "Datos de cuenta y perfil: nombre, correo electrónico, teléfono, función (estudiante, tutor académico o administrador), zona horaria, idiomas, materias de interés y disponibilidad.",
+    "Datos del estudiante: edad o fecha de nacimiento, grado, género y número de estudiante.",
+    "Datos de contacto del padre, madre o tutor legal: nombre, correo electrónico y teléfono, registrados para cada estudiante.",
+    "Registros de tutoría: asignaciones entre estudiantes y tutores, sesiones programadas y completadas, resúmenes y formularios de comentarios, horas registradas y solicitudes de reprogramación o cancelación.",
+    "Mensajes y archivos: mensajes del chat y archivos adjuntos entre usuarios.",
+    "Asistencia a sesiones: entradas y salidas de las sesiones de Zoom, incluidos el nombre y el correo electrónico mostrados en Zoom.",
+    "Información de uso y dispositivo: páginas visitadas, funciones utilizadas, errores, tipo de navegador y dispositivo y dirección IP, recopilados mediante cookies y herramientas de análisis."
+  ],
+  "collectEnd": "Solo recopilamos información que tú o tu padre, madre o tutor legal nos proporcionan, que se genera al usar el Portal o que obtenemos automáticamente como se indicó. Si decides no proporcionar información obligatoria, es posible que no podamos crear o mantener tu cuenta.",
+  "whyTitle": "Por qué recopilamos información",
+  "why": [
+    "Para crear y administrar cuentas y asignar tutores a estudiantes.",
+    "Para programar, realizar y registrar las sesiones de tutoría.",
+    "Para enviar recordatorios, consultas de seguimiento y avisos sobre sesiones, asignaciones y tu cuenta, también a padres, madres y tutores legales.",
+    "Para que estudiantes, tutores y administradores se comuniquen mediante el Portal.",
+    "Para proteger a los estudiantes, apoyar a nuestros voluntarios y responder a inquietudes o informes.",
+    "Para entender cómo se usa el Portal, resolver problemas y mejorar nuestros servicios.",
+    "Para informar sobre nuestros programas de forma agregada, por ejemplo, las horas de tutoría impartidas."
+  ],
+  "shareTitle": "Cómo compartimos la información",
+  "share": [
+    "Connect Me no vende, alquila ni cede información personal a nadie. Dentro del Portal, solo pueden verla quienes la necesitan. El tutor asignado a un estudiante puede ver los datos necesarios para sus sesiones y los administradores pueden ver los registros necesarios para operar el programa.",
+    "Utilizamos proveedores que procesan información en nuestro nombre únicamente para operar el Portal:"
+  ],
+  "providers": [
+    "Supabase (base de datos, inicio de sesión y almacenamiento de archivos)",
+    "Vercel (alojamiento)",
+    "PostHog (análisis del producto, registro de errores y registros de auditoría operativa)",
+    "Zoom (videollamadas y eventos de asistencia)",
+    "Resend (envío de correos electrónicos)",
+    "Google Gemini (asistente de IA para planificar lecciones, disponible solo para tutores; los estudiantes no lo usan)"
+  ],
+  "discloseIntro": "También podemos divulgar información:",
+  "disclose": [
+    "cuando lo exija la ley o en respuesta a una citación u orden de registro;",
+    "a auditores externos que hayan aceptado mantenerla confidencial;",
+    "cuando sea necesario para hacer cumplir nuestras condiciones o proteger los derechos, la seguridad y los bienes de Connect Me, nuestros usuarios u otras personas;",
+    "de forma agregada con otra información para que no se pueda identificar razonablemente a ninguna persona; y",
+    "de otras maneras descritas en esta Política o que hayas autorizado."
+  ],
+  "shareEnd": "Si alguna vez usamos información personal de una manera sustancialmente distinta de la que indicamos al recopilarla, primero te avisaremos por correo electrónico y podrás decidir si lo permites.",
+  "childrenTitle": "Menores de 13 años",
+  "children": [
+    "Algunos estudiantes de Connect Me son menores de 13 años. No creamos cuentas ni recopilamos información personal de menores de 13 años sin el permiso verificable de su padre, madre o tutor legal, de acuerdo con las normas de la Ley de Protección de la Privacidad Infantil en Internet (COPPA).",
+    "El padre, la madre o el tutor legal da permiso cuando el menor se inscribe en Connect Me mediante nuestro sitio connectmego.org. Un administrador crea la cuenta del menor en el Portal solo después de registrar ese permiso.",
+    "Usamos la información del menor únicamente para ofrecer tutorías y administrar el programa, según esta Política. No exigimos más información de la razonablemente necesaria para participar ni usamos la información del menor para publicidad.",
+    "Los padres, madres y tutores legales pueden solicitar en cualquier momento revisar la información personal de su hijo, corregirla o eliminarla y rechazar su recopilación o uso posterior. Para ello, contáctanos con los datos indicados abajo. Si recopilamos información de un menor de 13 años sin permiso parental, la eliminaremos de inmediato."
+  ],
+  "retentionTitle": "Cuánto tiempo conservamos la información",
+  "retention": "Conservamos los registros de cuentas y tutorías mientras participas en Connect Me y después solo durante el tiempo necesario para los registros del programa (por ejemplo, verificar horas de voluntariado) y cumplir obligaciones legales. Puedes pedir que eliminemos tu información o la de tu hijo en cualquier momento. Algunos registros pueden conservarse si la ley lo exige o para resolver disputas o proteger la seguridad.",
+  "choicesTitle": "Tus opciones",
+  "choices": [
+    "Solicitar ver, corregir o eliminar tu información. Los padres, madres y tutores legales pueden hacerlo por sus hijos.",
+    "Dejar de recibir correos no esenciales escribiéndonos. Seguiremos enviando mensajes sobre sesiones, seguridad y tu cuenta.",
+    "Controlar las cookies desde tu navegador. Desactivarlas puede impedir que funcionen algunas partes del Portal."
+  ],
+  "messagesTitle": "Mensajes no comerciales",
+  "messages": "Podemos contactarte por motivos no comerciales, como recordatorios de sesiones, seguimiento, avisos de errores o seguridad, problemas de cuenta y cambios en el Portal o esta Política.",
+  "cookiesTitle": "Cookies y análisis",
+  "cookies": "El Portal utiliza cookies y tecnologías similares. Las cookies de sesión mantienen tu sesión iniciada. Las herramientas de análisis (PostHog) registran páginas vistas, funciones utilizadas y errores para entender el uso del Portal y resolver problemas. También conservamos eventos de auditoría del servidor para eliminaciones completadas. Estos pueden incluir identificadores de cuentas o perfiles, nombres, correos y datos limitados de programación para que los administradores puedan investigar y reconstruir lo ocurrido. Los informes de errores pueden incluir el correo de tu cuenta. No usamos esta información para publicidad. Puedes eliminar o bloquear las cookies desde tu navegador.",
+  "securityTitle": "Seguridad",
+  "security": "Tomamos medidas razonables para proteger la información. Los datos se transmiten mediante HTTPS y se almacenan con controles de acceso para que los usuarios solo vean los registros permitidos. Los administradores y voluntarios de Connect Me solo acceden a lo necesario para su función. Ningún sistema es perfectamente seguro, por lo que no podemos garantizar seguridad absoluta. Si crees que tu cuenta se ha visto comprometida, contáctanos de inmediato.",
+  "outsideTitle": "Usuarios fuera de Estados Unidos",
+  "outside": "Connect Me opera principalmente en Estados Unidos. Si usas el Portal desde otro país, tu información se transferirá y almacenará en Estados Unidos. Al proporcionar información, aceptas esta transferencia.",
+  "linksTitle": "Enlaces a otros sitios web",
+  "links": "El Portal puede enlazar a otros sitios, como Zoom o formularios externos. No somos responsables de sus prácticas de privacidad. Lee sus políticas.",
+  "changesTitle": "Cambios en esta Política",
+  "changes": "Podemos actualizar esta Política. Los cambios importantes entran en vigor al publicarse y se actualizará la fecha de «Última modificación». Si un cambio afecta cómo tratamos la información de menores, volveremos a pedir permiso parental cuando la ley lo exija. Si sigues usando el Portal después de un cambio, se entiende que lo aceptas.",
+  "contactTitle": "Contáctanos",
+  "contact": "¿Tienes preguntas o solicitudes para revisar, corregir o eliminar información? Contáctanos:",
+  "email": "Correo electrónico",
+  "telephone": "Teléfono",
+  "contactLink": "También puedes usar nuestra página de contacto."
+}

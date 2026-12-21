@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import toast from "react-hot-toast";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -30,10 +31,7 @@ import { cn, formatDateAdmin } from "@/lib/utils";
 import { updateTicketStatus } from "@/lib/actions/ticket/server.actions";
 import {
   ONGOING_TICKET_STATUSES,
-  TICKET_CATEGORY_LABELS,
   TICKET_STATUSES,
-  TICKET_STATUS_LABELS,
-  TICKET_URGENCY_LABELS,
   type Ticket,
   type TicketStatus,
   type TicketUrgency,
@@ -62,6 +60,8 @@ function submitterName(ticket: Ticket) {
 }
 
 export default function TicketList({ initialTickets }: { initialTickets: Ticket[] }) {
+  const t = useTranslations("adminOps.tickets");
+  const label = useTranslations("adminOps.ticketLabels");
   const [tickets, setTickets] = useState(initialTickets);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ongoing");
   const [search, setSearch] = useState("");
@@ -100,11 +100,11 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
     setTickets((current) => current.map((t) => (t.id === ticketId ? { ...t, status } : t)));
     try {
       await updateTicketStatus(ticketId, status);
-      toast.success(`Ticket marked ${TICKET_STATUS_LABELS[status].toLowerCase()}`);
+      toast.success(t("updated", { status: label(`status.${status}`) }));
     } catch (error) {
       console.error("Failed to update ticket status:", error);
       setTickets(previous);
-      toast.error("Failed to update ticket status");
+      toast.error(t("updateError"));
     } finally {
       setUpdatingId(null);
     }
@@ -122,7 +122,7 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
       <SelectContent>
         {TICKET_STATUSES.map((status) => (
           <SelectItem key={status} value={status}>
-            {TICKET_STATUS_LABELS[status]}
+            {label(`status.${status}`)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -133,11 +133,11 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
-          {ongoingCount} ongoing {ongoingCount === 1 ? "ticket" : "tickets"}
+          {t("ongoingCount", { count: ongoingCount })}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
-            placeholder="Search subject, description, or submitter"
+            placeholder={t("search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="sm:w-72"
@@ -147,13 +147,13 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ongoing">Ongoing</SelectItem>
+              <SelectItem value="ongoing">{t("ongoing")}</SelectItem>
               {TICKET_STATUSES.map((status) => (
                 <SelectItem key={status} value={status}>
-                  {TICKET_STATUS_LABELS[status]}
+                  {label(`status.${status}`)}
                 </SelectItem>
               ))}
-              <SelectItem value="all">All tickets</SelectItem>
+              <SelectItem value="all">{t("all")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -163,19 +163,19 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Submitted</TableHead>
-              <TableHead>Subject</TableHead>
-              <TableHead>Submitter</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Urgency</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t("submitted")}</TableHead>
+              <TableHead>{t("subject")}</TableHead>
+              <TableHead>{t("submitter")}</TableHead>
+              <TableHead>{t("category")}</TableHead>
+              <TableHead>{t("urgency")}</TableHead>
+              <TableHead>{t("status")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visibleTickets.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                  No tickets match these filters.
+                  {t("noMatches")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -200,11 +200,11 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
                     )}
                   </TableCell>
                   <TableCell className="max-w-[200px] truncate text-sm">
-                    {TICKET_CATEGORY_LABELS[ticket.category]}
+                    {label(`category.${ticket.category}`)}
                   </TableCell>
                   <TableCell>
                     <Badge className={URGENCY_STYLES[ticket.urgency]}>
-                      {TICKET_URGENCY_LABELS[ticket.urgency].label}
+                      {label(`urgency.${ticket.urgency}`)}
                     </Badge>
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>{statusSelect(ticket)}</TableCell>
@@ -222,27 +222,29 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
               <DialogHeader>
                 <DialogTitle className="pr-6">{selectedTicket.subject}</DialogTitle>
                 <DialogDescription>
-                  Submitted {formatDateAdmin(selectedTicket.createdAt)} · Ref{" "}
-                  {selectedTicket.id.slice(0, 8)}
+                  {t("reference", {
+                    date: formatDateAdmin(selectedTicket.createdAt),
+                    id: selectedTicket.id.slice(0, 8),
+                  })}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="flex flex-wrap gap-2">
                 <Badge className={URGENCY_STYLES[selectedTicket.urgency]}>
-                  {TICKET_URGENCY_LABELS[selectedTicket.urgency].label} urgency
+                  {t("urgencyBadge", { urgency: label(`urgency.${selectedTicket.urgency}`) })}
                 </Badge>
                 <Badge className={STATUS_STYLES[selectedTicket.status]}>
-                  {TICKET_STATUS_LABELS[selectedTicket.status]}
+                  {label(`status.${selectedTicket.status}`)}
                 </Badge>
               </div>
 
               <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Submitter</dt>
+                <dt className="text-muted-foreground">{t("submitter")}</dt>
                 <dd>
                   {submitterName(selectedTicket)}
                   {selectedTicket.submitter?.role && ` (${selectedTicket.submitter.role})`}
                 </dd>
-                <dt className="text-muted-foreground">Contact</dt>
+                <dt className="text-muted-foreground">{t("contact")}</dt>
                 <dd>
                   {selectedTicket.contactEmail ? (
                     <a
@@ -255,14 +257,14 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
                     "—"
                   )}
                 </dd>
-                <dt className="text-muted-foreground">Category</dt>
-                <dd>{TICKET_CATEGORY_LABELS[selectedTicket.category]}</dd>
-                <dt className="text-muted-foreground">Page</dt>
+                <dt className="text-muted-foreground">{t("category")}</dt>
+                <dd>{label(`category.${selectedTicket.category}`)}</dd>
+                <dt className="text-muted-foreground">{t("page")}</dt>
                 <dd className="break-all">{selectedTicket.pageUrl || "—"}</dd>
               </dl>
 
               <div>
-                <p className="mb-1 text-sm text-muted-foreground">Description</p>
+                <p className="mb-1 text-sm text-muted-foreground">{t("description")}</p>
                 <p
                   className={cn(
                     "whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-sm",
@@ -274,7 +276,7 @@ export default function TicketList({ initialTickets }: { initialTickets: Ticket[
               </div>
 
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Status</span>
+                <span className="text-sm text-muted-foreground">{t("status")}</span>
                 {statusSelect(selectedTicket)}
               </div>
             </>

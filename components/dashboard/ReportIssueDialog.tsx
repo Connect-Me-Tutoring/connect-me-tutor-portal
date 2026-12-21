@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -38,9 +39,7 @@ import {
 import {
   SERIOUS_INCIDENT_FORM_URL,
   TICKET_CATEGORIES,
-  TICKET_CATEGORY_LABELS,
   TICKET_URGENCIES,
-  TICKET_URGENCY_LABELS,
   ticketFormSchema,
   type TicketFormValues,
 } from "@/constants/tickets";
@@ -52,6 +51,8 @@ interface ReportIssueDialogProps {
 }
 
 export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDialogProps) {
+  const t = useTranslations("common.support");
+  const label = useTranslations("adminOps.ticketLabels");
   const pathname = usePathname();
   const [submittedTicketId, setSubmittedTicketId] = useState<string | null>(null);
 
@@ -84,15 +85,13 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
     try {
       const result = await submitTicket(values);
       if (!result.ok) {
-        toast.error(
-          getErrorMessage(result.error, "We couldn't submit your ticket. Please try again."),
-        );
+        toast.error(getErrorMessage(result.error, t("error")));
         return;
       }
       setSubmittedTicketId(result.ticketId);
     } catch (error) {
       console.error("Unable to submit ticket", error);
-      toast.error("We couldn't submit your ticket. Please try again.");
+      toast.error(t("error"));
     }
   };
 
@@ -102,42 +101,42 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
         {submittedTicketId ? (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
             <CheckCircle2 className="h-10 w-10 text-green-600" />
-            <DialogTitle>Ticket submitted</DialogTitle>
+            <DialogTitle>{t("submitted")}</DialogTitle>
             <DialogDescription>
-              Thanks for letting us know. We've emailed you a copy, and our team will follow up
-              there.
+              {t("confirmation")}
               <br />
-              <span className="text-xs">Reference: {submittedTicketId.slice(0, 8)}</span>
+              <span className="text-xs">
+                {t("reference", { id: submittedTicketId.slice(0, 8) })}
+              </span>
             </DialogDescription>
             <Button className="mt-2" onClick={() => onOpenChange(false)}>
-              Close
+              {t("close")}
             </Button>
           </div>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Contact Support</DialogTitle>
-              <DialogDescription>
-                Answer a few quick questions and we&apos;ll open a support ticket for you.
-              </DialogDescription>
+              <DialogTitle>{t("title")}</DialogTitle>
+              <DialogDescription>{t("description")}</DialogDescription>
             </DialogHeader>
 
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Serious incidents only</AlertTitle>
+              <AlertTitle>{t("seriousTitle")}</AlertTitle>
               <AlertDescription>
-                For safety concerns, harassment, misconduct, or other serious incidents, please use
-                the{" "}
-                <a
-                  href={SERIOUS_INCIDENT_FORM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-medium underline"
-                >
-                  serious incident report form
-                  <ExternalLink className="h-3 w-3" />
-                </a>{" "}
-                instead of this ticket form.
+                {t.rich("seriousDescription", {
+                  link: (chunks) => (
+                    <a
+                      href={SERIOUS_INCIDENT_FORM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium underline"
+                    >
+                      {chunks}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ),
+                })}
               </AlertDescription>
             </Alert>
 
@@ -148,17 +147,17 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>1. What is this about?</FormLabel>
+                      <FormLabel>{t("category")}</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value ?? ""}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Choose a category" />
+                            <SelectValue placeholder={t("chooseCategory")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
                           {TICKET_CATEGORIES.map((category) => (
                             <SelectItem key={category} value={category}>
-                              {TICKET_CATEGORY_LABELS[category]}
+                              {label(`category.${category}`)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -173,7 +172,7 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
                   name="urgency"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>2. How much is this affecting you?</FormLabel>
+                      <FormLabel>{t("urgency")}</FormLabel>
                       <FormControl>
                         <RadioGroup
                           onValueChange={field.onChange}
@@ -186,11 +185,9 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
                                 <RadioGroupItem value={urgency} className="mt-0.5" />
                               </FormControl>
                               <FormLabel className="font-normal leading-snug">
-                                <span className="font-medium">
-                                  {TICKET_URGENCY_LABELS[urgency].label}
-                                </span>{" "}
+                                <span className="font-medium">{label(`urgency.${urgency}`)}</span>{" "}
                                 <span className="text-muted-foreground">
-                                  — {TICKET_URGENCY_LABELS[urgency].description}
+                                  — {t(`urgencyDescriptions.${urgency}`)}
                                 </span>
                               </FormLabel>
                             </FormItem>
@@ -207,12 +204,9 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
                   name="subject"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>3. Summarize the issue in one line</FormLabel>
+                      <FormLabel>{t("subject")}</FormLabel>
                       <FormControl>
-                        <Input
-                          placeholder="e.g. Zoom link missing for my Tuesday session"
-                          {...field}
-                        />
+                        <Input placeholder={t("subjectPlaceholder")} {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -224,13 +218,9 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
                   name="description"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>4. What happened?</FormLabel>
+                      <FormLabel>{t("details")}</FormLabel>
                       <FormControl>
-                        <Textarea
-                          rows={5}
-                          placeholder="What were you trying to do, what did you expect, and what happened instead? Include any session dates or names that help us find it."
-                          {...field}
-                        />
+                        <Textarea rows={5} placeholder={t("detailsPlaceholder")} {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -239,10 +229,10 @@ export default function ReportIssueDialog({ open, onOpenChange }: ReportIssueDia
 
                 <DialogFooter className="gap-2">
                   <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                    Cancel
+                    {t("cancel")}
                   </Button>
                   <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting ? "Submitting..." : "Submit ticket"}
+                    {form.formState.isSubmitting ? t("submitting") : t("submit")}
                   </Button>
                 </DialogFooter>
               </form>

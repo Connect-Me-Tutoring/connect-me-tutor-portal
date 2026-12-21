@@ -1,0 +1,454 @@
+{
+  "practiceExtra": [
+    [
+      "This manual contains helpful information for tutors.",
+      "Este manual contiene información útil para los tutores."
+    ],
+    ["Manual that tutors can refer to", "Manual de consulta para tutores"],
+    [
+      "Find answers to common questions asked by tutors.",
+      "Encuentra respuestas a las preguntas frecuentes de los tutores."
+    ],
+    ["Frequently asked questions for tutors.", "Preguntas frecuentes para tutores."],
+    [
+      "This desktop-style walkthrough is best viewed on a larger screen.",
+      "Este recorrido de escritorio se ve mejor en una pantalla grande."
+    ],
+    ["Exit walkthrough", "Salir del recorrido"],
+    ["1 row(s) total.", "1 fila en total."],
+    ["19 resource(s) total.", "19 recursos en total."],
+    ["Rows per page · Page 1 of 1", "Filas por página · Página 1 de 1"],
+    ["Rows per page · Page 1 of 2", "Filas por página · Página 1 de 2"]
+  ],
+  "practiceText": [
+    ["This Week", "Esta semana"],
+    ["Active Sessions", "Sesiones activas"],
+    ["Past Sessions", "Sesiones anteriores"],
+    ["Status", "Estado"],
+    ["Date", "Fecha"],
+    ["Title", "Título"],
+    ["Student", "Estudiante"],
+    ["Duration", "Duración"],
+    ["Meeting Notes", "Notas de reunión"],
+    ["Complete", "Completada"],
+    ["Active", "Activa"],
+    ["Tutoring Session with Jordan Lee", "Sesión de tutoría con Jordan Lee"],
+    ["1 hr", "1 h"],
+    ["View Session Notes", "Ver notas de sesión"],
+    ["Meeting", "Reunión"],
+    ["Session Exit Form", "Formulario de cierre de sesión"],
+    ["Actions", "Acciones"],
+    ["Edit Session", "Editar sesión"],
+    ["Request Substitute", "Solicitar sustituto"],
+    ["Cancel", "Cancelar"],
+    ["Rows per page", "Filas por página"],
+    ["Page 1 of 1", "Página 1 de 1"],
+    ["The session did not happen", "La sesión no ocurrió"],
+    ["I have a question or a concern", "Tengo una pregunta o inquietud"],
+    ["My student knows about our next class", "Mi estudiante sabe cuándo es nuestra próxima clase"],
+    ["Submit", "Enviar"],
+    ["My Students", "Mis estudiantes"],
+    ["Start Date", "Fecha de inicio"],
+    ["Student Name", "Nombre del estudiante"],
+    ["Availability", "Disponibilidad"],
+    ["Subjects", "Materias"],
+    ["Student Email", "Correo del estudiante"],
+    ["Parent Email", "Correo del padre"],
+    ["Parent Phone", "Teléfono del padre"],
+    ["View Availabilities", "Ver disponibilidad"],
+    ["Math", "Matemáticas"],
+    ["Science", "Ciencias"],
+    ["Update Your Profile", "Actualiza tu perfil"],
+    [
+      "Keep your profile information up to date to help others connect with you more effectively",
+      "Mantén tu perfil actualizado para facilitar la conexión con otras personas"
+    ],
+    ["Availability Schedule", "Horario de disponibilidad"],
+    [
+      "Set your available days and times for meetings or sessions",
+      "Indica los días y horas disponibles para reuniones o sesiones"
+    ],
+    ["Day", "Día"],
+    ["Monday", "Lunes"],
+    ["Start Time", "Hora de inicio"],
+    ["End Time", "Hora de fin"],
+    ["Add Time Slot", "Añadir horario"],
+    ["Subjects of Interest", "Materias de interés"],
+    ["Languages Spoken", "Idiomas hablados"],
+    ["Mathematics", "Matemáticas"],
+    ["English", "Inglés"],
+    ["Update Profile", "Actualizar perfil"],
+    ["Tutor Resources", "Recursos para tutores"],
+    ["Description", "Descripción"],
+    ["Link", "Enlace"],
+    ["Type", "Tipo"],
+    ["Subject", "Materia"],
+    ["Open Resource", "Abrir recurso"],
+    ["My Hours", "Mis horas"],
+    ["Card Layout", "Vista de tarjetas"],
+    ["Unified Table", "Tabla unificada"],
+    ["Hours Summary", "Resumen de horas"],
+    ["Session Hours", "Horas de sesiones"],
+    ["Event Hours", "Horas de eventos"],
+    ["Total Hours", "Horas totales"],
+    ["Students", "Estudiantes"],
+    ["Events", "Eventos"],
+    ["Summary", "Resumen"],
+    ["Hours", "Horas"],
+    ["Filter sessions...", "Filtrar sesiones..."],
+    ["Filter students...", "Filtrar estudiantes..."],
+    ["Filter resources...", "Filtrar recursos..."],
+    ["Session actions", "Acciones de sesión"],
+    ["Remove student pairing", "Eliminar emparejamiento"],
+    ["Collapse sidebar", "Contraer barra lateral"],
+    ["Practice tutor navigation", "Navegación de práctica"],
+    ["SEF Submitted", "SEF enviado"],
+    ["SEF Due 08/20", "SEF vence el 20/08"],
+    [
+      "Reviewed integer operations and practiced two-step equations. Jordan completed the examples independently.",
+      "Repasamos operaciones con enteros y practicamos ecuaciones de dos pasos. Jordan completó los ejemplos de forma independiente."
+    ],
+    ["Biweekly Meeting Attendance", "Asistencia a reunión quincenal"],
+    [
+      "Add topics and subjects you're passionate about or knowledgeable in",
+      "Añade temas y materias que te interesan o dominas"
+    ],
+    [
+      "List the languages you can communicate in",
+      "Indica los idiomas en los que puedes comunicarte"
+    ],
+    ["e.g., Mathematics, Physics, Literature", "p. ej., Matemáticas, Física, Literatura"],
+    ["e.g., English, Spanish, French", "p. ej., Inglés, Español, Francés"],
+    [
+      "A compilation of K–8 Khan Academy math curriculum for targeted practice questions.",
+      "Una recopilación de ejercicios de matemáticas de Khan Academy para los grados K–8."
+    ],
+    [
+      "ELA lessons, projects, videos, and educator tools across a range of topics.",
+      "Lecciones de lengua, proyectos, videos y herramientas educativas sobre diversos temas."
+    ],
+    [
+      "Downloadable worksheets and lesson plans for targeted practice.",
+      "Hojas de trabajo y planes de clase descargables para practicar."
+    ],
+    ["Worksheet/practice questions", "Hojas de trabajo y ejercicios"],
+    ["Activities, Lesson Plans, Videos", "Actividades, planes de clase y videos"],
+    ["Activities, Lesson Plans", "Actividades y planes de clase"],
+    ["Math, Science", "Matemáticas, Ciencias"],
+    ["Tutor Handbook", "Guía del tutor"],
+    ["Tutor Manual", "Manual del tutor"],
+    ["Tutor FAQs", "Preguntas frecuentes para tutores"],
+    [
+      "This handbook covers expectations, policy, attendance, and other necessary information for tutors.",
+      "Esta guía cubre las expectativas, políticas, asistencia y otra información para tutores."
+    ],
+    ["Read before your first tutoring session!", "¡Lee antes de tu primera sesión!"],
+    [
+      "This manual contains helpful information for tutors.",
+      "Este manual contiene información útil para tutores."
+    ],
+    ["Manual that tutors can refer to", "Manual de consulta para tutores"],
+    [
+      "Find answers to common questions asked by tutors.",
+      "Encuentra respuestas a preguntas comunes de tutores."
+    ],
+    ["Frequently asked questions for tutors.", "Preguntas frecuentes para tutores."],
+    ["Open {title}", "Abrir {title}"],
+    ["{count} rows", "{count} filas"],
+    ["{count} resources", "{count} recursos"],
+    ["Page {page} of {total}", "Página {page} de {total}"],
+    ["August 11, 2026 at 4:00 PM EDT", "11 de agosto de 2026 a las 4:00 p. m. EDT"],
+    ["August 18, 2026 at 4:00 PM EDT", "18 de agosto de 2026 a las 4:00 p. m. EDT"]
+  ],
+  "walkthrough": {
+    "back": "Atrás",
+    "next": "Siguiente",
+    "nextProgress": "Siguiente ({current} de {total})",
+    "nextModule": "Siguiente módulo",
+    "steps": {
+      "welcome": {
+        "title": "Recorrido por el portal de tutores",
+        "content": "Esta simulación utiliza datos de ejemplo. No se guarda nada del recorrido."
+      },
+      "dashboard": {
+        "title": "Panel",
+        "content": "Aquí aparecen tus sesiones activas, con el enlace, el formulario de cierre y las acciones."
+      },
+      "open-actions": {
+        "title": "Abrir acciones de sesión",
+        "content": "Selecciona el botón de tres puntos."
+      },
+      "actions-menu": {
+        "title": "Acciones de sesión",
+        "content": "Estas opciones permiten editar, solicitar un sustituto o cancelar una sesión. Solicita sustitutos al menos 24 horas antes."
+      },
+      "open-exit-form": {
+        "title": "Abrir el formulario de cierre",
+        "content": "Selecciona el botón SEF de la sesión."
+      },
+      "submit-exit-form": {
+        "title": "Enviar el formulario de cierre",
+        "content": "El formulario de práctica ya está completo. Envíalo para continuar. Las horas se registran a partir de las sesiones completadas y sus formularios."
+      },
+      "open-students": {
+        "title": "Abrir Mis estudiantes",
+        "content": "Selecciona Mis estudiantes."
+      },
+      "student-contacts": {
+        "title": "Contacto del estudiante y del padre",
+        "content": "Si alguien falta, espera cinco minutos, llama al padre al número indicado, envía un mensaje si no responde y espera hasta 15 minutos en total."
+      },
+      "open-profile": { "title": "Abrir Perfil", "content": "Selecciona Perfil." },
+      "profile-form": {
+        "title": "Mantén tu perfil actualizado",
+        "content": "Actualiza tu disponibilidad, materias e idiomas cuando cambien. Connect Me usa esta información para asignar tutores."
+      },
+      "open-resources": { "title": "Abrir Recursos", "content": "Selecciona Recursos." },
+      "resource-list": {
+        "title": "Recursos para tutores",
+        "content": "Consulta la tabla cuando el estudiante no tenga tarea. Aquí encontrarás el manual, la guía del portal y las preguntas frecuentes."
+      },
+      "open-hours": { "title": "Abrir Mis horas", "content": "Selecciona Mis horas." },
+      "hours-summary": {
+        "title": "Revisar tus horas de voluntariado",
+        "content": "Consulta tus horas de tutoría y eventos. Los totales del recorrido son datos de ejemplo."
+      },
+      "finish": {
+        "title": "Recorrido completado",
+        "content": "Has revisado las tareas de tutoría incluidas en la orientación."
+      }
+    }
+  },
+  "slideControls": {
+    "label": "Orientación para nuevos tutores",
+    "slides": "Diapositivas de orientación",
+    "loadError": "No se pudo cargar esta diapositiva.",
+    "checkConnection": "Comprueba tu conexión e inténtalo de nuevo.",
+    "retry": "Reintentar diapositiva",
+    "slideNumber": "Diapositiva {current} de {total} de orientación de tutores de Connect Me",
+    "previous": "Diapositiva anterior",
+    "next": "Siguiente diapositiva",
+    "controls": "Controles de orientación",
+    "nextModule": "Siguiente módulo",
+    "restart": "Reiniciar orientación",
+    "exitFullscreen": "Salir de pantalla completa",
+    "enterFullscreen": "Entrar en pantalla completa"
+  },
+  "slideshow": {
+    "orientation": "Orientación",
+    "title": "Presentación de orientación",
+    "description": "Revisa las políticas de Connect Me, las expectativas para tutores y las preguntas frecuentes."
+  },
+  "landing": {
+    "title": "Orientación para Nuevos Tutores",
+    "previewDescription": "Obtén una vista previa de la experiencia de orientación disponible para los tutores.",
+    "optionalDescription": "Repasa tus conocimientos con estos módulos cuando quieras. Tu acceso al portal no se verá afectado.",
+    "requiredDescription": "Completa cada módulo antes de tu primera sesión de tutoría.",
+    "modulesHeading": "Módulos de Orientación",
+    "moduleLabel": "Módulo {number}",
+    "modules": {
+      "slideshow": {
+        "title": "Presentación de Orientación",
+        "description": "Repasa las políticas, expectativas y preguntas frecuentes de Connect Me.",
+        "action": "Ver presentación"
+      },
+      "portalWalkthrough": {
+        "title": "Recorrido por el Portal",
+        "description": "Sigue un recorrido guiado por las herramientas y funciones que utilizarás como tutor.",
+        "action": "Iniciar recorrido"
+      },
+      "experiencedTutor": {
+        "title": "Ejemplos de Tutores Experimentados",
+        "description": "Observa situaciones reales de tutoría, identifica estrategias de enseñanza eficaces y reflexiona sobre cómo aplicarlas.",
+        "action": "Ver videos de capacitación"
+      },
+      "quiz": {
+        "title": "Evaluación de Conocimientos",
+        "description": "Completa un breve cuestionario para reforzar los detalles más importantes de la orientación.",
+        "action": "Realizar evaluación"
+      }
+    }
+  },
+  "training": {
+    "title": "Ejemplos de Tutores Experimentados",
+    "description": "Observa situaciones reales de tutoría y reflexiona sobre las decisiones de enseñanza que hay detrás de ellas.",
+    "completed": "Completado",
+    "videoLabel": "Video de capacitación: {title}",
+    "videoError": "Este clip no se puede cargar. Refresca la página y vuelve a intentarlo.",
+    "browserError": "Tu navegador no soporta video embebido.",
+    "transcript": "Transcripción del video",
+    "reflection": {
+      "heading": "Reflexión Personal",
+      "question": "Pregunta de reflexión",
+      "yourReflection": "Tu reflexión",
+      "placeholder": "Escribe tu respuesta aquí...",
+      "submit": "Presentar respuesta",
+      "submitted": "Respuesta presentada. Continúe cuando esté listo.",
+      "locked": "Cuidado con el clip completo para desbloquear el reflejo.",
+      "replayNotice": "Puedes repetir cualquier parte que ya hayas visto."
+    },
+    "previousClip": "Clip anterior",
+    "nextClip": "Siguiente clip",
+    "nextModule": "Siguiente módulo",
+    "clipLibrary": "Biblioteca de clips",
+    "clipCount": "Video {current} de {total}",
+    "clips": {
+      "productive-wait-time": {
+        "title": "Tiempo de espera productivo",
+        "duration": "35 s",
+        "reflectionPrompt": "¿Qué hizo bien el tutor para establecer expectativas claras para el estudiante antes de comenzar el período de trabajo en silencio, y cómo podrías utilizar ese enfoque en tus propias sesiones?",
+        "transcript": [
+          {
+            "speaker": "Tutor",
+            "text": "Muy bien, aquí está la pregunta. Avísame si necesitas ayuda y te ayudaré."
+          },
+          { "speaker": "Student", "text": "Está bien." },
+          { "speaker": "Tutor", "text": "¿Necesitas ayuda?" },
+          { "speaker": "Student", "text": "Sí." },
+          {
+            "speaker": "Tutor",
+            "text": "Sí. Básicamente, lo que vamos a hacer es intentar escribirlo. Primero, solo tenemos que dejar la N en un lado. N es la variable. Después, tenemos que dejar un número en el otro lado, de modo que N sea igual a algo, ¿verdad?"
+          },
+          { "speaker": "Student", "text": "Sí." },
+          { "speaker": "Tutor", "text": "Porque queremos averiguar cuánto vale N." }
+        ]
+      },
+      "check-and-release": {
+        "title": "Comprobar la comprensión",
+        "duration": "36 s",
+        "reflectionPrompt": "¿Qué hizo el tutor para comprobar si el estudiante estaba entendiendo el problema y estaba listo para continuar? ¿Qué señales buscarías en tus propios estudiantes para saber que están listos para avanzar?",
+        "transcript": [
+          {
+            "speaker": "Tutor",
+            "text": "Sí. Para este ejercicio, queremos eliminar esta mitad de N negativa. Podemos hacerlo sumando una mitad de N a cada lado. ¿Eso te ayuda un poco?"
+          },
+          { "speaker": "Student", "text": "Sí, me ayudó." },
+          {
+            "speaker": "Tutor",
+            "text": "Ahora, si sumamos 0.5N a cada lado, tendremos 2 porque eliminamos la mitad de N negativa. Dos es igual a... y luego tenemos que sumar una mitad de N aquí, así que tenemos tres y medio N más 16. ¿Quieres continuar con esto?"
+          },
+          { "speaker": "Student", "text": "Sí." },
+          { "speaker": "Tutor", "text": "Está bien." }
+        ]
+      },
+      "diagnose-student-thinking": {
+        "title": "Comprender el razonamiento del estudiante",
+        "duration": "43 s",
+        "reflectionPrompt": "¿Qué beneficio observaste al comenzar desde el principio en lugar de juzgar la respuesta del estudiante, y cómo podría cambiar esa manera de empezar la dinámica de tus propias sesiones?",
+        "transcript": [
+          { "speaker": "Student", "text": "Obtuve 0.8125 para A." },
+          {
+            "speaker": "Tutor",
+            "text": "Sí. ¿Puedes mostrarme cómo lo obtuviste? ¿Qué hiciste primero?"
+          },
+          { "speaker": "Student", "text": "Primero, resté 5 de ambos lados." },
+          {
+            "speaker": "Tutor",
+            "text": "Bien. Entonces teníamos 4A y después restamos 5, ¿verdad? ¿Qué obtuviste después?"
+          },
+          { "speaker": "Student", "text": "Después, obtuve 4A igual a menos 3 más 3.25A." },
+          { "speaker": "Tutor", "text": "Eso es correcto." }
+        ]
+      },
+      "target-the-misconception": {
+        "title": "Practicar habilidades fundamentales",
+        "duration": "1 min 2 s",
+        "reflectionPrompt": "¿Por qué relacionó el tutor el éxito con la pregunta más sencilla con el problema original, y cómo ayudaría aplicar esa estrategia en tus sesiones a desarrollar la confianza del estudiante?",
+        "transcript": [
+          {
+            "speaker": "Tutor",
+            "text": "Además, como comentario aparte, ¿alguna vez has intentado algo como esto? Si tienes 3X más 4Y más 2X más Y, ¿sabrías simplificarlo? Si te pidiera combinar los términos semejantes, ¿sabrías hacerlo?"
+          },
+          { "speaker": "Student", "text": "Sí. Sería 5X más 5Y." },
+          {
+            "speaker": "Tutor",
+            "text": "Exactamente. ¿Y ves cómo 5X y 5Y, incluso después de simplificarlos, siguen siendo términos separados?"
+          },
+          { "speaker": "Student", "text": "Sí." },
+          {
+            "speaker": "Tutor",
+            "text": "Porque no son iguales, ¿verdad? X e Y pueden representar cosas diferentes. Si X fuera 1 e Y fuera 2, no tendría sentido sumarlos, ¿verdad?"
+          },
+          { "speaker": "Student", "text": "Correcto." },
+          { "speaker": "Tutor", "text": "Porque representan cosas diferentes." }
+        ]
+      },
+      "use-guided-analogy": {
+        "title": "Corrección guiada de errores",
+        "duration": "43 s",
+        "reflectionPrompt": "¿Qué hizo que esta analogía fuera eficaz para ayudar al estudiante a corregir su propio error, y cómo podrías utilizar analogías similares para aclarar conceptos equivocados en tus sesiones?",
+        "transcript": [
+          { "speaker": "Student", "text": "4A más menos 4A sería A." },
+          {
+            "speaker": "Tutor",
+            "text": "Bueno, si tenemos un número, elijamos uno cualquiera: ¿cuánto da un número más su versión negativa?"
+          },
+          { "speaker": "Student", "text": "Cero." },
+          {
+            "speaker": "Tutor",
+            "text": "Sí. Entonces ahora solo tenemos cero, y este 3 de aquí es positivo. Tenemos 3 más cero, pero no necesitamos escribir el cero, ¿verdad? Se cancelan entre sí. Si quieres, podemos escribirlo de esta manera y reorganizar los términos: 4A menos 4A más 3. Obviamente, 4A menos 4A es cero, así que solo queda 3, ¿verdad?"
+          },
+          { "speaker": "Student", "text": "Correcto." },
+          { "speaker": "Tutor", "text": "Entonces ahora tenemos 3." }
+        ]
+      },
+      "near-miss-to-success": {
+        "title": "Ayudar al estudiante a corregirse",
+        "duration": "26 s",
+        "reflectionPrompt": "¿Qué hizo el tutor para ayudar al estudiante a reconocer y corregir una respuesta casi correcta sin darle la solución, y cómo podrías utilizar ese enfoque para que el estudiante siga siendo responsable de su propio aprendizaje?",
+        "transcript": [
+          {
+            "speaker": "Tutor",
+            "text": "Sí, estás muy, muy cerca. Entonces dividimos ambos lados entre menos 0.75, ¿verdad?"
+          },
+          { "speaker": "Student", "text": "Ajá." },
+          {
+            "speaker": "Tutor",
+            "text": "¿Cuánto es 3 dividido entre menos 0.75? Dijiste que era menos 4, ¿verdad?"
+          },
+          { "speaker": "Student", "text": "Correcto." },
+          { "speaker": "Tutor", "text": "Entonces, menos 4, pero aquí no hay ninguna A." },
+          { "speaker": "Student", "text": "Ah, menos 4 es igual a A." },
+          { "speaker": "Tutor", "text": "Sí, sí, sí. ¿Tiene sentido?" },
+          { "speaker": "Student", "text": "Sí." },
+          { "speaker": "Tutor", "text": "Sí. Entonces, menos 4 es igual a A." }
+        ]
+      },
+      "normalize-uncertainty": {
+        "title": "El valor de esforzarse ante las dificultades",
+        "duration": "19 s",
+        "reflectionPrompt": "¿Cómo respondió el tutor cuando el estudiante se disculpó por estar confundido, y cómo podría una respuesta similar ayudar a los estudiantes a sentirse más cómodos al aprender de sus errores?",
+        "transcript": [
+          {
+            "speaker": "Student",
+            "text": "Ay, Dios mío. Lo siento. Mi cerebro ahora mismo está..."
+          },
+          { "speaker": "Tutor", "text": "No te preocupes. No te preocupes." },
+          {
+            "speaker": "Tutor",
+            "text": "Sí, es bueno que no sepas algo porque estamos aprendiendo, ¿verdad? Es mejor que repasar solamente cosas que ya sabes."
+          },
+          { "speaker": "Student", "text": "Sí." }
+        ]
+      },
+      "plan-follow-up": {
+        "title": "Seguimiento después de la sesión",
+        "duration": "17 s",
+        "reflectionPrompt": "¿Qué hizo el tutor para que el trabajo de la sesión siguiera siendo útil después de terminar la llamada, y qué tipo de seguimiento podrías ofrecer para apoyar la práctica y retención del estudiante?",
+        "transcript": [
+          {
+            "speaker": "Tutor",
+            "text": "Sí. Si quieres, puedo escribir todo esto y después enviarte una foto o algo parecido."
+          },
+          { "speaker": "Student", "text": "Está bien." },
+          { "speaker": "Tutor", "text": "Pero sí. Muy bien. ¿Ahora tiene un poco más de sentido?" },
+          { "speaker": "Student", "text": "Sí. Ajá." }
+        ]
+      }
+    },
+    "speakers": {
+      "tutor": "Tutor",
+      "student": "Estudiante"
+    }
+  }
+}

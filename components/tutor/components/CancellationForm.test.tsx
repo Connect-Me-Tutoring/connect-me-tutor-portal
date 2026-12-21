@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IntlWrapper } from "@/lib/test-utils/intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Profile, Session } from "@/types";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -27,6 +28,8 @@ function renderForm(
         onClose={onClose}
       />
     </AlertDialog>,
+
+    { wrapper: IntlWrapper },
   );
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
   return onClose;

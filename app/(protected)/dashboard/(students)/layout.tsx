@@ -1,4 +1,5 @@
 import { Inter } from "next/font/google";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 
 import { redirect } from "next/navigation";
 
@@ -9,10 +10,9 @@ import { endOfWeek, startOfWeek } from "date-fns";
 import { getMeetings } from "@/lib/actions/meeting/server.actions";
 const inter = Inter({ subsets: ["latin"] });
 
-export const metadata = {
-  title: "Dashboard | Connect Me",
-  description: "Instructors can create courses here",
-};
+export async function generateMetadata() {
+  return { title: await localizedPageTitle("dashboard") };
+}
 
 export default async function Layout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

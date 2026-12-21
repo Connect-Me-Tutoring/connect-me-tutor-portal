@@ -1,5 +1,6 @@
 import React from "react";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { formatSessionDate, formatSessionDuration } from "@/lib/utils";
 import { Session, Meeting } from "@/types";
 import type { SessionExitFormOutcome } from "@/lib/session-exit-form";
@@ -104,21 +105,22 @@ const ActiveSessionsTable = ({
 }: any) => {
   const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
-
+  const t = useTranslations("tutorSessions.tables");
+  const ui = useTranslations("common.uiLabels");
   return (
     <>
       <div className="hidden md:block w-full">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Status</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Title</TableHead>
-              <TableHead>Student</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Meeting</TableHead>
-              <TableHead>Session Exit Form</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead>{t("common.columns.status")}</TableHead>
+              <TableHead>{t("common.columns.date")}</TableHead>
+              <TableHead>{t("common.columns.title")}</TableHead>
+              <TableHead>{t("common.columns.student")}</TableHead>
+              <TableHead>{t("common.columns.duration")}</TableHead>
+              <TableHead>{t("common.columns.meeting")}</TableHead>
+              <TableHead>{t("common.columns.sessionExitForm")}</TableHead>
+              <TableHead>{t("common.columns.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -129,7 +131,10 @@ const ActiveSessionsTable = ({
                 </TableCell>
                 <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
-                  Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                  {t("common.sessionTitle", {
+                    firstName: session.student?.firstName ?? "",
+                    lastName: session.student?.lastName ?? "",
+                  })}
                 </TableCell>
                 <TableCell>
                   {session.student?.firstName} {session.student?.lastName}
@@ -142,10 +147,12 @@ const ActiveSessionsTable = ({
                       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-connect-me-blue-2 transition-colors"
                     >
                       <Video className="h-4 w-4" />
-                      Meeting
+                      {t("common.meetingLinkLabel")}
                     </button>
                   ) : (
-                    <span className="text-sm text-muted-foreground/50">N/A</span>
+                    <span className="text-sm text-muted-foreground/50">
+                      {t("common.noMeetingLink")}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -154,13 +161,13 @@ const ActiveSessionsTable = ({
                 <TableCell className="flex content-center">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="Session actions">
+                      <Button variant="ghost" size="icon" aria-label={ui("sessionActions")}>
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
                       <DropdownMenuGroup>
-                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
                         <EditSessionForm
                           session={session}
                           meetings={meetings}
@@ -173,7 +180,7 @@ const ActiveSessionsTable = ({
                           }
                         >
                           <UserRoundPlus className="h-4 w-4 mr-2" />
-                          Request Substitute
+                          {t("common.requestSubstitute")}
                         </DropdownMenuItem>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
@@ -183,7 +190,7 @@ const ActiveSessionsTable = ({
                               }}
                             >
                               <CalendarX className="h-4 w-4 mr-2" />
-                              Cancel
+                              {t("active.cancelDialog.trigger")}
                             </DropdownMenuItem>
                           </AlertDialogTrigger>
                           <CancellationForm
@@ -202,9 +209,9 @@ const ActiveSessionsTable = ({
         </Table>
 
         <div className="mt-4 hidden md:flex justify-between items-center">
-          <span>{TC.filteredSessions.length} row(s) total.</span>
+          <span>{t("common.pagination.rowsTotal", { count: TC.filteredSessions.length })}</span>
           <div className="flex items-center space-x-2">
-            <span>Rows per page</span>
+            <span>{t("common.pagination.rowsPerPage")}</span>
             <Select
               value={TC.rowsPerPageActiveSessions.toString()}
               onValueChange={handleRowsPerPageChange}
@@ -219,7 +226,10 @@ const ActiveSessionsTable = ({
               </SelectContent>
             </Select>
             <span>
-              Page {TC.currentPageActiveSessions} of {totalPages}
+              {t("common.pagination.page", {
+                current: TC.currentPageActiveSessions,
+                total: totalPages,
+              })}
             </span>
             <div className="flex space-x-1">
               <Button
@@ -264,7 +274,10 @@ const ActiveSessionsTable = ({
           <MobileCard key={session.id}>
             <div className="flex justify-between items-start gap-2">
               <div className="font-medium text-sm">
-                Tutoring Session with {session.student?.firstName} {session.student?.lastName}
+                {t("common.sessionTitle", {
+                  firstName: session.student?.firstName ?? "",
+                  lastName: session.student?.lastName ?? "",
+                })}
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
@@ -272,7 +285,9 @@ const ActiveSessionsTable = ({
               {formatSessionDate(session.date, timeZone)}
             </div>
             <div className="text-sm space-y-1">
-              <div>Duration: {formatSessionDuration(session.duration)}</div>
+              <div>
+                {t("common.columns.duration")}: {formatSessionDuration(session.duration)}
+              </div>
               <div>
                 {session?.meeting?.meetingId ? (
                   <button
@@ -280,10 +295,12 @@ const ActiveSessionsTable = ({
                     className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-connect-me-blue-2 transition-colors"
                   >
                     <Video className="h-4 w-4" />
-                    Meeting
+                    {t("common.meetingLinkLabel")}
                   </button>
                 ) : (
-                  <span className="text-sm text-muted-foreground/50">No meeting link</span>
+                  <span className="text-sm text-muted-foreground/50">
+                    {t("common.noMeetingLinkMobile")}
+                  </span>
                 )}
               </div>
             </div>
@@ -293,13 +310,13 @@ const ActiveSessionsTable = ({
             <div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Session actions">
+                  <Button variant="ghost" size="icon" aria-label={ui("sessionActions")}>
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
                   <DropdownMenuGroup>
-                    <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                    <DropdownMenuLabel>{t("common.columns.actions")}</DropdownMenuLabel>
                     <EditSessionForm
                       session={session}
                       meetings={meetings}
@@ -310,7 +327,7 @@ const ActiveSessionsTable = ({
                       onClick={() => (window.location.href = "https://forms.gle/AC4an7K6NSNumDwKA")}
                     >
                       <UserRoundPlus className="h-4 w-4 mr-2" />
-                      Request Substitute
+                      {t("common.requestSubstitute")}
                     </DropdownMenuItem>
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
@@ -320,7 +337,7 @@ const ActiveSessionsTable = ({
                           }}
                         >
                           <CalendarX className="h-4 w-4 mr-2" />
-                          Cancel
+                          {t("active.cancelDialog.trigger")}
                         </DropdownMenuItem>
                       </AlertDialogTrigger>
                       <CancellationForm

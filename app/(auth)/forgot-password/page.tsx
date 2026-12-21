@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useState, useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
 
@@ -40,6 +41,8 @@ export default function ForgotPasswordPage() {
   const isLoading = status !== "idle";
   const secondsLeft = resendAfter > 0 ? Math.max(1, Math.ceil((resendAfter - now) / 1000)) : 0;
   const supabase = createClient();
+  const t = useTranslations("auth.forgotPassword");
+  const tCommon = useTranslations("auth.common");
 
   useEffect(() => {
     if (resendAfter <= Date.now()) return;
@@ -83,7 +86,7 @@ export default function ForgotPasswordPage() {
         if (outcome.waitSeconds) setResendAfter(Date.now() + outcome.waitSeconds * 1000);
         toast(otpSendErrorMessage(outcome)!);
       } else {
-        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+        toast.success(t("toasts.otpSentIfExists"));
       }
     } catch (error) {
       setErrorMessage(sendCodeErrorMessage(error));
@@ -103,7 +106,7 @@ export default function ForgotPasswordPage() {
       // Load with the newly persisted session cookies, without a push/refresh race.
       window.location.assign("/set-password");
     } catch (error) {
-      setErrorMessage(passwordResetError(error, "We couldn't verify the code. Please try again."));
+      setErrorMessage(passwordResetError(error, t("errors.verifyFailed")));
       pending.current = false;
       setStatus("idle");
     }
@@ -124,7 +127,7 @@ export default function ForgotPasswordPage() {
               {!isEmailSent ? (
                 <>
                   <div className="flex flex-col gap-3">
-                    <h1 className="text-2xl text-center font-bold">Forgot Password</h1>
+                    <h1 className="text-2xl text-center font-bold">{t("title")}</h1>
                   </div>
                   <Form {...emailForm}>
                     <form
@@ -137,16 +140,13 @@ export default function ForgotPasswordPage() {
                         name="email"
                         render={({ field }) => (
                           <FormItem>
-                            <FormDescription>
-                              No worries! Just enter the email associated with your account to reset
-                              your password
-                            </FormDescription>
+                            <FormDescription>{t("description")}</FormDescription>
                             <FormControl>
                               <Input
                                 type="email"
                                 autoComplete="email"
-                                aria-label="Email address"
-                                placeholder="youremail@example.com"
+                                aria-label={t("emailAriaLabel")}
+                                placeholder={tCommon("emailPlaceholder")}
                                 disabled={isLoading}
                                 {...field}
                               />
@@ -163,10 +163,10 @@ export default function ForgotPasswordPage() {
                         disabled={isLoading || resendAfter > 0}
                       >
                         {status === "sending"
-                          ? "Sending..."
+                          ? t("sending")
                           : resendAfter > 0
-                            ? `Try again in ${secondsLeft}s`
-                            : "Reset Password"}
+                            ? t("tryAgainIn", { seconds: secondsLeft })
+                            : tCommon("resetPassword")}
                       </Button>
                     </form>
                   </Form>
@@ -174,10 +174,9 @@ export default function ForgotPasswordPage() {
               ) : (
                 <>
                   <div className="flex flex-col gap-3 text-center">
-                    <h1 className="text-xl sm:text-2xl font-bold">Enter Verification Code</h1>
+                    <h1 className="text-xl sm:text-2xl font-bold">{t("verifyTitle")}</h1>
                     <p className="text-sm text-muted-foreground">
-                      If an account exists for {emailForReset}, a code is on its way. Enter the code
-                      from the latest email.
+                      {t("verifyDescription", { email: emailForReset })}
                     </p>
                   </div>
                   <Form {...tokenForm} key="otp-form">
@@ -191,11 +190,11 @@ export default function ForgotPasswordPage() {
                         name="token"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>One-Time Password</FormLabel>
+                            <FormLabel>{t("otpLabel")}</FormLabel>
                             <FormControl>
                               <Input
                                 type="text"
-                                placeholder="Enter your 6-digit code"
+                                placeholder={t("otpPlaceholder")}
                                 inputMode="numeric"
                                 autoComplete="one-time-code"
                                 disabled={isLoading}
@@ -211,7 +210,7 @@ export default function ForgotPasswordPage() {
                         className="w-full bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
                         disabled={isLoading}
                       >
-                        {status === "verifying" ? "Verifying..." : "Verify code"}
+                        {status === "verifying" ? tCommon("verifying") : t("verifyCode")}
                       </Button>
                     </form>
                   </Form>
@@ -221,10 +220,10 @@ export default function ForgotPasswordPage() {
                     disabled={isLoading || resendAfter > 0}
                   >
                     {status === "sending"
-                      ? "Sending..."
+                      ? t("sending")
                       : resendAfter > 0
-                        ? `Resend code in ${secondsLeft}s`
-                        : "Resend code"}
+                        ? t("resendCodeIn", { seconds: secondsLeft })
+                        : t("resendCode")}
                   </Button>
                   <Button
                     variant="link"
@@ -238,7 +237,7 @@ export default function ForgotPasswordPage() {
                     }}
                     disabled={isLoading}
                   >
-                    Use a different email?
+                    {tCommon("useDifferentEmail")}
                   </Button>
                 </>
               )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import type { Profile } from "@/types";
 import { deleteUser } from "@/lib/actions/auth/server.actions";
 import { tutorDeletionConfirmationSchema } from "@/lib/auth/tutor-deletion";
@@ -26,6 +27,7 @@ export default function DeleteTutorForm({
   tutors: Profile[];
   onDeleted: (profileId: string, email: string) => void;
 }) {
+  const t = useTranslations("adminPeople.forms.deleteTutor");
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [email, setEmail] = useState("");
@@ -75,7 +77,7 @@ export default function DeleteTutorForm({
       resetConfirmation();
       onDeleted(selected.id, result.email);
     } catch {
-      setError("Unable to complete deletion. Refresh All Tutors before retrying or reinviting.");
+      setError(t("errors.deletionFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -85,43 +87,28 @@ export default function DeleteTutorForm({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline" className="text-destructive">
-          Delete Tutor
+          {t("trigger")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Delete Tutor — onboarding recovery only</DialogTitle>
-          <DialogDescription>
-            Deactivate Tutor is the standard option for removing portal access while keeping
-            tutoring records.
-          </DialogDescription>
+          <DialogTitle>{t("dialogTitle")}</DialogTitle>
+          <DialogDescription>{t("dialogDescription")}</DialogDescription>
         </DialogHeader>
         <div
           className="rounded-md border border-destructive bg-destructive/5 p-4 space-y-3 text-sm"
           role="note"
         >
-          <p className="font-bold text-destructive">
-            WE HIGHLY RECOMMEND DEACTIVATING TUTORS INSTEAD OF DELETING THEM.
-          </p>
-          <p>
-            Permanent deletion should only be used as a last-resort troubleshooting measure for
-            onboarding issues, specifically when a newly registered tutor is unable to access the
-            portal for the first time and all standard account recovery methods have failed.
-          </p>
-          <p>
-            Deleting a tutor may permanently remove associated records, including enrollments,
-            pairings, tutoring hours, and session associations. This action cannot be undone.
-          </p>
-          <p>
-            For tutors who have already begun tutoring or have existing activity, use Deactivate
-            Tutor instead.
-          </p>
+          <p className="font-bold text-destructive">{t("warning.recommendDeactivate")}</p>
+          <p>{t("warning.lastResort")}</p>
+          <p>{t("warning.permanent")}</p>
+          <p>{t("warning.existingActivity")}</p>
         </div>
         <fieldset disabled={submitting} className="grid gap-4 min-w-0">
-          <legend className="sr-only">Onboarding recovery confirmation</legend>
+          <legend className="sr-only">{t("confirmationLegend")}</legend>
           <div className="space-y-2">
             <p id="delete-tutor-selector-label" className="text-sm font-medium">
-              Search tutors by name or email
+              {t("searchLabel")}
             </p>
             <div aria-labelledby="delete-tutor-selector-label">
               <Combobox
@@ -132,7 +119,7 @@ export default function DeleteTutorForm({
                     value: tutor.id,
                     label: `${tutor.firstName} ${tutor.lastName} — ${tutor.email}`,
                   }))}
-                category="tutors to delete"
+                category={t("comboboxCategory")}
                 onValueChange={(id) => {
                   setSelectedId(id);
                   resetConfirmation();
@@ -141,7 +128,7 @@ export default function DeleteTutorForm({
             </div>
             {selected && (
               <p className="text-sm break-words">
-                Selected:{" "}
+                {t("selected")}{" "}
                 <strong>
                   {selected.firstName} {selected.lastName} ({selected.email})
                 </strong>
@@ -149,20 +136,16 @@ export default function DeleteTutorForm({
             )}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="delete-tutor-reason">
-              Onboarding issue and attempted recovery methods
-            </Label>
+            <Label htmlFor="delete-tutor-reason">{t("reasonLabel")}</Label>
             <Textarea
               id="delete-tutor-reason"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               minLength={20}
               maxLength={2000}
-              placeholder="Describe the first portal access failure and why the recovery attempts failed."
+              placeholder={t("reasonPlaceholder")}
             />
-            <p className="text-xs text-muted-foreground">
-              At least 20 characters. This reason is saved in the deletion audit.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("reasonHint")}</p>
           </div>
           <div className="flex items-start gap-2">
             <Checkbox
@@ -172,8 +155,7 @@ export default function DeleteTutorForm({
               className="mt-0.5"
             />
             <Label htmlFor="delete-tutor-first-access" className="text-sm font-normal leading-snug">
-              This newly registered tutor has never successfully accessed the portal and needs a
-              first-access onboarding reset.
+              {t("firstAccessCheckbox")}
             </Label>
           </div>
           <div className="flex items-start gap-2">
@@ -184,13 +166,11 @@ export default function DeleteTutorForm({
               className="mt-0.5"
             />
             <Label htmlFor="delete-tutor-recovery" className="text-sm font-normal leading-snug">
-              I have attempted all standard account recovery methods and they have failed.
+              {t("recoveryCheckbox")}
             </Label>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="delete-tutor-email">
-              Type the tutor’s email address to confirm permanent deletion
-            </Label>
+            <Label htmlFor="delete-tutor-email">{t("emailConfirmLabel")}</Label>
             <Input
               id="delete-tutor-email"
               type="email"
@@ -207,10 +187,10 @@ export default function DeleteTutorForm({
         )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={submitting} onClick={() => handleOpenChange(false)}>
-            Cancel
+            {t("cancel")}
           </Button>
           <Button variant="destructive" disabled={!canDelete || submitting} onClick={handleDelete}>
-            {submitting ? "Deleting Tutor…" : "Permanently Delete Tutor"}
+            {submitting ? t("deleting") : t("confirm")}
           </Button>
         </div>
       </DialogContent>

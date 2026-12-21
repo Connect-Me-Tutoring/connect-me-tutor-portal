@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 
 import DashboardLayout from "@/components/dashboard/dashboard-layout";
 import { cachedGetProfile } from "@/lib/actions/cache";
@@ -7,10 +8,9 @@ import { cachedGetUser } from "@/lib/actions/user/actions";
 import { hasTutorOrientationAccess } from "@/lib/orientation/config.server";
 import DashboardProviders from "../dashboard/dashboardprovider";
 
-export const metadata = {
-  title: "Orientation | Connect Me",
-  description: "Complete your orientation to access the tutor portal",
-};
+export async function generateMetadata() {
+  return { title: await localizedPageTitle("orientation") };
+}
 
 export const dynamic = "force-dynamic";
 

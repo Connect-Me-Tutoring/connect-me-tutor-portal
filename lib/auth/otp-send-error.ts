@@ -16,9 +16,8 @@ export type OtpSendOutcome =
 /** Sorts the error from signInWithOtp({ shouldCreateUser: false }). */
 export function classifyOtpSendError(error: OtpSendError | null | undefined): OtpSendOutcome {
   if (!error) return { kind: "sent" };
-  // An unknown email is rejected with otp_disabled. signup_disabled means the login
-  // exists but was never confirmed; sendPasswordResetCode answers it with a fresh
-  // invite before getting here, so it only stays hidden for other callers.
+  // An unknown email is rejected (otp_disabled, or signup_disabled when signups are off
+  // project-wide).
   if (error.code === "otp_disabled" || error.code === "signup_disabled") return { kind: "sent" };
 
   // Per-user minimum interval: "For security purposes, you can only request this after 42 seconds."

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import type { WorksheetResource } from "@/app/(protected)/dashboard/(tutor)/worksheets/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,8 +9,9 @@ import { supabase } from "@/lib/supabase/client";
 import { ChevronLeft, Download, ExternalLink, FileText, FolderOpen, Search } from "lucide-react";
 import { usePostHog } from "posthog-js/react";
 
+// Internal sentinel value only (never rendered directly); the visible "All grades" label is
+// looked up separately via translations.
 const allCategories = "All categories";
-const allCollections = "All grades";
 
 const submitWorksheetFormUrl = "https://forms.gle/yXht2JBQ7dBiKpZr6";
 
@@ -45,12 +47,14 @@ const PickerScreen = ({
   onSelect,
   onBack,
   action,
+  label,
 }: {
   title: string;
   options: { name: string; count: number }[];
   onSelect: (name: string) => void;
   onBack?: () => void;
   action?: ReactNode;
+  label: (value: string) => string;
 }) => (
   <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
     <div className="flex flex-col gap-2">
@@ -61,11 +65,11 @@ const PickerScreen = ({
           className="flex w-fit items-center gap-1 text-base text-gray-500 transition-colors hover:text-gray-900"
         >
           <ChevronLeft className="h-4 w-4" />
-          Back
+          {label("Back")}
         </button>
       ) : null}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-4xl font-semibold tracking-tight text-gray-900">{title}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight text-gray-900">{label(title)}</h1>
         {action}
       </div>
     </div>
@@ -80,7 +84,7 @@ const PickerScreen = ({
         >
           <span className="flex min-w-0 items-center gap-3">
             <FolderOpen className="h-6 w-6 shrink-0 text-gray-500" />
-            <span className="truncate text-lg font-medium text-gray-900">{option.name}</span>
+            <span className="truncate text-lg font-medium text-gray-900">{label(option.name)}</span>
           </span>
           <span className="shrink-0 text-base text-gray-500">{option.count}</span>
         </button>
@@ -90,6 +94,10 @@ const PickerScreen = ({
 );
 
 const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => {
+  const t = useTranslations("tutorPages.worksheets");
+  const labels = t.raw("labels") as Record<string, string>;
+  const label = (value: string) => labels[value] ?? value;
+  const allCollections = "All grades";
   const posthog = usePostHog();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
@@ -192,14 +200,15 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
   if (!activeCategory) {
     return (
       <PickerScreen
-        title="Worksheets"
+        title={t("heading")}
+        label={label}
         options={categories}
         onSelect={setActiveCategory}
         action={
           <Button asChild variant="outline" className="h-11 w-fit justify-center gap-2 text-base">
             <a href={submitWorksheetFormUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-5 w-5" />
-              Submit your worksheet
+              {t("submit")}
             </a>
           </Button>
         }
@@ -211,6 +220,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
     return (
       <PickerScreen
         title={activeCategory}
+        label={label}
         options={[{ name: allCollections, count: categoryWorksheets.length }, ...collections]}
         onSelect={setActiveCollection}
         onBack={() => setActiveCategory(null)}
@@ -221,13 +231,13 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-        <h1 className="text-4xl font-semibold tracking-tight text-gray-900">Worksheets</h1>
+        <h1 className="text-4xl font-semibold tracking-tight text-gray-900">{t("heading")}</h1>
         <div className="relative w-full md:max-w-md">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
           <Input
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search worksheets"
+            placeholder={t("searchPlaceholder")}
             className="h-12 bg-white pl-12 text-base"
           />
         </div>
@@ -246,7 +256,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
               : "border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
           }`}
         >
-          All
+          {t("all")}
         </button>
         {categories.map((category) => (
           <button
@@ -262,7 +272,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                 : "border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
             }`}
           >
-            {category.name}
+            {label(category.name)}
           </button>
         ))}
       </div>
@@ -278,7 +288,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                 : "text-gray-700 hover:bg-gray-100"
             }`}
           >
-            <span>{allCollections}</span>
+            <span>{label(allCollections)}</span>
             <span className="text-xs opacity-75">{categoryWorksheets.length}</span>
           </button>
 
@@ -296,7 +306,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <FolderOpen className="h-5 w-5 shrink-0" />
-                  <span className="truncate">{collection.name}</span>
+                  <span className="truncate">{label(collection.name)}</span>
                 </span>
                 <span className="text-xs opacity-75">{collection.count}</span>
               </button>
@@ -307,16 +317,18 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
         <div className="min-w-0 rounded-lg border bg-white">
           <div className="flex items-center justify-between border-b px-5 py-4">
             <div className="text-base font-medium text-gray-900">
-              {activeCollection === allCollections ? "All worksheets" : activeCollection}
+              {activeCollection === allCollections ? t("allWorksheets") : label(activeCollection)}
             </div>
-            <div className="text-base text-gray-500">{filteredWorksheets.length} shown</div>
+            <div className="text-base text-gray-500">
+              {t("shown", { count: filteredWorksheets.length })}
+            </div>
           </div>
 
           {filteredWorksheets.length === 0 ? (
             <div className="px-4 py-14 text-center">
               <FileText className="mx-auto mb-3 h-9 w-9 text-gray-400" />
-              <h2 className="text-lg font-medium text-gray-900">No worksheets found</h2>
-              <p className="mt-1 text-base text-gray-500">Try another folder or search term.</p>
+              <h2 className="text-lg font-medium text-gray-900">{t("notFoundTitle")}</h2>
+              <p className="mt-1 text-base text-gray-500">{t("notFoundBody")}</p>
             </div>
           ) : (
             <div className="divide-y">
@@ -339,8 +351,8 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                           {cleanTitle(worksheet.name)}
                         </h2>
                         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-base text-gray-500">
-                          <span>{worksheet.category}</span>
-                          <span>{worksheet.collection}</span>
+                          <span>{label(worksheet.category)}</span>
+                          <span>{label(worksheet.collection)}</span>
                         </div>
                       </div>
                     </div>
@@ -354,7 +366,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                       className="h-11 justify-center gap-2 text-base sm:w-28"
                     >
                       <ExternalLink className="h-5 w-5" />
-                      Open
+                      {t("open")}
                     </Button>
                     <Button
                       type="button"
@@ -363,7 +375,7 @@ const WorksheetsList = ({ worksheets }: { worksheets: WorksheetResource[] }) => 
                       className="h-11 justify-center gap-2 text-base sm:w-36"
                     >
                       <Download className="h-5 w-5" />
-                      Download
+                      {t("download")}
                     </Button>
                   </div>
                 </article>

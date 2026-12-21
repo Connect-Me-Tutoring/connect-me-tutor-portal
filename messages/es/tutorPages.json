@@ -1,0 +1,438 @@
+{
+  "studentSelector": {
+    "student": "Estudiante",
+    "select": "Selecciona un estudiante",
+    "search": "Buscar estudiante...",
+    "empty": "No se encontró ningún estudiante."
+  },
+  "manualEditor": {
+    "empty": "Aún no hay nada que previsualizar.",
+    "saved": "Manual guardado. Los tutores verán la nueva versión.",
+    "error": "No pudimos guardar el manual. Tus cambios siguen aquí. Inténtalo de nuevo.",
+    "title": "Editar el manual del portal de tutores",
+    "instructions": "Las secciones usan Markdown. Usa **negrita**, ### Título, - viñeta, 1. paso, [texto](/dashboard/my-students) para enlaces del portal, > nota para destacar y | a | b | para tablas. Los demás enlaces se abren en otra pestaña. Los cambios se publican al guardar.",
+    "section": "Sección {number}",
+    "up": "Mover la sección {number} hacia arriba",
+    "down": "Mover la sección {number} hacia abajo",
+    "delete": "Eliminar la sección {number}",
+    "fieldTitle": "Título",
+    "content": "Contenido",
+    "write": "Escribir",
+    "preview": "Vista previa",
+    "previewDescription": "Markdown. La vista previa muestra lo que ven los tutores.",
+    "newSection": "Nueva sección",
+    "add": "Añadir sección",
+    "restore": "Restaurar contenido predeterminado",
+    "restoreTitle": "¿Restaurar el manual predeterminado?",
+    "restoreDescription": "Se reemplazará todo el contenido del editor con el manual del portal. Los cambios se guardan al pulsar Guardar.",
+    "keep": "Conservar mis cambios",
+    "restoreAction": "Restaurar predeterminado",
+    "cancel": "Cancelar",
+    "discardTitle": "¿Descartar los cambios?",
+    "discardDescription": "Tus cambios no se han guardado y se perderán.",
+    "keepEditing": "Seguir editando",
+    "discard": "Descartar",
+    "saving": "Guardando...",
+    "save": "Guardar manual",
+    "orientationTitle": "Recursos de orientación",
+    "orientationDescription": "Practica tareas comunes del portal con datos de ejemplo.",
+    "reopen": "Reabrir recorrido del portal"
+  },
+  "manual": {
+    "contentsLabel": "Contenido del manual",
+    "title": "Manual del portal de tutores",
+    "updated": "Última actualización {date}",
+    "updatedBy": "Última actualización {date} por {name}",
+    "defaultNotice": "Se muestra la versión predeterminada. Tu primer guardado será la versión publicada.",
+    "edit": "Editar manual",
+    "contents": "Contenido"
+  },
+  "quizUi": {
+    "almost": "¡Casi terminas!",
+    "answered": "Respondiste correctamente a todas las preguntas. Falta una última cosa.",
+    "mastered": "{total} de {total} dominadas ✓",
+    "questions": "¿Tienes preguntas?",
+    "previewDescription": "La vista previa no guarda la finalización ni envía preguntas a Operaciones.",
+    "description": "Escribe tus preguntas sobre las políticas, tu función u otros temas y nuestro equipo de Operaciones te responderá.",
+    "placeholder": "Escribe tus preguntas aquí... (opcional)",
+    "submitting": "Enviando...",
+    "finishPreview": "Finalizar vista previa",
+    "submit": "Enviar y finalizar",
+    "skipPreview": "Finalizar sin pregunta",
+    "skip": "Omitir, no tengo preguntas",
+    "manual": "Si no recuerdas todo de inmediato, consulta el Manual del Tutor o contacta al equipo de liderazgo con tus preguntas.",
+    "previewComplete": "Vista previa completada",
+    "unlocked": "Acceso al portal habilitado",
+    "previewResult": "Esta vista previa no modificó datos del perfil ni de finalización.",
+    "result": "Completaste la evaluación de orientación y ahora tienes acceso completo al portal de tutores, incluidos estudiantes, sesiones, recursos y chat.",
+    "finishPreviewOrientation": "Finalizar vista previa de orientación",
+    "finish": "Finalizar orientación"
+  },
+  "quizContent": {
+    "min-sessions-hours": {
+      "question": "¿Cuántas sesiones de tutoría con un estudiante debes completar para recibir horas?",
+      "options": ["5", "8", "10", "15"],
+      "explanation": "Debes completar al menos 10 sesiones con un estudiante para que se contabilicen tus horas de voluntariado de ese emparejamiento."
+    },
+    "drop-student-consequence": {
+      "question": "Si un tutor deja de enseñar a un estudiante antes de completar el mínimo de sesiones sin una razón válida, ¿qué puede pasar?",
+      "options": [
+        "Puede que no reciba esas horas de voluntariado",
+        "Será retirado automáticamente de Connect Me",
+        "Deberá asistir a reuniones adicionales",
+        "No podrá volver a ser tutor"
+      ],
+      "explanation": "Si dejas de enseñar a un estudiante antes de completar las sesiones mínimas sin una razón válida, puede que no recibas las horas de esas sesiones."
+    },
+    "sef-purpose": {
+      "question": "El formulario de cierre de sesión (SEF) debe completarse después de cada sesión para:",
+      "options": [
+        "Recibir horas de voluntariado",
+        "Solicitar un sustituto",
+        "Contactar a Admisiones",
+        "Documentar la asistencia"
+      ],
+      "explanation": "El SEF documenta tu asistencia y es necesario para recibir tus horas de voluntariado."
+    },
+    "sef-deadline": {
+      "question": "¿Cuánto tiempo tiene un tutor para completar el SEF después de una sesión?",
+      "options": ["24 horas", "2 días", "1 semana", "Antes de la próxima reunión quincenal"],
+      "explanation": "Debes completar el SEF dentro de las 48 horas (2 días). Las entregas tardías pueden dejar horas sin registrar."
+    },
+    "biweekly-absence": {
+      "question": "Si no puedes asistir a una reunión quincenal, ¿cuándo debes enviar el formulario de ausencia justificada?",
+      "options": [
+        "Al menos 24 horas antes",
+        "Al menos 12 horas antes",
+        "Dentro de las 24 horas posteriores",
+        "En cualquier momento antes de la próxima reunión"
+      ],
+      "explanation": "Debes enviar el formulario al menos 24 horas antes de la reunión que perderás."
+    },
+    "find-resources": {
+      "question": "¿Dónde pueden encontrar los tutores documentos y recursos importantes?",
+      "options": [
+        "Canal Tutor Documents de Discord",
+        "Correos con los padres",
+        "Pestaña Recursos del portal",
+        "Preguntas frecuentes para tutores"
+      ],
+      "explanation": "Los documentos están en el canal Tutor Documents de Discord, la pestaña Recursos y las preguntas frecuentes. Los correos con padres no son una fuente de documentos."
+    },
+    "welcome-message": {
+      "question": "Tras ser emparejado con un estudiante, ¿qué debe enviar el tutor antes de la primera sesión?",
+      "options": [
+        "Un contrato",
+        "Un informe de progreso",
+        "Un mensaje de bienvenida",
+        "Un plan de clase"
+      ],
+      "explanation": "Envía un mensaje de bienvenida para presentarte y establecer expectativas con el estudiante y su padre o tutor legal."
+    },
+    "substitute-requests": {
+      "question": "¿Cuántas solicitudes de sustitución puede enviar un tutor al mes?",
+      "options": ["Ilimitadas", "1", "2", "3"],
+      "explanation": "Los tutores pueden enviar hasta una solicitud al mes. Planifica con anticipación para asistir a tus sesiones."
+    },
+    "four-step-order": {
+      "question": "¿Cuál es el orden correcto del protocolo de cuatro pasos si un estudiante no asiste?",
+      "options": [
+        "Contactar a Admisiones/Ghosts Manager → Mensaje → Correo → Llamada",
+        "Llamada → Correo → Mensaje → Contactar a Admisiones/Ghosts Manager",
+        "Llamada → Mensaje → Correo → Contactar a Admisiones/Ghosts Manager",
+        "Contactar a Admisiones/Ghosts Manager → Llamada → Mensaje → Correo"
+      ],
+      "explanation": "Primero llama al padre, luego envía un mensaje de texto y un correo, y finalmente contacta al Ghosts Manager."
+    },
+    "protocol-first-call": {
+      "question": "Un estudiante no se ha unido a Zoom. ¿Cuándo debes llamar al padre por primera vez?",
+      "options": [
+        "Inmediatamente",
+        "Después de 5 minutos",
+        "Después de 10 minutos",
+        "Después de 15 minutos"
+      ],
+      "explanation": "Si el estudiante no se ha unido después de 5 minutos, inicia el primer paso llamando al padre o tutor legal."
+    },
+    "protocol-after-call": {
+      "question": "Después de llamar al padre, ¿cuál es el siguiente paso?",
+      "options": [
+        "Enviar un correo",
+        "Enviar un mensaje de texto",
+        "Contactar al Ghosts Manager",
+        "Completar el SEF"
+      ],
+      "explanation": "Después de llamar, envía un mensaje de texto. El orden es llamada, mensaje, correo y contacto con el Ghosts Manager."
+    },
+    "protocol-fifteen-min": {
+      "question": "Has llamado y enviado un mensaje. Han pasado 15 minutos y el estudiante aún no se une. ¿Qué debes hacer?",
+      "options": [
+        "Seguir esperando",
+        "Contactar a Admisiones inmediatamente",
+        "Salir de Zoom y completar el SEF",
+        "Cancelar sesiones futuras"
+      ],
+      "explanation": "Después de 15 minutos sin respuesta, sal de Zoom y completa el SEF para documentar la ausencia. Continúa con el correo y el contacto con el Ghosts Manager según sea necesario."
+    },
+    "protocol-no-response-one-day": {
+      "question": "Si el padre no responde a la llamada o al mensaje después de un día, ¿qué debes hacer?",
+      "options": [
+        "Reportar al estudiante como ausente",
+        "Enviar un correo al padre",
+        "Contactar a Admisiones",
+        "Eliminar al estudiante del portal"
+      ],
+      "explanation": "Después de un día sin respuesta, envía un correo al padre. Contacta al Ghosts Manager si tampoco responde al correo."
+    },
+    "protocol-no-response-days": {
+      "question": "Si el padre sigue sin responder después de varios días, ¿a quién debes contactar?",
+      "options": ["Director de Admisiones", "Tutor Onboarder", "Ghosts Manager", "Otro tutor"],
+      "explanation": "Si los intentos anteriores fallan, contacta al Ghosts Manager, quien gestiona las ausencias continuas."
+    },
+    "stop-tutoring-actions": {
+      "question": "Selecciona todas las acciones que debes realizar si ya no puedes enseñar a un estudiante.",
+      "options": [
+        "Informar al padre de manera profesional",
+        "Eliminar la inscripción del portal",
+        "Completar el formulario de solicitud de nuevo tutor",
+        "Dejar de asistir inmediatamente"
+      ],
+      "explanation": "Informa al padre y completa el formulario de nuevo tutor para que el estudiante pueda ser emparejado de nuevo. No dejes de asistir sin avisar ni elimines las inscripciones por tu cuenta."
+    },
+    "max-pause-duration": {
+      "question": "¿Cuánto tiempo máximo puedes pausar las tutorías y seguir en Connect Me?",
+      "options": ["1 mes", "2 meses", "3 meses", "6 meses"],
+      "explanation": "Puedes pausar hasta 3 meses. Las ausencias más largas pueden requerir una nueva incorporación."
+    },
+    "international-tutor-meetings": {
+      "question": "Un tutor internacional no puede asistir al horario habitual de reuniones. ¿Qué debe hacer?",
+      "options": [
+        "Enviar una ausencia justificada antes de cada reunión",
+        "Contactar al Director de Operaciones para acordar otra forma de asistencia",
+        "Contactar al Ghosts Manager",
+        "Omitir reuniones sin penalización"
+      ],
+      "explanation": "Los tutores internacionales deben contactar al Director de Operaciones para acordar una forma alternativa de asistencia."
+    },
+    "excused-if-not-tutoring": {
+      "question": "Verdadero o falso. Si no enseñas a ningún estudiante, estás exento de las reuniones quincenales.",
+      "options": ["Verdadero", "Falso"],
+      "explanation": "Debes asistir incluso si no tienes un estudiante asignado. Las reuniones incluyen novedades y capacitación importantes."
+    },
+    "change-meeting-times": {
+      "question": "¿Cómo cambias el horario con un estudiante o añades otra sesión semanal?",
+      "options": [
+        "Usar Mis estudiantes para actualizar el horario",
+        "Usar el Panel para reprogramar sesiones futuras",
+        "Enviar una solicitud por Chats",
+        "Usar Mis inscripciones para editar el horario o crear una inscripción"
+      ],
+      "explanation": "Usa Mis inscripciones para editar el horario de una inscripción existente o crear otra si necesitas una sesión semanal adicional."
+    }
+  },
+  "dashboard": {
+    "thisWeek": "Esta Semana",
+    "activeSessions": "Sesiones Activas",
+    "pastSessions": "Sesiones Pasadas",
+    "filterSessionsPlaceholder": "Filtrar sesiones...",
+    "toasts": {
+      "sessionUpdated": "Sesión actualizada con éxito",
+      "rescheduleError": "No se pudo reprogramar la sesión",
+      "updateError": "No se pudo actualizar la sesión",
+      "sessionMarkedComplete": "Sesión marcada como completada",
+      "questionConcernError": "No se pudo registrar la pregunta o inquietud",
+      "sefRecordError": "No se pudo registrar el formulario de salida de sesión",
+      "sefUndone": "Formulario de salida de sesión deshecho",
+      "undoExpired": "El tiempo para deshacer expiró",
+      "undoSefError": "No se pudo deshacer el formulario de salida de sesión",
+      "cancellationUndone": "Cancelación de sesión deshecha",
+      "undoCancelError": "No se pudo deshacer la cancelación de la sesión",
+      "sessionCancelled": "Sesión cancelada",
+      "sessionMarkedNoShow": "Sesión marcada como inasistencia",
+      "sessionUpdatedShort": "Sesión actualizada",
+      "sefAlreadySubmitted": "Este formulario de salida de sesión ya fue enviado.",
+      "cancelFailed": "No se pudo cancelar la sesión. Inténtelo de nuevo.",
+      "noShowFailed": "No se pudo marcar la sesión como inasistencia. Inténtelo de nuevo.",
+      "updateFailed": "No se pudo actualizar la sesión. Inténtelo de nuevo."
+    }
+  },
+  "calendar": {
+    "daysOfWeek": {
+      "sun": "Do",
+      "mon": "Lu",
+      "tue": "Ma",
+      "wed": "Mi",
+      "thu": "Ju",
+      "fri": "Vi",
+      "sat": "Sá"
+    },
+    "meetingWith": "Reunión con {firstName} {lastName}"
+  },
+  "myStudents": {
+    "heading": "Mis Estudiantes",
+    "filterPlaceholder": "Filtrar estudiantes...",
+    "columns": {
+      "startDate": "Fecha de Inicio",
+      "studentName": "Nombre del Estudiante",
+      "availability": "Disponibilidad",
+      "subjects": "Materias",
+      "studentEmail": "Correo del Estudiante",
+      "emailMobile": "Correo",
+      "parentEmail": "Correo del Padre/Madre",
+      "parentPhone": "Teléfono del Padre/Madre",
+      "actions": "Acciones"
+    },
+    "subjectsLabel": "Materias:",
+    "rowsTotal": "{count, plural, one {# fila en total} other {# filas en total}}",
+    "rowsPerPage": "Filas por página",
+    "pageOf": "Página {current} de {total}"
+  },
+  "myEnrollments": {
+    "heading": "Inscripciones"
+  },
+  "myStats": {
+    "heading": "Mis Horas",
+    "loading": "Cargando horas...",
+    "tabs": {
+      "cardLayout": "Vista en Tarjetas",
+      "unifiedTable": "Tabla Unificada"
+    },
+    "unifiedTable": {
+      "category": "Categoría",
+      "type": "Tipo",
+      "description": "Descripción",
+      "date": "Fecha",
+      "hours": "Horas",
+      "total": "Total",
+      "categorySessions": "Sesiones",
+      "categoryEvents": "Eventos",
+      "typeTutoring": "Tutoría"
+    },
+    "cards": {
+      "hoursSummary": "Resumen de Horas",
+      "sessionHours": "Horas de Sesiones",
+      "eventHours": "Horas de Eventos",
+      "totalHours": "Horas Totales",
+      "students": "Estudiantes",
+      "events": "Eventos",
+      "studentColumn": "Estudiante",
+      "hoursColumn": "Horas",
+      "summaryColumn": "Resumen"
+    }
+  },
+  "resources": {
+    "heading": "Recursos para Tutores",
+    "filterPlaceholder": "Filtrar recursos...",
+    "columns": {
+      "title": "Título",
+      "description": "Descripción",
+      "link": "Enlace",
+      "type": "Tipo",
+      "subject": "Materia"
+    },
+    "openResource": "Abrir Recurso",
+    "resourceTotal": "{count, plural, one {# recurso en total} other {# recursos en total}}",
+    "rowsPerPage": "Filas por página",
+    "pageOf": "Página {current} de {total}",
+    "mobileType": "Tipo: {type}",
+    "mobileSubject": "Materia: {subject}",
+    "handbook": {
+      "title": "Manual del Tutor",
+      "description": "¡Léelo antes de tu primera sesión de tutoría!",
+      "body": "Este manual cubre las expectativas, políticas, asistencia y demás información necesaria para los tutores",
+      "button": "Abrir Manual del Tutor"
+    },
+    "manual": {
+      "title": "Guía del Tutor",
+      "description": "Cómo usar el portal de tutores",
+      "body": "Ayuda paso a paso con emparejamientos, sesiones, formularios de salida, inscripciones y horas.",
+      "button": "Abrir Guía del Tutor"
+    },
+    "faqs": {
+      "title": "Preguntas Frecuentes para Tutores",
+      "description": "Preguntas frecuentes de los tutores.",
+      "body": "Encuentra respuestas a las preguntas más comunes de los tutores.",
+      "button": "Abrir Preguntas Frecuentes"
+    }
+  },
+  "worksheets": {
+    "submit": "Enviar tu hoja de trabajo",
+    "labels": {
+      "Back": "Atrás",
+      "All grades": "Todos los grados",
+      "Kindergarten": "Jardín de infantes",
+      "1st Grade": "1.º grado",
+      "2nd Grade": "2.º grado",
+      "3rd Grade": "3.º grado",
+      "4th Grade": "4.º grado",
+      "5th Grade": "5.º grado",
+      "6th Grade": "6.º grado",
+      "7th Grade": "7.º grado",
+      "8th Grade": "8.º grado",
+      "Algebra 1": "Álgebra 1",
+      "Math": "Matemáticas",
+      "Mathematics": "Matemáticas",
+      "Science": "Ciencias",
+      "English": "Inglés",
+      "Reading": "Lectura",
+      "Writing": "Escritura",
+      "History": "Historia",
+      "Other": "Otro"
+    },
+    "heading": "Hojas de Trabajo",
+    "searchPlaceholder": "Buscar hojas de trabajo",
+    "all": "Todas",
+    "allGrades": "Todos los grados",
+    "allWorksheets": "Todas las hojas de trabajo",
+    "shown": "{count} mostrados",
+    "notFoundTitle": "No se encontraron hojas de trabajo",
+    "notFoundBody": "Prueba otra carpeta o término de búsqueda.",
+    "open": "Abrir",
+    "download": "Descargar"
+  },
+  "policyQuiz": {
+    "heading": "Cuestionario de Políticas y Preguntas Frecuentes",
+    "subtitle": "Responde todas las preguntas correctamente para completar el cuestionario. Las preguntas falladas volverán a aparecer más adelante.",
+    "categoryPolicy": "Política",
+    "categoryFaq": "Preguntas Frecuentes",
+    "questionLabel": "Pregunta {number}",
+    "checkAnswer": "Comprobar Respuesta",
+    "next": "Siguiente",
+    "finish": "Finalizar",
+    "correct": "¡Correcto!",
+    "incorrect": "No es correcto — esta pregunta volverá a aparecer más adelante",
+    "mastered": "{completed} de {total} dominadas",
+    "remainingCount": "{count} restantes",
+    "remaining": "{count, plural, one {queda # pregunta más} other {quedan # preguntas más}}",
+    "lastQuestion": "¡Última pregunta!",
+    "complete": {
+      "title": "¡Bravo! Cuestionario completado",
+      "subtitle": "Has dominado todas las políticas y preguntas frecuentes",
+      "questions": "Preguntas",
+      "totalAttempts": "Intentos Totales",
+      "retriesNeeded": "Reintentos Necesarios",
+      "perfectTitle": "¡Puntuación perfecta!",
+      "perfectBody": "Respondiste todas las preguntas correctamente en tu primer intento. ¡Estás listo para comenzar a dar tutorías!",
+      "goodJobBody": "¡Buen trabajo con las preguntas difíciles! Ahora tienes un conocimiento sólido de las políticas de Connect Me.",
+      "retakeQuiz": "Repetir Cuestionario"
+    },
+    "categoryProtocol": "Protocolo",
+    "selectAllThatApply": "Seleccione todas las que correspondan"
+  },
+  "aiChatbot": {
+    "pageTitle": "Chatbot de IA",
+    "chatTitle": "Chatbot de Connect Me",
+    "chatSubtitle": "Sube hasta 2 documentos y pídele al chatbot que los use como referencia.",
+    "newChat": "Nuevo Chat",
+    "uploadLabel": "Subir documentos (máx. 2)",
+    "uploadLimitError": "Puedes subir un máximo de 2 documentos en total.",
+    "uploadTypeError": "Por ahora solo se admiten documentos .txt y .md.",
+    "loadedDocuments": "Documentos cargados",
+    "noDocuments": "Aún no se han cargado documentos.",
+    "emptyStateTitle": "¿Cómo puedo ayudarte?",
+    "emptyStateSubtitle": "Pregúntame lo que quieras sobre tus tutorías o materiales de estudio.",
+    "inputPlaceholder": "Envía un mensaje al Chatbot de IA...",
+    "disclaimer": "El Chatbot de IA puede generar información inexacta",
+    "errorPrefix": "Error: {message}"
+  }
+}

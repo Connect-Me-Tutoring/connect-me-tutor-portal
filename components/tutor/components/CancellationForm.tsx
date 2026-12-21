@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import {
   AlertDialogContent,
@@ -46,6 +47,7 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
   onClose,
   actor = "tutor",
 }) => {
+  const t = useTranslations("tutorSessions.forms.cancellation");
   const timeZone = useSessionTimeZone();
   const [otherReason, setOtherReason] = useState<string>("");
   const [cancellationReason, setCancellationReason] = useState<cancellationReasonType>(null);
@@ -70,10 +72,10 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
 
   const submitHint =
     actor === "student"
-      ? "Enter a reason to submit."
+      ? t("hints.enterReason")
       : cancellationReason === null
-        ? "Choose a reason to submit."
-        : "Describe the reason to submit.";
+        ? t("hints.chooseReason")
+        : t("hints.describeReason");
 
   const buildUpdatedSession = (): Session =>
     actor === "student"
@@ -110,20 +112,19 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
   // expires after a while.
   const undoHint =
     actor === "student"
-      ? "This action cannot be undone."
+      ? t("undoHints.cannotUndo")
       : !hasStarted
-        ? "If you change your mind, you can undo the cancellation from your dashboard."
+        ? t("undoHints.upcoming")
         : isCancellationStudentAbsentWithoutPriorNotice
-          ? "This marks the session as a no-show. If this was a mistake, undo it from your dashboard soon: the option expires."
-          : "If this was a mistake, you can submit a Session Exit Form for it from your dashboard.";
+          ? t("undoHints.noShow")
+          : t("undoHints.past");
 
   const otherPerson = actor === "student" ? session.tutor : session.student;
-  const sessionDetails = (
-    <>
-      This will cancel your session with {otherPerson?.firstName} {otherPerson?.lastName} on{" "}
-      {formatSessionDate(session.date, timeZone)}. {undoHint}
-    </>
-  );
+  const sessionDetails = t("sessionDetails", {
+    name: `${otherPerson?.firstName} ${otherPerson?.lastName}`,
+    date: formatSessionDate(session.date, timeZone),
+    undoHint,
+  });
 
   return (
     <AlertDialogContent
@@ -134,13 +135,13 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
     >
       {actor === "student" ? (
         <AlertDialogHeader>
-          <AlertDialogTitle>Cancel Session</AlertDialogTitle>
+          <AlertDialogTitle>{t("dialogTitle")}</AlertDialogTitle>
           <AlertDialogDescription>
-            {sessionDetails} Please provide a short reason for cancelling this session.
+            {sessionDetails} {t("studentDescription")}
           </AlertDialogDescription>
           <Textarea
-            aria-label="Cancellation reason"
-            placeholder="Write your cancellation reason here..."
+            aria-label={t("reasonAriaLabel")}
+            placeholder={t("studentPlaceholder")}
             value={otherReason}
             onChange={(e) => setOtherReason(e.target.value)}
             disabled={isSubmitting}
@@ -148,9 +149,9 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
         </AlertDialogHeader>
       ) : (
         <AlertDialogHeader>
-          <AlertDialogTitle>Cancel Session</AlertDialogTitle>
+          <AlertDialogTitle>{t("dialogTitle")}</AlertDialogTitle>
           <AlertDialogDescription>
-            {sessionDetails} Please choose why this session is being cancelled.
+            {sessionDetails} {t("tutorDescription")}
           </AlertDialogDescription>
 
           <RadioGroup
@@ -166,13 +167,15 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
                 id="studentUnavailableWithPriorNotice"
               />
               <Label htmlFor="studentUnavailableWithPriorNotice">
-                Student cancelled with prior notice
+                {t("reasons.studentWithPriorNotice")}
               </Label>
             </span>
             {hasStarted && (
               <span className="space-x-2">
                 <RadioGroupItem value={NO_SHOW_REASON} id="studentUnavailableWithoutPriorNotice" />
-                <Label htmlFor="studentUnavailableWithoutPriorNotice">{NO_SHOW_REASON}</Label>
+                <Label htmlFor="studentUnavailableWithoutPriorNotice">
+                  {t("reasons.studentDidNotAttend")}
+                </Label>
               </span>
             )}
             <span className="space-x-2">
@@ -181,21 +184,21 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
                 id="tutorCancelledWithPriorNotice"
               />
               <Label htmlFor="tutorCancelledWithPriorNotice">
-                I am cancelling with prior notice
+                {t("reasons.tutorWithPriorNotice")}
               </Label>
             </span>
             <span className="space-x-2">
               <RadioGroupItem value="Last Minute Emergency" id="emergency" />
-              <Label htmlFor="emergency">Last Minute Emergency</Label>
+              <Label htmlFor="emergency">{t("reasons.emergency")}</Label>
             </span>
             <span className="space-x-2">
               <RadioGroupItem value="Other" id="other" />
-              <Label htmlFor="other">Other</Label>
+              <Label htmlFor="other">{t("reasons.other")}</Label>
             </span>
           </RadioGroup>
           <Textarea
-            aria-label="Other cancellation reason"
-            placeholder="Write here..."
+            aria-label={t("otherReasonAriaLabel")}
+            placeholder={t("otherPlaceholder")}
             value={otherReason}
             onChange={(e) => setOtherReason(e.target.value)}
             className={isCancellationOther ? "" : "hidden"}
@@ -212,10 +215,10 @@ const CancellationForm: React.FC<CancellationFormProps> = ({
         {/* Never disabled, so a successful save can always close the dialog through it. Rendered
             before "Back": Radix focuses the last-mounted Cancel on open, which must be "Back". */}
         <AlertDialogCancel ref={closeRef} className="hidden" tabIndex={-1} aria-hidden />
-        <AlertDialogCancel disabled={isSubmitting}>Back</AlertDialogCancel>
+        <AlertDialogCancel disabled={isSubmitting}>{t("back")}</AlertDialogCancel>
         <Button disabled={!canSubmit || isSubmitting} onClick={submit}>
           {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {isSubmitting ? "Submitting..." : "Submit"}
+          {isSubmitting ? t("submitting") : t("submit")}
         </Button>
       </AlertDialogFooter>
     </AlertDialogContent>
