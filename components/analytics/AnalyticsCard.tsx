@@ -1,5 +1,5 @@
 import React from "react";
-import { useTranslations } from "next-intl";
+import { useChartText } from "./useChartText";
 
 type Props = {
   title: string;
@@ -10,7 +10,7 @@ type Props = {
 };
 
 export default function AnalyticsCard({ title, subtitle, actions, children, className }: Props) {
-  const t = useTranslations("adminOps.chartText");
+  const t = useChartText();
   return (
     <section
       className={`rounded-lg border bg-white p-4 shadow-sm min-h-[200px] flex flex-col ${className ?? ""}`}

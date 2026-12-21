@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 import { getTranslations } from "next-intl/server";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 
 import { OrientationSlideshow } from "@/components/orientation/OrientationSlideshow";
 
-export const metadata: Metadata = {
-  title: "Orientation Slideshow | Connect Me",
-  description: "Review Connect Me tutor policies and frequently asked questions.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: await localizedPageTitle("slideshow"),
+    description: "Review Connect Me tutor policies and frequently asked questions.",
+  };
+}
 
 export default async function OrientationSlideshowPage() {
   const t = await getTranslations("orientation.slideshow");

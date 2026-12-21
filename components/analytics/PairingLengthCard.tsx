@@ -276,7 +276,9 @@ const PairingLengthCard = () => {
             {ended?.single_session_pairs.toLocaleString() ?? "-"}
           </p>
           <p className="text-xs text-slate-400 mt-1">
-            {singleSessionPct !== null ? `${singleSessionPct}% of ended pairings` : "-"}
+            {singleSessionPct !== null
+              ? t("endedPairingPercent", { percent: singleSessionPct })
+              : "-"}
           </p>
         </div>
       </div>
@@ -285,7 +287,7 @@ const PairingLengthCard = () => {
         <div className="flex items-start justify-between flex-wrap gap-2 mb-3">
           <div>
             <p className="text-sm font-medium">{tr("Length over time")}</p>
-            <p className="text-xs text-slate-400">One point per week, {population} pairings</p>
+            <p className="text-xs text-slate-400">{t("weeklyPairings", { population })}</p>
           </div>
           <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg text-xs font-medium">
             {(

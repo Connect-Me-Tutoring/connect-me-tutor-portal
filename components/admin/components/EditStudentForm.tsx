@@ -62,6 +62,7 @@ const EditStudentForm = ({
   handleEditStudent,
 }: EditStudentFormProps) => {
   const t = useTranslations("adminPeople");
+  const ui = useTranslations("common.uiLabels");
   const [isReactivateModalOpen, setIsReactivateModalOpen] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState("basic");
@@ -283,7 +284,7 @@ const EditStudentForm = ({
                                 {t(`forms.common.grades.grade${i + 1}` as any)}
                               </SelectItem>
                             ))}
-                            <SelectItem value="Graduated">Graduated</SelectItem>
+                            <SelectItem value="Graduated">{ui("graduated")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>

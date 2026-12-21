@@ -99,6 +99,7 @@ import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const Schedule = () => {
   const t = useTranslations("adminSchedule");
+  const ui = useTranslations("common.uiLabels");
   const queryClient = useQueryClient();
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [calendarView, setCalendarView] = useState<"day" | "week" | "month">("week");
@@ -1340,7 +1341,7 @@ const Schedule = () => {
                 </div>
 
                 <div>
-                  <Label htmlFor="session-created-at">Created At</Label>
+                  <Label htmlFor="session-created-at">{ui("createdAt")}</Label>
                   <Input
                     id="session-created-at"
                     type="text"

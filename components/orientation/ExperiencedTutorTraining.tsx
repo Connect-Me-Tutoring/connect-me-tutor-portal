@@ -38,6 +38,7 @@ export function clampUnwatchedSeek(
 
 export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
   const t = useTranslations("orientation");
+  const ui = useTranslations("common.uiLabels");
 
   const [clipIndex, setClipIndex] = useState(0);
   const [watchedClipIds, setWatchedClipIds] = useState<Set<string>>(new Set());
@@ -196,9 +197,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
           <Video aria-hidden="true" className="h-7 w-7" />
           <h1 className="text-3xl font-bold">{t("training.title")}</h1>
         </div>
-        <p className="max-w-3xl text-muted-foreground">
-          {t("training.description")}
-        </p>
+        <p className="max-w-3xl text-muted-foreground">{t("training.description")}</p>
       </header>
 
       <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -258,7 +257,13 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
                 {clipContent.transcript.map((line, index) => (
                   <p key={`${line.speaker}-${index}`}>
                     <span className="font-semibold text-foreground">
-                      {t(line.speaker === "Tutor" ? "training.speakers.tutor" : "training.speakers.student")}:</span>{" "}
+                      {t(
+                        line.speaker === "Tutor"
+                          ? "training.speakers.tutor"
+                          : "training.speakers.student",
+                      )}
+                      :
+                    </span>{" "}
                     {line.text}
                   </p>
                 ))}
@@ -350,7 +355,7 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
           </div>
         </main>
 
-        <aside aria-label="Training clips">
+        <aside aria-label={ui("trainingClips")}>
           <Card className="lg:sticky lg:top-6">
             <CardHeader>
               <CardTitle className="text-base">{t("training.clipLibrary")}</CardTitle>
@@ -368,24 +373,27 @@ export function ExperiencedTutorTraining({ profileId }: { profileId: string }) {
                       "w-full rounded-md border px-3 py-3 text-left transition-colors",
                       index === clipIndex
                         ? "border-blue-300 bg-blue-50 text-blue-950"
-                      : "hover:bg-muted/50",
-                  )}
-                  key={item.id}
-                  onClick={() => selectClip(index)}
-                  type="button"
-                >
-                  <span className="block text-xs text-muted-foreground">
-                    {index + 1}. {itemContent.duration}
-                  </span>
-                  <span className="mt-0.5 block text-sm font-medium leading-5">{itemContent.title}</span>
-                  {completedClipIds.has(item.id) && (
-                    <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700">
-                      <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
-                      {t("training.completed")}
+                        : "hover:bg-muted/50",
+                    )}
+                    key={item.id}
+                    onClick={() => selectClip(index)}
+                    type="button"
+                  >
+                    <span className="block text-xs text-muted-foreground">
+                      {index + 1}. {itemContent.duration}
                     </span>
-                  )}
-                </button>
-              )})}
+                    <span className="mt-0.5 block text-sm font-medium leading-5">
+                      {itemContent.title}
+                    </span>
+                    {completedClipIds.has(item.id) && (
+                      <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-green-700">
+                        <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        {t("training.completed")}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </CardContent>
           </Card>
         </aside>

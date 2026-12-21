@@ -1,4 +1,29 @@
 {
+  "pageTitles": {
+    "app": "Aplicación",
+    "login": "Iniciar sesión",
+    "dashboard": "Panel principal",
+    "orientation": "Orientación",
+    "tutorOrientation": "Orientación para tutores",
+    "slideshow": "Presentación de orientación",
+    "walkthrough": "Recorrido del portal",
+    "experiencedTutor": "Ejemplos de tutores con experiencia",
+    "tutorManual": "Manual del portal de tutores",
+    "parentalPermission": "Permiso parental",
+    "continue": "Continuar a Connect Me"
+  },
+  "uiLabels": {
+    "graduated": "Graduado",
+    "markDidNotAttend": "Marcar como no asistió",
+    "createdAt": "Fecha de creación",
+    "orientationFilter": "Filtro de orientación",
+    "viewEventHistory": "Ver historial de eventos",
+    "trainingClips": "Videos de capacitación",
+    "sessionActions": "Acciones de sesión",
+    "undoCancel": "Deshacer cancelación",
+    "subject": "Materia",
+    "privacy": "Política de privacidad"
+  },
   "consent": {
     "title": "No se requiere ninguna acción",
     "description": "Gracias. Ya tenemos tu permiso desde que tu hijo se registró, por lo que este enlace ya no es necesario. La cuenta de tu hijo está configurada y recibirá un correo para completar el inicio de sesión.",

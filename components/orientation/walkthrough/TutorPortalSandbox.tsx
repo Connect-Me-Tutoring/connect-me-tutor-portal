@@ -54,6 +54,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -70,8 +71,8 @@ import { cn } from "@/lib/utils";
 
 function usePracticeText() {
   const t = useTranslations("orientation");
-  const dictionary = t.raw("practiceText") as Record<string, string>;
-  const extra = t.raw("practiceExtra") as Record<string, string>;
+  const dictionary = Object.fromEntries(t.raw("practiceText") as [string, string][]);
+  const extra = Object.fromEntries(t.raw("practiceExtra") as [string, string][]);
   return (value: string) => extra[value] ?? dictionary[value] ?? value;
 }
 
@@ -547,22 +548,47 @@ function PortalSidebar({
         })}
       </nav>
 
-      <div className="space-y-1 px-3 pb-3">
-        <SidebarUtility icon={Settings} label={nav("settings")} />
-        <SidebarUtility icon={HelpCircle} label={nav("tutorPortalManual")} />
-        <SidebarUtility icon={LifeBuoy} label={nav("getHelp")} />
-        <SidebarUtility icon={LogOut} label={nav("logout")} />
+      <div className="mx-3 mb-2 border-t pt-2">
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              aria-label={nav("accountMenu")}
+              className="h-auto w-full justify-start py-2"
+              variant="ghost"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-400/10 text-sm font-semibold text-blue-500">
+                T
+              </span>
+              <span className="ml-3 flex min-w-0 flex-1 flex-col text-left">
+                <span className="truncate text-sm font-medium">Taylor Morgan</span>
+                <span className="truncate text-xs text-muted-foreground">{practice("Tutor")}</span>
+              </span>
+              <Ellipsis aria-hidden="true" className="ml-2 h-4 w-4 text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56" side="top">
+            <DropdownMenuItem>
+              <Settings className="mr-2 h-4 w-4" />
+              {nav("settings")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <HelpCircle className="mr-2 h-4 w-4" />
+              {nav("tutorPortalManual")}
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <LifeBuoy className="mr-2 h-4 w-4" />
+              {nav("getHelp")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>
+              <LogOut className="mr-2 h-4 w-4" />
+              {nav("logout")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </aside>
-  );
-}
-
-function SidebarUtility({ icon: Icon, label }: { icon: typeof LifeBuoy; label: string }) {
-  return (
-    <Button className="w-full justify-start text-primary-dark" variant="ghost">
-      <Icon aria-hidden="true" className="h-5 w-5" />
-      <span className="ml-3">{label}</span>
-    </Button>
   );
 }
 
@@ -1137,7 +1163,7 @@ function ResourceCard({
       <div>
         <h2 className="text-2xl font-semibold">{tr(title)}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{tr(subtitle)}</p>
-        <p className="mt-8">{description}</p>
+        <p className="mt-8">{tr(description)}</p>
       </div>
       <Button className="w-full">{tr("Open {title}").replace("{title}", tr(title))}</Button>
     </section>
@@ -1194,7 +1220,7 @@ function HoursTable({
   const tr = usePracticeText();
   return (
     <section className="mb-6 rounded-lg border bg-card p-4">
-      <h2 className="mb-6 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-6 text-lg font-semibold">{tr(title)}</h2>
       <div className="rounded-lg border">
         <Table>
           <TableHeader>
@@ -1220,7 +1246,7 @@ function HoursMetric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div className="text-3xl font-bold text-blue-800">{value}</div>
-      <div className="mt-1 text-sm text-gray-600">{label}</div>
+      <div className="mt-1 text-sm text-gray-600">{tr(label)}</div>
     </div>
   );
 }

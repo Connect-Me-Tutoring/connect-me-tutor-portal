@@ -20,6 +20,17 @@ function shape(value: unknown): unknown {
 }
 
 describe("translation catalogs", () => {
+  it.each(locales)("does not contain dotted namespace keys in %s", (locale) => {
+    const checkKeys = (value: unknown, path: string) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return;
+      for (const [key, child] of Object.entries(value)) {
+        expect(key, path).not.toContain(".");
+        checkKeys(child, `${path}.${key}`);
+      }
+    };
+    for (const namespace of namespaces) checkKeys(messages(locale, namespace), namespace);
+  });
+
   it.each(namespaces)("%s has matching English and Spanish keys and array lengths", (namespace) => {
     const english = shape(messages("en", namespace));
     for (const locale of locales) expect(shape(messages(locale, namespace))).toEqual(english);

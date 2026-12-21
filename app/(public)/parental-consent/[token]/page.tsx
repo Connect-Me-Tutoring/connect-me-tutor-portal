@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Parental Permission | Connect Me",
-  robots: { index: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: await localizedPageTitle("parentalPermission"), robots: { index: false } };
+}
 
 // Landing page for links emailed by the retired parent-approval flow (last links
 // expire 2026-10-27). Consent is now collected at intake, so there is nothing to do.

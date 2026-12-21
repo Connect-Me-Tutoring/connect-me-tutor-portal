@@ -371,8 +371,7 @@ const DropoffChart = () => {
       )}
       {pending.length > 0 && (
         <p className="text-xs text-gray-500 mt-3">
-          {joinMonths(pending)} {pending.length > 1 ? "are" : "is"} too recent to know yet and{" "}
-          {pending.length > 1 ? "aren't" : "isn't"} included in these numbers.
+          {ui("pendingMonths", { months: joinMonths(pending), count: pending.length })}
         </p>
       )}
 
@@ -512,8 +511,7 @@ const DropoffChart = () => {
               <tfoot>
                 <tr className="border-t font-semibold">
                   <td className="py-2 pr-4">
-                    Total ({summary.completeMonths.length} complete month
-                    {summary.completeMonths.length > 1 ? "s" : ""})
+                    {ui("completeMonthsTotal", { count: summary.completeMonths.length })}
                   </td>
                   <td className="py-2 pr-4">{summary.permanentlyLeft.toLocaleString()}</td>
                   {includeReturned && (
@@ -527,10 +525,7 @@ const DropoffChart = () => {
         </div>
       )}
 
-      <p className="text-xs text-gray-500 mt-4">
-        Excludes test and dummy accounts, and sessions whose person was deleted. See &ldquo;How this
-        is calculated&rdquo; for details.
-      </p>
+      <p className="text-xs text-gray-500 mt-4">{ui("dropoffExclusions")}</p>
     </div>
   );
 };

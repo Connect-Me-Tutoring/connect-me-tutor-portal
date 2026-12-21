@@ -25,4 +25,5 @@ export const namespaces = [
   "profileSessions",
   "dashboardMisc",
   "orientation",
+  "privacy",
 ] as const;

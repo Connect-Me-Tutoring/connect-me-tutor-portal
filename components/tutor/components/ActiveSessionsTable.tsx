@@ -106,6 +106,7 @@ const ActiveSessionsTable = ({
   const timeZone = useSessionTimeZone();
   const TC = useDashboardContext();
   const t = useTranslations("tutorSessions.tables");
+  const ui = useTranslations("common.uiLabels");
   return (
     <>
       <div className="hidden md:block w-full">
@@ -160,7 +161,7 @@ const ActiveSessionsTable = ({
                 <TableCell className="flex content-center">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" aria-label="Session actions">
+                      <Button variant="ghost" size="icon" aria-label={ui("sessionActions")}>
                         <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
@@ -309,7 +310,7 @@ const ActiveSessionsTable = ({
             <div>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="Session actions">
+                  <Button variant="ghost" size="icon" aria-label={ui("sessionActions")}>
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>

@@ -178,14 +178,13 @@ const SessionCompletionChart = () => {
       <div className="rounded border bg-white px-3 py-2 text-xs shadow">
         <div className="font-medium">
           {granularity === "week"
-            ? `Week of ${formatPeriod(row.period, true)}`
+            ? t("sessionsWeek", { date: formatPeriod(row.period, true) })
             : formatPeriod(row.period, true)}
         </div>
         <div className="text-gray-600">
-          {row.total_completed.toLocaleString()} completed ({row.pct_completed}
-          %)
+          {t("completed", { count: row.total_completed, percent: row.pct_completed })}
         </div>
-        <div className="text-gray-500">{row.total_resolved.toLocaleString()} resolved</div>
+        <div className="text-gray-500">{t("resolved", { count: row.total_resolved })}</div>
       </div>
     );
   };

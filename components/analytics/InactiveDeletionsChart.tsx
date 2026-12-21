@@ -162,9 +162,7 @@ export default function InactiveDeletionsChart() {
         <div className="font-medium text-foreground">
           {tr("Week of")} {formatWeek(row.weekStart, true, locale)}
         </div>
-        <div className="text-connect-me-gray-2">
-          {row.count} {row.count === 1 ? "pairing" : "pairings"} deleted
-        </div>
+        <div className="text-connect-me-gray-2">{t("pairingsDeleted", { count: row.count })}</div>
       </div>
     );
   };
@@ -191,11 +189,7 @@ export default function InactiveDeletionsChart() {
                 "Tracks pairings removed by the nightly cleanup job after 4 consecutive weeks without a Session Exit Form, grouped by Monday-start week (Eastern Time).",
               )}
             </p>
-            <p>
-              Counts come from the deactivation notices emailed to tutors (not the earlier warning
-              emails), so a notice that failed to send isn&rsquo;t counted. History starts when
-              email logging began in September 2026.
-            </p>
+            <p>{t("deletionHistory")}</p>
           </PopoverContent>
         </Popover>
 
@@ -234,7 +228,7 @@ export default function InactiveDeletionsChart() {
             {rangeTotal.toLocaleString()}
           </p>
           <p className="text-xs text-connect-me-gray-1">
-            {weeklyAvg}/week avg across {filtered.length} {filtered.length === 1 ? "week" : "weeks"}
+            {t("weeklyAverage", { average: weeklyAvg, count: filtered.length })}
           </p>
         </div>
       </div>

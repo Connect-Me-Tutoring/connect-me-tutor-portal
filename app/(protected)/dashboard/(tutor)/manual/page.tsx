@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { localizedPageTitle } from "@/i18n/page-metadata";
 import { redirect } from "next/navigation";
 
 import TutorManualPage from "@/components/tutor/manual/TutorManualPage";
@@ -6,10 +7,12 @@ import { cachedGetProfile } from "@/lib/actions/cache";
 import { getTutorManual } from "@/lib/actions/tutor-manual/server.actions";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 
-export const metadata: Metadata = {
-  title: "Tutor Portal Manual | Connect Me",
-  description: "How to use the Connect Me tutor portal.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: await localizedPageTitle("tutorManual"),
+    description: "How to use the Connect Me tutor portal.",
+  };
+}
 
 export default async function ManualPage() {
   const user = await cachedGetUser();

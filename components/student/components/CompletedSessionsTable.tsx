@@ -79,6 +79,7 @@ const CompletedSessionsTable = ({
   const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
   const SC = useDashboardContext();
   const t = useTranslations("student.tables.common");
+  const ui = useTranslations("common.uiLabels");
 
   return (
     <>
@@ -128,7 +129,9 @@ const CompletedSessionsTable = ({
                         <DialogTitle>{t("headers.meetingNotes")}</DialogTitle>
                       </DialogHeader>
                       {SC.selectedSession?.subject && (
-                        <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                        <p className="text-sm">
+                          {ui("subject")}: {SC.selectedSession.subject}
+                        </p>
                       )}
                       <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
                     </DialogContent>
@@ -227,7 +230,9 @@ const CompletedSessionsTable = ({
                   <DialogTitle>{t("headers.meetingNotes")}</DialogTitle>
                 </DialogHeader>
                 {SC.selectedSession?.subject && (
-                  <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                  <p className="text-sm">
+                    {ui("subject")}: {SC.selectedSession.subject}
+                  </p>
                 )}
                 <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
               </DialogContent>

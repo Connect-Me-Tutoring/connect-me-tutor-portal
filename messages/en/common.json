@@ -1,4 +1,29 @@
 {
+  "pageTitles": {
+    "app": "App",
+    "login": "Log in",
+    "dashboard": "Dashboard",
+    "orientation": "Orientation",
+    "tutorOrientation": "Tutor Orientation",
+    "slideshow": "Orientation Slideshow",
+    "walkthrough": "Portal Walkthrough",
+    "experiencedTutor": "Experienced Tutor Examples",
+    "tutorManual": "Tutor Portal Manual",
+    "parentalPermission": "Parental Permission",
+    "continue": "Continue to Connect Me"
+  },
+  "uiLabels": {
+    "graduated": "Graduated",
+    "markDidNotAttend": "Mark Did Not Attend",
+    "createdAt": "Created At",
+    "orientationFilter": "Orientation Filter",
+    "viewEventHistory": "View event history",
+    "trainingClips": "Training clips",
+    "sessionActions": "Session actions",
+    "undoCancel": "Undo cancel",
+    "subject": "Subject",
+    "privacy": "Privacy Policy"
+  },
   "consent": {
     "title": "No action needed",
     "description": "Thank you. We already have your permission on file from when your child signed up, so this link is no longer needed. Your child's account has been set up and they will get an email to finish signing in.",

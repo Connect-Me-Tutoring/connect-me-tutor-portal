@@ -81,6 +81,7 @@ import { UserAvailabilities } from "../ui/UserAvailabilities";
 
 const TutorList = ({ initialTutors }: any) => {
   const t = useTranslations("adminPeople.tutorList");
+  const ui = useTranslations("common.uiLabels");
   const orientationLabel = useTranslations("adminPeople.orientationLabels");
   const supabase = createClient();
   const [tutors, setTutors] = useState<Profile[]>(initialTutors ?? []);
@@ -518,7 +519,7 @@ const TutorList = ({ initialTutors }: any) => {
             }}
           >
             <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Orientation Filter" />
+              <SelectValue placeholder={ui("orientationFilter")} />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{orientationLabel("all")}</SelectItem>

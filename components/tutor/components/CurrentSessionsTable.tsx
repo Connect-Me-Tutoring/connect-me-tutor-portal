@@ -89,6 +89,7 @@ const CurrentSessionsTable = ({
 
   const TC = useDashboardContext();
   const t = useTranslations("tutorSessions.tables");
+  const ui = useTranslations("common.uiLabels");
   return (
     <>
       <div className="hidden md:block w-full">
@@ -174,7 +175,7 @@ const CurrentSessionsTable = ({
                         <Button
                           variant="ghost"
                           size="icon"
-                          aria-label="Undo cancel"
+                          aria-label={ui("undoCancel")}
                           onClick={() => handleUndoCancel?.(session.id)}
                         >
                           <Undo2 className="h-4 w-4 text-connect-me-blue-3" />
@@ -268,7 +269,7 @@ const CurrentSessionsTable = ({
                   onClick={() => handleUndoCancel?.(session.id)}
                 >
                   <Undo2 className="mr-1 h-4 w-4" />
-                  Undo cancel
+                  {ui("undoCancel")}
                 </Button>
               ) : (
                 <AlertDialog>

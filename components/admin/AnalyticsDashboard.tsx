@@ -53,31 +53,19 @@ const AnalyticsDashboard = () => {
   return (
     <div className="p-6">
       <div className="mb-6">
-        <AnalyticsCard
-          title="User Growth Metrics"
-          subtitle="Tutors added and students added / removed over given intervals"
-        >
+        <AnalyticsCard title={t("growthTitle")} subtitle={t("growthSubtitle")}>
           <UserGrowthChart />
         </AnalyticsCard>
-        <AnalyticsCard
-          title="Session Completion"
-          subtitle="Completed vs. cancelled sessions over time"
-        >
+        <AnalyticsCard title={t("completionTitle")} subtitle={t("completionSubtitle")}>
           <SessionCompletionChart />
         </AnalyticsCard>
-        <AnalyticsCard
-          title="Tutor and Student Drop-off"
-          subtitle="People who stopped having completed sessions"
-        >
+        <AnalyticsCard title={t("dropoffTitle")} subtitle={t("dropoffSubtitle")}>
           <DropoffChart />
         </AnalyticsCard>
-        <AnalyticsCard title="Pairing Length" subtitle="Active = completed session in last 6 weeks">
+        <AnalyticsCard title={t("lengthTitle")} subtitle={t("lengthSubtitle")}>
           <PairingLengthCard />
         </AnalyticsCard>
-        <AnalyticsCard
-          title="Inactive Pairings Removed"
-          subtitle="Weekly pairings deleted after 4 weeks without a session exit form"
-        >
+        <AnalyticsCard title={t("inactiveTitle")} subtitle={t("inactiveSubtitle")}>
           <InactiveDeletionsChart />
         </AnalyticsCard>
       </div>

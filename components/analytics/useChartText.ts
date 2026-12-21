@@ -3,7 +3,7 @@ import { useCallback } from "react";
 
 export function useChartText() {
   const t = useTranslations("adminOps");
-  const messages = t.raw("chartText") as Record<string, string>;
-  const extra = t.raw("chartExtra") as Record<string, string>;
+  const messages = Object.fromEntries(t.raw("chartText") as [string, string][]);
+  const extra = Object.fromEntries(t.raw("chartExtra") as [string, string][]);
   return useCallback((text: string) => extra[text] ?? messages[text] ?? text, [extra, messages]);
 }

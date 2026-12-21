@@ -28,6 +28,7 @@ import { Combobox } from "@/components/ui/combobox";
 
 export default function ManageTutorSessions({ tutors }: { tutors: Profile[] }) {
   const t = useTranslations("adminPeople.forms.manageTutorSessions");
+  const ui = useTranslations("common.uiLabels");
   const [open, setOpen] = useState(false);
   const [selectedTutorId, setSelectedTutorId] = useState<string>("");
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -190,7 +191,7 @@ export default function ManageTutorSessions({ tutors }: { tutors: Profile[] }) {
                   disabled={selectedIds.length === 0 || loading}
                   className="border-orange-300 text-orange-700 hover:bg-orange-50"
                 >
-                  Mark Did Not Attend
+                  {ui("markDidNotAttend")}
                 </Button>
                 <Button
                   onClick={() => handleUpdate("Complete")}

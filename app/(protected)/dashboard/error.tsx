@@ -16,6 +16,7 @@ export default function DashboardError({
 }) {
   const router = useRouter();
   const t = useTranslations("dashboardMisc.error");
+  const nav = useTranslations("common.nav");
   const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function DashboardError({
           {t("goHome")}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setReportOpen(true)}>
-          Report an issue
+          {nav("reportIssue")}
         </Button>
       </div>
 

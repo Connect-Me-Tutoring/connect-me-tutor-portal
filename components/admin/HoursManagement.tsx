@@ -109,6 +109,7 @@ const tutorPickerLabel = (tutor: Profile) => {
 
 const HoursManager = () => {
   const t = useTranslations("adminSchedule");
+  const ui = useTranslations("common.uiLabels");
   const [tutors, setTutors] = useState<Profile[]>([]);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [sessionsData, setSessionsData] = useState<{
@@ -1063,7 +1064,7 @@ const HoursManager = () => {
                       <Link
                         href={`/dashboard/hours-manager/${tutor.id}`}
                         className="block text-blue-700 hover:underline"
-                        title="View event history"
+                        title={ui("viewEventHistory")}
                       >
                         {tutor.firstName} {tutor.lastName}
                       </Link>
