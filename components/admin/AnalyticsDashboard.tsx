@@ -8,6 +8,7 @@ import SessionCompletionChart from "@/components/analytics/SessionCompletionChar
 import PairingLengthCard from "@/components/analytics/PairingLengthCard";
 import DropoffChart from "@/components/analytics/DropoffChart";
 import InactiveDeletionsChart from "@/components/analytics/InactiveDeletionsChart";
+import DropoutRiskCard from "@/components/analytics/DropoutRiskCard";
 
 const AnalyticsDashboard = () => {
   const [mapUrl, setMapUrl] = useState<string>("");
@@ -77,6 +78,12 @@ const AnalyticsDashboard = () => {
           subtitle="Weekly pairings deleted after 4 weeks without a session exit form"
         >
           <InactiveDeletionsChart />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Dropout Risk"
+          subtitle="Active students and tutors who may stop attending"
+        >
+          <DropoutRiskCard />
         </AnalyticsCard>
       </div>
 
