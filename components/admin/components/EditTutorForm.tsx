@@ -22,7 +22,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { UserAvailabilities } from "@/components/ui/UserAvailabilities";
-import TimeZoneSelector from "./TimezoneSelector";
+import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
 
 interface EditTutorFormProps {
   isReactivateModalOpen: boolean;
@@ -272,9 +272,10 @@ const EditTutorForm = ({
                       Time Zone
                     </Label>
                     <div className="col-span-3">
-                      <TimeZoneSelector
-                        profile={selectedTutor}
-                        handleTimeZone={handleTimeZoneForEdit}
+                      <TimeZoneSelect
+                        id="timeZone"
+                        value={selectedTutor?.timeZone}
+                        onValueChange={handleTimeZoneForEdit}
                       />
                     </div>
                   </div>
@@ -286,7 +287,9 @@ const EditTutorForm = ({
                 <div className="space-y-6">
                   {/* Availability Section */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Availability</h3>
+                    <h3 className="text-lg font-semibold">
+                      Availability (in the tutor&apos;s time zone)
+                    </h3>
                     {selectedTutor &&
                       selectedTutor.availability &&
                       selectedTutor.availability.map((slot, index) => (

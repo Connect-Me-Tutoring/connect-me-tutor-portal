@@ -10,7 +10,6 @@ import { getUserFromAction } from "../user/server.actions";
 import { IncomingPairingMatch } from "./client.actions";
 import { NextResponse } from "next/server";
 import { PairingLogSchemaType } from "../../pairing/types";
-import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { removeFutureSessions } from "../enrollment/server.actions";
 import { formatDateAdmin, to12Hour } from "../../utils";
 import { requireAdmin, requireEnrollmentAccess, requireSelfOrAdmin } from "../auth/authz.server";
@@ -338,10 +337,10 @@ export const sendPairingAlertToWebhook = async (
 ) => {
   const day = autoEnrollment.day || "Not scheduled";
   const startTime = autoEnrollment.startTime
-    ? `${to12Hour(autoEnrollment.startTime)} EST`
+    ? `${to12Hour(autoEnrollment.startTime)} ET`
     : "Not scheduled";
   const endTime = autoEnrollment.endTime
-    ? `${to12Hour(autoEnrollment.endTime)} EST`
+    ? `${to12Hour(autoEnrollment.endTime)} ET`
     : "Not scheduled";
 
   const response = await fetch(`${process.env.PAIRING_ALERTS_WEBHOOK}`, {

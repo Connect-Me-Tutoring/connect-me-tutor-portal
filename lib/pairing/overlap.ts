@@ -1,3 +1,12 @@
+import { getTimezoneOffset } from "date-fns-tz";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
+
+const MINUTES_PER_DAY = 24 * 60;
+const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
+const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d/;
+// Slots are listed Monday first, like the availability editors.
+const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
 /** Availability slot shape used across pairing / profiles */
 export type AvailabilitySlot = {
   day: string;
@@ -57,6 +66,71 @@ function normalizeAvailability(raw: unknown): AvailabilitySlot[] {
   return slots;
 }
 
+function minutesToTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/**
+ * A profile's availability converted from its own time zone (Profiles.timezone) to Eastern,
+ * the zone enrollments are scheduled in. The day rolls over with the time: Monday 10 PM to
+ * 11 PM Pacific is Tuesday 1 AM to 2 AM. Uses the offsets in effect at `at`.
+ *
+ * Slots crossing midnight are split at 23:59, and pieces that touch are merged. An end
+ * before the start means the next day. Unknown zones are treated as Eastern.
+ */
+export function toEasternAvailability(
+  availability: unknown,
+  timeZone: string | null | undefined,
+  at: Date = new Date(),
+): AvailabilitySlot[] {
+  const shiftMs =
+    getTimezoneOffset(EASTERN_TIMEZONE, at) - getTimezoneOffset(timeZone || EASTERN_TIMEZONE, at);
+  const shift = Number.isNaN(shiftMs) ? 0 : shiftMs / 60_000;
+
+  // Minutes from midnight of `day`, an index into DAYS_OF_WEEK.
+  const pieces: { day: number; start: number; end: number }[] = [];
+  for (const slot of normalizeAvailability(availability)) {
+    const dayName = slot.day.trim().toLowerCase();
+    const dayIndex = DAYS_OF_WEEK.findIndex((name) => name.toLowerCase() === dayName);
+    if (dayIndex < 0 || !TIME_FORMAT.test(slot.startTime) || !TIME_FORMAT.test(slot.endTime)) {
+      continue;
+    }
+    const startTime = parseTimeToMinutes(slot.startTime);
+    const length =
+      (parseTimeToMinutes(slot.endTime) - startTime + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    if (length === 0) continue;
+
+    const weekStart =
+      (dayIndex * MINUTES_PER_DAY + startTime + shift + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
+    const day = Math.floor(weekStart / MINUTES_PER_DAY);
+    const start = weekStart % MINUTES_PER_DAY;
+    const end = start + length;
+    pieces.push({ day, start, end: Math.min(end, MINUTES_PER_DAY) });
+    if (end > MINUTES_PER_DAY) {
+      pieces.push({ day: (day + 1) % 7, start: 0, end: end - MINUTES_PER_DAY });
+    }
+  }
+  pieces.sort((a, b) => a.day - b.day || a.start - b.start);
+
+  const merged: typeof pieces = [];
+  for (const piece of pieces) {
+    const last = merged.at(-1);
+    // A one-minute gap counts as touching: "all day" is stored as 00:00-23:59.
+    if (last && last.day === piece.day && piece.start <= last.end + 1) {
+      last.end = Math.max(last.end, piece.end);
+    } else {
+      merged.push(piece);
+    }
+  }
+
+  return merged.map(({ day, start, end }) => ({
+    day: DAYS_OF_WEEK[day],
+    startTime: minutesToTime(start),
+    endTime: minutesToTime(Math.min(end, MINUTES_PER_DAY - 1)),
+  }));
+}
+
 function rangesOverlap(
   dayA: string,
   startA: string,
@@ -99,6 +173,33 @@ export function computeOverlappingAvailabilitySlots(
     }
   }
   return dedupeSlots(out);
+}
+
+type AvailabilityOwner = { availability: unknown; timeZone?: string | null };
+
+/**
+ * A one-hour Eastern slot, within a single day, when both people are available: the hour
+ * nearest the middle of their first long enough overlap, or null when there is none.
+ */
+export function findSharedHour(
+  a: AvailabilityOwner,
+  b: AvailabilityOwner,
+): AvailabilitySlot | null {
+  const overlaps = computeOverlappingAvailabilitySlots(
+    toEasternAvailability(a.availability, a.timeZone),
+    toEasternAvailability(b.availability, b.timeZone),
+    Infinity,
+  );
+  for (const { day, startTime, endTime } of overlaps) {
+    const from = parseTimeToMinutes(startTime);
+    const to = parseTimeToMinutes(endTime);
+    if (to - from < 60) continue;
+
+    const middleHour = Math.floor((from + to) / 2 / 60) * 60;
+    const start = middleHour >= from && middleHour + 60 <= to ? middleHour : from;
+    return { day, startTime: minutesToTime(start), endTime: minutesToTime(start + 60) };
+  }
+  return null;
 }
 
 function slotKey(s: AvailabilitySlot): string {

@@ -10,6 +10,7 @@ export interface UpdateProfileInput {
   subjectsOfInterest?: string[];
   languagesSpoken?: string[];
   gender?: string;
+  timeZone?: string;
 }
 
 export type ProfilePairingMetadata = UpdateProfileInput;

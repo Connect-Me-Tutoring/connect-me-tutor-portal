@@ -18,11 +18,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Loader2, Circle, Edit, RotateCw } from "lucide-react";
-import { addHours, areIntervalsOverlapping, format, isValid, parseISO } from "date-fns";
+import { addHours, areIntervalsOverlapping, isValid, parseISO } from "date-fns";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
 import { fetchDaySessionsFromSchedule } from "@/lib/actions/session/client.actions";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -40,6 +42,7 @@ export default function EditSessionForm({
   handleStatusChange,
   isDropdownItem = false,
 }: EditSessionFormProps) {
+  const timeZone = useSessionTimeZone();
   const [open, setOpen] = useState(false);
   const [editedSession, setEditedSession] = useState<Session>(session);
   const [isChecking, setIsChecking] = useState(false);
@@ -143,12 +146,15 @@ export default function EditSessionForm({
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <Label>Date</Label>
+              <Label htmlFor="session-date">
+                Date ({formatInTimeZone(editedSession.date, timeZone, "zzz")})
+              </Label>
               <Input
+                id="session-date"
                 type="datetime-local"
-                value={format(parseISO(editedSession.date), "yyyy-MM-dd'T'HH:mm")}
+                value={formatInTimeZone(editedSession.date, timeZone, "yyyy-MM-dd'T'HH:mm")}
                 onChange={(e) => {
-                  const requestedDate = new Date(e.target.value);
+                  const requestedDate = fromZonedTime(e.target.value, timeZone);
                   if (!isValid(requestedDate)) return;
 
                   const updated = {
