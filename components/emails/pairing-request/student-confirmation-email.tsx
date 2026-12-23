@@ -40,8 +40,8 @@ export default function StudentPairingConfirmationEmail({
       <EmailText>Dear {student.parentName || `${studentName}'s parent`},</EmailText>
       <EmailText style={{ marginBottom: "24px" }}>
         We are excited to let you know that {studentName} has been matched with a tutor! Your
-        sessions will occur on <strong>{availability.day}</strong> from <strong>{start} EST</strong>{" "}
-        to <strong>{end} EST</strong> on <strong>{firstSession}</strong>. If unable to attend these
+        sessions will occur on <strong>{availability.day}</strong> from <strong>{start} ET</strong>{" "}
+        to <strong>{end} ET</strong> on <strong>{firstSession}</strong>. If unable to attend these
         sessions, please reach out to {tutor.email} to arrange a different time.
       </EmailText>
 
@@ -53,7 +53,7 @@ export default function StudentPairingConfirmationEmail({
             label: "Email",
             value: <EmailLink href={`mailto:${tutor.email}`}>{tutor.email}</EmailLink>,
           },
-          { label: "Schedule", value: `${availability.day}s, ${start} – ${end} EST` },
+          { label: "Schedule", value: `${availability.day}s, ${start} – ${end} ET` },
         ]}
       />
 

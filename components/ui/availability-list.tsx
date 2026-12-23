@@ -33,11 +33,11 @@ export const UserAvailabilityList: React.FC<UserAvailabilityListProps> = ({
           {profile.availability.map((slot: any, i: any) =>
             isBadge ? (
               <Badge key={i} variant="secondary">
-                {slot.day}: {slot.startTime} - {slot.endTime} EST
+                {slot.day}: {slot.startTime} - {slot.endTime} ET
               </Badge>
             ) : (
               <div key={i} className="text-sm text-muted-foreground">
-                {slot.day}: {slot.startTime} - {slot.endTime} EST
+                {slot.day}: {slot.startTime} - {slot.endTime} ET
               </div>
             ),
           )}

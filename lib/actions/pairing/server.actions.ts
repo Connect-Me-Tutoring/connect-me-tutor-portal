@@ -338,10 +338,10 @@ export const sendPairingAlertToWebhook = async (
 ) => {
   const day = autoEnrollment.day || "Not scheduled";
   const startTime = autoEnrollment.startTime
-    ? `${to12Hour(autoEnrollment.startTime)} EST`
+    ? `${to12Hour(autoEnrollment.startTime)} ET`
     : "Not scheduled";
   const endTime = autoEnrollment.endTime
-    ? `${to12Hour(autoEnrollment.endTime)} EST`
+    ? `${to12Hour(autoEnrollment.endTime)} ET`
     : "Not scheduled";
 
   const response = await fetch(`${process.env.PAIRING_ALERTS_WEBHOOK}`, {

@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ProfilePairingMetadata } from "@/types/profile";
 import { fetchProfileData } from "@/lib/utils/profile-utils";
 import { useFetchProfile } from "@/hooks/auth";
+import { getTimeZoneLabel } from "@/constants/time-zones";
 
 export function ProfilePreview() {
   const { profile, loading } = useFetchProfile();
@@ -54,7 +55,9 @@ export function ProfilePreview() {
         <div className="flex items-start gap-2">
           <Calendar className="h-4 w-4 mt-1 text-muted-foreground" />
           <div className="flex-1">
-            <p className="text-sm font-medium">Availability</p>
+            <p className="text-sm font-medium">
+              Availability{profile.timeZone && ` in ${getTimeZoneLabel(profile.timeZone)}`}
+            </p>
             {profile.availability && profile.availability.length > 0 ? (
               <div className="grid gap-1 mt-1">
                 {profile.availability.map((slot, i) => (

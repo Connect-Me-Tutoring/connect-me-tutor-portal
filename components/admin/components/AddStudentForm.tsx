@@ -21,7 +21,7 @@ import { ScrollArea } from "@/components/ui/scrollarea";
 import { Badge } from "@/components/ui/badge";
 import { Plus, X } from "lucide-react";
 import { Profile } from "@/types";
-import TimeZoneSelector from "./TimezoneSelector";
+import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -405,7 +405,11 @@ const AddStudentForm = ({
                     Time Zone
                   </Label>
                   <div className="col-span-3">
-                    <TimeZoneSelector profile={newStudent} handleTimeZone={handleTimeZone} />
+                    <TimeZoneSelect
+                      id="timeZone"
+                      value={newStudent?.timeZone}
+                      onValueChange={handleTimeZone}
+                    />
                   </div>
                 </div>
               </div>
@@ -606,7 +610,11 @@ const AddStudentForm = ({
                     <Label htmlFor="timeZone" className="text-sm font-medium text-gray-700">
                       Time Zone
                     </Label>
-                    <TimeZoneSelector profile={newStudent} handleTimeZone={handleTimeZone} />
+                    <TimeZoneSelect
+                      id="timeZone"
+                      value={newStudent?.timeZone}
+                      onValueChange={handleTimeZone}
+                    />
                   </div>
                 </div>
               </div>
@@ -619,7 +627,9 @@ const AddStudentForm = ({
                 {/* Availability Section */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-semibold text-gray-800">Availability Schedule</h3>
+                    <h3 className="text-lg font-semibold text-gray-800">
+                      Availability (in the student&apos;s time zone)
+                    </h3>
                     <Button
                       type="button"
                       variant="outline"

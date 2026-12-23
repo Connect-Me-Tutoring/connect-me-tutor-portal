@@ -8,7 +8,11 @@ import { getProfileWithProfileId } from "../actions/user/client.actions";
 import { sendPairingRequestEmail } from "../actions/email/server.actions";
 import { getRejectedTutorIdsForStudent } from "../actions/pairing/server.actions";
 import { Profile } from "@/types";
-import { computeOverlappingAvailabilitySlots, intersectSubjects } from "./overlap";
+import {
+  computeOverlappingAvailabilitySlots,
+  intersectSubjects,
+  toEasternAvailability,
+} from "./overlap";
 
 type QueueItem = {
   pairing_request_id: string;
@@ -147,7 +151,7 @@ async function buildMatchPreviews(
 
   const { data: rows, error } = await supabase
     .from("Profiles")
-    .select("id, first_name, last_name, subjects_of_interest, availability")
+    .select("id, first_name, last_name, subjects_of_interest, availability, timezone")
     .in("id", [...ids]);
 
   if (error) {
@@ -176,6 +180,7 @@ async function buildMatchPreviews(
     last_name: string | null;
     subjects_of_interest: string[] | null;
     availability: unknown;
+    timezone: string | null;
   };
 
   const byId = new Map<string, Row>();
@@ -202,7 +207,12 @@ async function buildMatchPreviews(
     const overlapping_subjects =
       ps && pt ? intersectSubjects(ps.subjects_of_interest, pt.subjects_of_interest) : [];
     const overlapping_slots =
-      ps && pt ? computeOverlappingAvailabilitySlots(ps.availability, pt.availability) : [];
+      ps && pt
+        ? computeOverlappingAvailabilitySlots(
+            toEasternAvailability(ps.availability, ps.timezone),
+            toEasternAvailability(pt.availability, pt.timezone),
+          )
+        : [];
 
     previews.push({
       pairing_request_id: requestor_pairing_request_id,

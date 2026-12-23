@@ -22,7 +22,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { ScrollArea } from "@/components/ui/scrollarea";
 import { Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import TimeZoneSelector from "./TimezoneSelector";
+import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
 
 interface EditStudentFormProps {
   students: Profile[];
@@ -375,9 +375,10 @@ const EditStudentForm = ({
                         Time Zone
                       </Label>
                       <div className="col-span-3">
-                        <TimeZoneSelector
-                          profile={selectedStudent}
-                          handleTimeZone={handleTimeZoneForEdit}
+                        <TimeZoneSelect
+                          id="timeZone"
+                          value={selectedStudent?.timeZone}
+                          onValueChange={handleTimeZoneForEdit}
                         />
                       </div>
                     </div>
@@ -408,7 +409,9 @@ const EditStudentForm = ({
                   <div className="space-y-6">
                     {/* Availability Section */}
                     <div className="space-y-4">
-                      <h3 className="text-lg font-semibold">Availability</h3>
+                      <h3 className="text-lg font-semibold">
+                        Availability (in the student&apos;s time zone)
+                      </h3>
                       {selectedStudent &&
                         selectedStudent.availability &&
                         selectedStudent.availability.map((slot, index) => (

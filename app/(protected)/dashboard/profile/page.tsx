@@ -31,12 +31,17 @@ import { updateProfile } from "@/lib/actions/user/client.actions";
 import { updateProfileDetails } from "@/lib/actions/profile/client.actions";
 import { createClient } from "@/lib/supabase/client";
 import { useFetchProfile } from "@/hooks/auth";
+import { getTimezoneOffset } from "date-fns-tz";
+import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
+import { getTimeZoneLabel } from "@/constants/time-zones";
+import { useBrowserTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface UpdateProfileInput {
   userId: string;
   availability?: { day: string; startTime: string; endTime: string }[];
   subjectsOfInterest?: string[];
   languagesSpoken?: string[];
+  timeZone?: string;
 }
 
 interface ProfileUpdateFormProps {
@@ -61,6 +66,11 @@ export default function ProfileUpdateForm() {
   const [languagesSpoken, setLanguagesSpoken] = useState<string[]>(
     initialData?.languages_spoken || [],
   );
+  const [timeZone, setTimeZone] = useState(initialData?.timeZone);
+  const browserTimeZone = useBrowserTimeZone();
+  // Compared by offset: browsers may report an alias, e.g. Asia/Calcutta for Asia/Kolkata.
+  const differsFromBrowser =
+    timeZone && getTimezoneOffset(timeZone) !== getTimezoneOffset(browserTimeZone);
   const [newSubject, setNewSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -74,6 +84,7 @@ export default function ProfileUpdateForm() {
       setAvailability(initialData.availability || []);
       setSubjectsOfInterest(initialData.subjects_of_interest || []);
       setLanguagesSpoken(initialData.languages_spoken || []);
+      setTimeZone(initialData.timeZone);
     }
   }, [initialData]);
 
@@ -132,6 +143,7 @@ export default function ProfileUpdateForm() {
       availability: availability.length > 0 ? availability : undefined,
       subjectsOfInterest: subjectsOfInterest.length > 0 ? subjectsOfInterest : undefined,
       languagesSpoken: languagesSpoken.length > 0 ? languagesSpoken : undefined,
+      timeZone,
     };
 
     // Log the exact output format
@@ -186,6 +198,27 @@ export default function ProfileUpdateForm() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="timeZone">Time Zone</Label>
+                  <TimeZoneSelect id="timeZone" value={timeZone} onValueChange={setTimeZone} />
+                  <p className="text-sm text-muted-foreground">
+                    The times below are in this time zone.
+                    {differsFromBrowser && (
+                      <>
+                        {" "}
+                        Your browser is set to {getTimeZoneLabel(browserTimeZone)}.{" "}
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto p-0"
+                          onClick={() => setTimeZone(browserTimeZone)}
+                        >
+                          Use that instead
+                        </Button>
+                      </>
+                    )}
+                  </p>
+                </div>
                 {availability.map((slot, index) => (
                   <div
                     key={index}

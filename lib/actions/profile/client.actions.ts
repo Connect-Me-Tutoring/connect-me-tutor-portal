@@ -91,6 +91,7 @@ interface UpdateProfileInput {
   availability?: { day: string; startTime: string; endTime: string }[];
   subjectsOfInterest?: string[];
   languagesSpoken?: string[]; // Make sure this exists in your DB
+  timeZone?: string;
 }
 
 export type ProfilePairingMetadata = UpdateProfileInput;
@@ -100,11 +101,13 @@ export async function updateProfileDetails({
   availability,
   subjectsOfInterest,
   languagesSpoken,
+  timeZone,
 }: UpdateProfileInput): Promise<{ success: boolean; error?: string }> {
   const updates: Record<string, any> = {};
   if (availability !== undefined) updates.availability = availability;
   if (subjectsOfInterest !== undefined) updates.subjects_of_interest = subjectsOfInterest;
   if (languagesSpoken !== undefined) updates.languages_spoken = languagesSpoken;
+  if (timeZone !== undefined) updates.timezone = timeZone;
 
   const { error } = await supabase
     .from(Table.Profiles)

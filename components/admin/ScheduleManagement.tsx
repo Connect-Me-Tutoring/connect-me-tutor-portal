@@ -840,7 +840,7 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionStartTime">Start Time (EST)</Label>
+                          <Label htmlFor="sessionStartTime">Start Time (ET)</Label>
                           <Input
                             id="sessionStartTime"
                             name="sessionStartTime"
@@ -858,7 +858,7 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionEndTime">End Time (EST)</Label>
+                          <Label htmlFor="sessionEndTime">End Time (ET)</Label>
                           <Input
                             id="sessionEndTime"
                             name="sessionEndTime"
@@ -877,7 +877,7 @@ const Schedule = () => {
                         </div>
                         {newSession.date && newSession.duration ? (
                           <p className="-mt-2 text-xs text-muted-foreground">
-                            {getSessionTimespan(newSession.date, newSession.duration)} EST (
+                            {getSessionTimespan(newSession.date, newSession.duration)} ET (
                             {formatDurationLabel(newSession.duration)})
                           </p>
                         ) : null}

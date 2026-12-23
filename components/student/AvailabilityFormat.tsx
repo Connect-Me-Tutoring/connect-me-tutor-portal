@@ -14,7 +14,7 @@ const Availability = ({
         <li key={index}>
           <span className="font-semibold">{entry.day}s:</span>{" "}
           {formatMilitaryToStandardTime(entry.startTime)}-
-          {formatMilitaryToStandardTime(entry.endTime)} EST
+          {formatMilitaryToStandardTime(entry.endTime)} ET
         </li>
       ))}
     </ul>

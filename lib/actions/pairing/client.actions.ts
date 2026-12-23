@@ -2,6 +2,7 @@
 
 import { PairingLog, PairingRequest, SharedPairing } from "@/types/pairing";
 import { mapRpcPairingLog } from "@/lib/pairing/mapDisplayLogs";
+import { toEasternAvailability } from "@/lib/pairing/overlap";
 import { getProfile, getProfileRole } from "../user/client.actions";
 import { supabase } from "../../supabase/client";
 import { getAccountEnrollments } from "../enrollment/client.actions";
@@ -23,6 +24,7 @@ import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
 import { deletePairingServer, sendPairingAlertToWebhook } from "./server.actions";
 
+/** Queue requests with each profile's availability converted to Eastern, so rows compare. */
 export const getAllPairingRequests = async (profileType: "student" | "tutor") => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     throw new Error("Missing Supabase environment variables");
@@ -54,7 +56,7 @@ export const getAllPairingRequests = async (profileType: "student" | "tutor") =>
         ...profile,
         firstName: profile.firstName ?? profile.first_name ?? profile.firstname ?? "",
         lastName: profile.lastName ?? profile.last_name ?? profile.lastname ?? "",
-        availability: Array.isArray(profile.availability) ? profile.availability : [],
+        availability: toEasternAvailability(profile.availability, profile.timezone),
         subjects_of_interest: Array.isArray(profile.subjects_of_interest)
           ? profile.subjects_of_interest
           : [],
@@ -77,13 +79,13 @@ export const getAllPairingRequests = async (profileType: "student" | "tutor") =>
       supabase
         .from(Table.Profiles)
         .select(
-          "id, user_id, email, first_name, last_name, availability, subjects_of_interest, languages_spoken",
+          "id, user_id, email, first_name, last_name, availability, timezone, subjects_of_interest, languages_spoken",
         )
         .in("id", missingProfileIds),
       supabase
         .from(Table.Profiles)
         .select(
-          "id, user_id, email, first_name, last_name, availability, subjects_of_interest, languages_spoken",
+          "id, user_id, email, first_name, last_name, availability, timezone, subjects_of_interest, languages_spoken",
         )
         .in("user_id", missingProfileIds),
     ]);
@@ -98,6 +100,7 @@ export const getAllPairingRequests = async (profileType: "student" | "tutor") =>
       first_name: string | null;
       last_name: string | null;
       availability: unknown[] | null;
+      timezone: string | null;
       subjects_of_interest: string[] | null;
       languages_spoken: string[] | null;
     }>;
@@ -117,11 +120,7 @@ export const getAllPairingRequests = async (profileType: "student" | "tutor") =>
         email: row.profile.email ?? fallback.email ?? "",
         firstName: row.profile.firstName ?? fallback.first_name ?? "",
         lastName: row.profile.lastName ?? fallback.last_name ?? "",
-        availability: Array.isArray(row.profile.availability)
-          ? row.profile.availability
-          : Array.isArray(fallback.availability)
-            ? fallback.availability
-            : [],
+        availability: toEasternAvailability(fallback.availability, fallback.timezone),
         subjects_of_interest: Array.isArray(row.profile.subjects_of_interest)
           ? row.profile.subjects_of_interest
           : Array.isArray(fallback.subjects_of_interest)
@@ -429,14 +428,15 @@ export const getPairingLogs = async (
 };
 
 export type IncomingPairingMatch = {
-  tutor: Person & ProfilePairingMetadata;
-  student: Person & ProfilePairingMetadata;
+  tutor: Person & ProfilePairingMetadata & { timezone?: string | null };
+  student: Person & ProfilePairingMetadata & { timezone?: string | null };
   tutor_id: string;
   pairing_match_id: string;
   created_at: string;
   tutor_status?: string | null;
 };
 
+/** Pending matches for a profile, with both people's availability converted to Eastern. */
 export const getIncomingPairingMatches = async (profileId: string) => {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     throw new Error("Missing Supabase environment variables");
@@ -449,7 +449,17 @@ export const getIncomingPairingMatches = async (profileId: string) => {
   if (error || !data) return data;
 
   const list = data as unknown as IncomingPairingMatch[];
-  return list.filter((m) => m.tutor_status !== "rejected" && m.tutor_status !== "accepted");
+  const withEasternAvailability = (person: IncomingPairingMatch["tutor"]) => ({
+    ...person,
+    availability: toEasternAvailability(person.availability, person.timezone),
+  });
+  return list
+    .filter((m) => m.tutor_status !== "rejected" && m.tutor_status !== "accepted")
+    .map((m) => ({
+      ...m,
+      tutor: withEasternAvailability(m.tutor),
+      student: withEasternAvailability(m.student),
+    }));
 };
 
 export const deletePairing = async (tutorId: string, studentId: string) => {
@@ -593,12 +603,16 @@ export const getAutomaticEnrollment = async (
 ): Promise<Omit<Enrollment, "id" | "createdAt"> | null | undefined> => {
   try {
     const availabilities = await getOverlappingAvailabilites(
-      tutor.availability!,
-      student.availability!,
+      toEasternAvailability(tutor.availability, tutor.timeZone),
+      toEasternAvailability(student.availability, student.timeZone),
     );
 
     if (availabilities) {
-      const firstAvailability = availabilities[0];
+      // Splitting slots at midnight can leave pieces too short for the one-hour session.
+      const firstAvailability =
+        availabilities.find(
+          (slot) => timeToMinutes(slot.endTime) - timeToMinutes(slot.startTime) >= 60,
+        ) ?? availabilities[0];
       if (!firstAvailability) throw new Error("No overlapping availabilities");
 
       const autoAvailability = await getAutoAvailableSessionTimes(

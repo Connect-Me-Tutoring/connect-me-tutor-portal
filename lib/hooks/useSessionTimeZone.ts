@@ -15,21 +15,22 @@ function getBrowserTimeZone(): string {
 }
 
 /**
+ * The browser's IANA time zone. Eastern on the server and first client render, so
+ * hydration matches; React then re-renders with the browser's zone.
+ */
+export function useBrowserTimeZone(): string {
+  return useSyncExternalStore(subscribe, getBrowserTimeZone, () => EASTERN_TIMEZONE);
+}
+
+/**
  * The IANA time zone to show session times in for the signed-in user. Tutors and students
  * see their browser's own zone, so international users get their local time (daylight
  * saving included). Everyone else, admins included, keeps Eastern, the zone sessions are
  * scheduled in.
- *
- * The server render and first client render use Eastern, so hydration matches; React
- * then re-renders with the browser's zone.
  */
 export function useSessionTimeZone(): string {
   const profile = useOptionalProfile();
-  const browserTimeZone = useSyncExternalStore(
-    subscribe,
-    getBrowserTimeZone,
-    () => EASTERN_TIMEZONE,
-  );
+  const browserTimeZone = useBrowserTimeZone();
   const seesLocalTime = profile?.role === "Tutor" || profile?.role === "Student";
   return seesLocalTime ? browserTimeZone : EASTERN_TIMEZONE;
 }
