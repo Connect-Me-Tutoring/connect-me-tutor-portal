@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  isSameTimeZone,
   formatSessionDate,
   getEasternWeekBounds,
   getEasternWeekDays,
@@ -131,5 +132,12 @@ describe("formatSessionDate", () => {
     expect(formatSessionDate(date, "Asia/Kolkata")).toMatch(
       /December 15, 2026.*1:30\sAM GMT\+5:30/,
     );
+  });
+});
+
+describe("isSameTimeZone", () => {
+  it("matches aliases and tells apart zones that only differ in summer", () => {
+    expect(isSameTimeZone("Asia/Kolkata", "Asia/Calcutta")).toBe(true);
+    expect(isSameTimeZone("America/New_York", "America/Bogota")).toBe(false);
   });
 });

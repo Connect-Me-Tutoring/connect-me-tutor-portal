@@ -76,32 +76,6 @@ export const getHourInterval = async (availabilityList: Availability[]) => {
   }
 };
 
-export const getOverlappingAvailabilites = async (
-  tutorAvailability: {
-    day: string;
-    startTime: string;
-    endTime: string;
-  }[],
-  studentAvailability: {
-    day: string;
-    startTime: string;
-    endTime: string;
-  }[],
-): Promise<Availability[]> => {
-  try {
-    const { data, error } = await supabase.rpc("get_overlapping_availabilities_array", {
-      a: tutorAvailability,
-      b: studentAvailability,
-    });
-    if (error) throw error;
-    return (data ?? []) as unknown as Availability[];
-  } catch (error) {
-    console.error("Failed to get overlapping availabilities");
-    throw error;
-    return [];
-  }
-};
-
 export async function getAllActiveEnrollments(endOfWeek: string): Promise<Enrollment[]> {
   try {
     // Fetch meeting details from Supabase

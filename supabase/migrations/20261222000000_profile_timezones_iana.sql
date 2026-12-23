@@ -7,7 +7,7 @@
 
 begin;
 
--- Adds the old selector's UTC offsets, mapped to the region each option was labelled with.
+-- Adds the old selector's UTC offsets, mapped to a region with that offset.
 create or replace function private.resolve_timezone(p_tz text)
 returns text
 language sql
@@ -38,6 +38,9 @@ as $$
     else 'America/New_York'
   end;
 $$;
+
+-- No profile may be written between the backfill and the trigger that takes over from it.
+lock table public."Profiles" in share row exclusive mode;
 
 -- Resolved once per distinct value: reading pg_timezone_names for every row is slow.
 with zones as materialized (
@@ -74,7 +77,7 @@ create trigger normalize_profile_timezone
 -- Places weekly slots, entered in tz, in one fixed UTC week so slots from different zones
 -- can be compared. Only the position within the week means anything, not the date. Slots
 -- are moved into the week by whole weeks, and one that runs past its end is returned
--- again at the start, so Saturday night still overlaps Sunday morning. An end at or
+-- again at the start, so Saturday night still overlaps Sunday morning. An end
 -- before the start is the next day; blank, malformed and zero-length slots are skipped.
 create or replace function public.availability_to_slots(availabilities jsonb[], tz text)
 returns table(day text, start_ts timestamptz, end_ts timestamptz)

@@ -1,8 +1,9 @@
 import { getTimezoneOffset } from "date-fns-tz";
-import { DAY_NAME_TO_INDEX, EASTERN_TIMEZONE } from "@/lib/utils/timezone";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 const MINUTES_PER_DAY = 24 * 60;
 const MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
+const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d/;
 // Slots are listed Monday first, like the availability editors.
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -90,16 +91,18 @@ export function toEasternAvailability(
   // Minutes from midnight of `day`, an index into DAYS_OF_WEEK.
   const pieces: { day: number; start: number; end: number }[] = [];
   for (const slot of normalizeAvailability(availability)) {
-    const sundayBasedDay = DAY_NAME_TO_INDEX[slot.day.trim().toLowerCase()];
+    const dayName = slot.day.trim().toLowerCase();
+    const dayIndex = DAYS_OF_WEEK.findIndex((name) => name.toLowerCase() === dayName);
+    if (dayIndex < 0 || !TIME_FORMAT.test(slot.startTime) || !TIME_FORMAT.test(slot.endTime)) {
+      continue;
+    }
     const startTime = parseTimeToMinutes(slot.startTime);
     const length =
       (parseTimeToMinutes(slot.endTime) - startTime + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-    // Skips unknown days, unparseable times (NaN) and zero-length slots.
-    if (sundayBasedDay === undefined || !(length > 0)) continue;
+    if (length === 0) continue;
 
-    const mondayBasedDay = (sundayBasedDay + 6) % 7;
     const weekStart =
-      (mondayBasedDay * MINUTES_PER_DAY + startTime + shift + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
+      (dayIndex * MINUTES_PER_DAY + startTime + shift + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
     const day = Math.floor(weekStart / MINUTES_PER_DAY);
     const start = weekStart % MINUTES_PER_DAY;
     const end = start + length;
@@ -170,6 +173,33 @@ export function computeOverlappingAvailabilitySlots(
     }
   }
   return dedupeSlots(out);
+}
+
+type AvailabilityOwner = { availability: unknown; timeZone?: string | null };
+
+/**
+ * A one-hour Eastern slot, within a single day, when both people are available: the hour
+ * nearest the middle of their first long enough overlap, or null when there is none.
+ */
+export function findSharedHour(
+  a: AvailabilityOwner,
+  b: AvailabilityOwner,
+): AvailabilitySlot | null {
+  const overlaps = computeOverlappingAvailabilitySlots(
+    toEasternAvailability(a.availability, a.timeZone),
+    toEasternAvailability(b.availability, b.timeZone),
+    Infinity,
+  );
+  for (const { day, startTime, endTime } of overlaps) {
+    const from = parseTimeToMinutes(startTime);
+    const to = parseTimeToMinutes(endTime);
+    if (to - from < 60) continue;
+
+    const middleHour = Math.floor((from + to) / 2 / 60) * 60;
+    const start = middleHour >= from && middleHour + 60 <= to ? middleHour : from;
+    return { day, startTime: minutesToTime(start), endTime: minutesToTime(start + 60) };
+  }
+  return null;
 }
 
 function slotKey(s: AvailabilitySlot): string {

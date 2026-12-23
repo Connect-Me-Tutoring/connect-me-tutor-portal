@@ -1,4 +1,5 @@
 "use client";
+import type { UpdateProfileInput } from "@/types/profile";
 import { Profile, Session } from "@/types";
 import { createClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase/client";
@@ -86,18 +87,8 @@ import type { Database } from "@/types/database.types";
 //   }
 // }
 
-interface UpdateProfileInput {
-  userId: string;
-  availability?: { day: string; startTime: string; endTime: string }[];
-  subjectsOfInterest?: string[];
-  languagesSpoken?: string[]; // Make sure this exists in your DB
-  timeZone?: string;
-}
-
-export type ProfilePairingMetadata = UpdateProfileInput;
-
 export async function updateProfileDetails({
-  userId,
+  profileId,
   availability,
   subjectsOfInterest,
   languagesSpoken,
@@ -112,7 +103,7 @@ export async function updateProfileDetails({
   const { error } = await supabase
     .from(Table.Profiles)
     .update(updates as Database["public"]["Tables"]["Profiles"]["Update"])
-    .eq("user_id", userId);
+    .eq("id", profileId);
 
   if (error) {
     console.error("Error updating profile:", error.message);

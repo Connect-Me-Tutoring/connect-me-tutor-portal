@@ -2,7 +2,7 @@
 
 import { PairingLog, PairingRequest, SharedPairing } from "@/types/pairing";
 import { mapRpcPairingLog } from "@/lib/pairing/mapDisplayLogs";
-import { toEasternAvailability } from "@/lib/pairing/overlap";
+import { findSharedHour, toEasternAvailability } from "@/lib/pairing/overlap";
 import { getProfile, getProfileRole } from "../user/client.actions";
 import { supabase } from "../../supabase/client";
 import { getAccountEnrollments } from "../enrollment/client.actions";
@@ -19,7 +19,6 @@ import {
   sendTutorPairingConfirmationEmail,
 } from "../email/server.actions";
 import { addEnrollment, removeEnrollment } from "../enrollment/server.actions";
-import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
 import { deletePairingServer, sendPairingAlertToWebhook } from "./server.actions";
@@ -487,46 +486,6 @@ export function timeToMinutes(timeString: string): number {
   return hours * 60 + minutes + seconds / 60;
 }
 
-// Function to convert minutes back to time string
-function minutesToTime(totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = Math.floor(totalMinutes % 60);
-  const seconds = Math.floor((totalMinutes % 1) * 60);
-
-  return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}`;
-}
-
-// Main function to get average time floored to hours with 1-hour duration
-function getAverageTimeWithDuration(
-  startTime: string,
-  endTime: string,
-  day: string,
-): {
-  startTime: string;
-  endTime: string;
-  day: string;
-} {
-  // Convert both times to minutes
-  const startMinutes = timeToMinutes(startTime);
-  const endMinutes = timeToMinutes(endTime);
-
-  // Calculate average
-  const averageMinutes = (startMinutes + endMinutes) / 2;
-
-  // Floor to nearest hour
-  const flooredHour = Math.floor(averageMinutes / 60);
-  const flooredStartMinutes = flooredHour * 60;
-
-  // Add 1 hour for end time
-  const flooredEndMinutes = flooredStartMinutes + 60;
-
-  return {
-    startTime: minutesToTime(flooredStartMinutes),
-    endTime: minutesToTime(flooredEndMinutes),
-    day: day,
-  };
-}
-
 export const isOverlap = (start1: number, end1: number, start2: number, end2: number) => {
   try {
     return start1 < end2 && start2 < end1;
@@ -579,75 +538,29 @@ export const getAvailableMeetingLink = async (start: string, end: string, day: s
   }
 };
 
-export const getAutoAvailableSessionTimes = async (start: string, end: string, day: string) => {
-  try {
-    let autoAvailability = null;
-    let meetingId = null;
-
-    for (let i = 0; i < 10; ++i) {
-      autoAvailability = await getAverageTimeWithDuration(start, end, day);
-      meetingId = await getAvailableMeetingLink(
-        autoAvailability.startTime,
-        autoAvailability.endTime,
-        autoAvailability.day,
-      );
-      if (meetingId) return { schedule: autoAvailability, meeting: meetingId };
-    }
-    return null;
-  } catch (error) {}
-};
-
-export const getAutomaticEnrollment = async (
+/** Weekly enrollment for the given one-hour Eastern slot, or null if no meeting link is free. */
+const getAutomaticEnrollment = async (
   tutor: Profile,
   student: Profile,
-): Promise<Omit<Enrollment, "id" | "createdAt"> | null | undefined> => {
-  try {
-    const availabilities = await getOverlappingAvailabilites(
-      toEasternAvailability(tutor.availability, tutor.timeZone),
-      toEasternAvailability(student.availability, student.timeZone),
-    );
+  schedule: Availability,
+): Promise<Omit<Enrollment, "id" | "createdAt"> | null> => {
+  const meeting = await getAvailableMeetingLink(schedule.startTime, schedule.endTime, schedule.day);
+  if (!meeting?.meetingId) return null;
 
-    if (availabilities) {
-      // Splitting slots at midnight can leave pieces too short for the one-hour session.
-      const firstAvailability =
-        availabilities.find(
-          (slot) => timeToMinutes(slot.endTime) - timeToMinutes(slot.startTime) >= 60,
-        ) ?? availabilities[0];
-      if (!firstAvailability) throw new Error("No overlapping availabilities");
-
-      const autoAvailability = await getAutoAvailableSessionTimes(
-        firstAvailability.startTime,
-        firstAvailability.endTime,
-        firstAvailability.day,
-      );
-
-      if (!autoAvailability) throw new Error("Unable to automatically set availability");
-      if (!autoAvailability.meeting || !autoAvailability.meeting.meetingId) {
-        throw new Error("Unable to identify meeting");
-      }
-
-      const autoEnrollment: Omit<Enrollment, "id" | "createdAt"> = {
-        student: student,
-        tutor: tutor,
-        day: autoAvailability.schedule.day,
-        startTime: autoAvailability.schedule.startTime,
-        endTime: autoAvailability.schedule.endTime,
-        meetingId: autoAvailability.meeting.meetingId,
-        paused: false,
-        duration: 1,
-        startDate: new Date().toISOString(),
-        endDate: null,
-        summary: "Automatically Created Enrollment",
-        frequency: "weekly",
-      };
-
-      return autoEnrollment;
-    } else {
-      throw new Error("No overlapping availabilitites");
-    }
-  } catch (error) {
-    console.error("Unable to set automatic enrollment");
-  }
+  return {
+    student,
+    tutor,
+    day: schedule.day,
+    startTime: schedule.startTime,
+    endTime: schedule.endTime,
+    meetingId: meeting.meetingId,
+    paused: false,
+    duration: 1,
+    startDate: new Date().toISOString(),
+    endDate: null,
+    summary: "Automatically Created Enrollment",
+    frequency: "weekly",
+  };
 };
 
 export const updatePairingMatchStatus = async (
@@ -656,7 +569,7 @@ export const updatePairingMatchStatus = async (
   status: "accepted" | "rejected",
   enrollment: Enrollment | null = null,
 ) => {
-  let autoEnrollment: Omit<Enrollment, "id" | "createdAt"> | null | undefined = null;
+  let autoEnrollment: Omit<Enrollment, "id" | "createdAt"> | null = null;
 
   const { data: pmRaw, error: pmError } = await supabase
     .rpc("get_pairing_match", {
@@ -673,6 +586,16 @@ export const updatePairingMatchStatus = async (
   const { student, tutor } = pairingMatch;
 
   if (status === "accepted") {
+    const studentData: Profile | null = await getProfileWithProfileId(student.id);
+    const tutorData: Profile | null = await getProfileWithProfileId(tutor.id);
+
+    if (!studentData) throw new Error("Unable to fetch student information");
+    if (!tutorData) throw new Error("Unable to fetch tutorData");
+
+    // Checked before accepting: an accepted match can't be decided again.
+    const schedule = findSharedHour(tutorData, studentData);
+    if (!schedule) throw new Error("no one-hour time works for both the tutor and the student");
+
     const acceptUpdate = await supabase
       .from("pairing_matches")
       .update({ tutor_status: "accepted" })
@@ -683,11 +606,6 @@ export const updatePairingMatchStatus = async (
       return;
     }
 
-    const studentData: Profile | null = await getProfileWithProfileId(student.id);
-    const tutorData: Profile | null = await getProfileWithProfileId(tutor.id);
-
-    if (!studentData) throw new Error("Unable to fetch student information");
-    if (!tutorData) throw new Error("Unable to fetch tutorData");
     // create new unique student tutor pairing
     const createdPairingResult = await supabase.from("Pairings").insert([
       {
@@ -706,25 +624,9 @@ export const updatePairingMatchStatus = async (
       return;
     }
 
-    if (tutor.availability || student.availability) {
-      autoEnrollment = await getAutomaticEnrollment(tutorData, studentData);
-
-      if (autoEnrollment) {
-        const result = await addEnrollment(autoEnrollment, true);
-      } else {
-        console.warn("failed to automatically create enrollment");
-      }
-    }
-
-    //auto select first availability & create enrollment
-    if (
-      !autoEnrollment ||
-      !autoEnrollment.day ||
-      !autoEnrollment.startTime ||
-      !autoEnrollment.endTime
-    ) {
-      throw new Error("Unable to automatically find availability");
-    }
+    autoEnrollment = await getAutomaticEnrollment(tutorData, studentData, schedule);
+    if (!autoEnrollment) throw new Error("Unable to find a free meeting link");
+    await addEnrollment(autoEnrollment, true);
 
     const meetingData: Meeting | null = await getMeeting(autoEnrollment.meetingId);
 
@@ -734,11 +636,7 @@ export const updatePairingMatchStatus = async (
       student: studentData,
       tutor: tutorData,
       startDate: autoEnrollment.startDate,
-      availability: {
-        day: autoEnrollment.day,
-        startTime: autoEnrollment.startTime,
-        endTime: autoEnrollment.endTime,
-      },
+      availability: schedule,
       meeting: meetingData,
     };
 

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeOverlappingAvailabilitySlots, toEasternAvailability } from "./overlap";
+import {
+  computeOverlappingAvailabilitySlots,
+  findSharedHour,
+  toEasternAvailability,
+} from "./overlap";
 
 const WINTER = new Date("2026-12-22T12:00:00Z");
 const SUMMER = new Date("2026-07-01T12:00:00Z");
@@ -64,6 +68,8 @@ describe("toEasternAvailability", () => {
           slot("Someday", "09:00", "10:00"),
           slot("Monday", "abc", "10:00"),
           slot("Monday", "09:00", "09:00"),
+          slot("Monday", "09:70", "11:00"),
+          slot("constructor", "09:00", "10:00"),
           null,
         ],
         "America/Chicago",
@@ -87,5 +93,29 @@ describe("toEasternAvailability", () => {
     expect(computeOverlappingAvailabilitySlots(tutor, student)).toEqual([
       slot("Monday", "20:00", "21:30"),
     ]);
+  });
+});
+
+describe("findSharedHour", () => {
+  const shared = (timeZone: string, startTime: string, endTime: string) => {
+    const person = { availability: [slot("Wednesday", startTime, endTime)], timeZone };
+    return findSharedHour(person, person);
+  };
+
+  it("picks the hour in the middle of the overlap", () => {
+    expect(shared("America/New_York", "09:00", "17:00")).toEqual(
+      slot("Wednesday", "13:00", "14:00"),
+    );
+  });
+
+  it("stays inside an overlap that isn't on the hour", () => {
+    expect(shared("America/New_York", "09:30", "10:30")).toEqual(
+      slot("Wednesday", "09:30", "10:30"),
+    );
+  });
+
+  it("returns null when no single day has a whole hour", () => {
+    expect(shared("America/New_York", "09:00", "09:45")).toBeNull();
+    expect(shared("America/New_York", "23:15", "00:45")).toBeNull();
   });
 });

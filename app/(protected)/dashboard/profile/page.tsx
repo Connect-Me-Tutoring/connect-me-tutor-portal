@@ -29,20 +29,12 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { updateProfile } from "@/lib/actions/user/client.actions";
 import { updateProfileDetails } from "@/lib/actions/profile/client.actions";
-import { createClient } from "@/lib/supabase/client";
 import { useFetchProfile } from "@/hooks/auth";
-import { getTimezoneOffset } from "date-fns-tz";
+import type { UpdateProfileInput } from "@/types/profile";
 import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
 import { getTimeZoneLabel } from "@/constants/time-zones";
+import { isSameTimeZone } from "@/lib/utils/timezone";
 import { useBrowserTimeZone } from "@/lib/hooks/useSessionTimeZone";
-
-interface UpdateProfileInput {
-  userId: string;
-  availability?: { day: string; startTime: string; endTime: string }[];
-  subjectsOfInterest?: string[];
-  languagesSpoken?: string[];
-  timeZone?: string;
-}
 
 interface ProfileUpdateFormProps {
   userId: string;
@@ -68,9 +60,7 @@ export default function ProfileUpdateForm() {
   );
   const [timeZone, setTimeZone] = useState(initialData?.timeZone);
   const browserTimeZone = useBrowserTimeZone();
-  // Compared by offset: browsers may report an alias, e.g. Asia/Calcutta for Asia/Kolkata.
-  const differsFromBrowser =
-    timeZone && getTimezoneOffset(timeZone) !== getTimezoneOffset(browserTimeZone);
+  const differsFromBrowser = timeZone && !isSameTimeZone(timeZone, browserTimeZone);
   const [newSubject, setNewSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -87,8 +77,6 @@ export default function ProfileUpdateForm() {
       setTimeZone(initialData.timeZone);
     }
   }, [initialData]);
-
-  const supabase = createClient();
 
   const addAvailabilitySlot = () => {
     setAvailability([...availability, { day: "Monday", startTime: "09:00", endTime: "17:00" }]);
@@ -132,15 +120,14 @@ export default function ProfileUpdateForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!initialData) return;
     setIsLoading(true);
     setMessage(null);
 
-    const user = await supabase.auth.getUser();
-
     // Prepare the data in the exact format required
     const profileData: UpdateProfileInput = {
-      userId: user.data.user?.id || "",
-      availability: availability.length > 0 ? availability : undefined,
+      profileId: initialData.id,
+      availability,
       subjectsOfInterest: subjectsOfInterest.length > 0 ? subjectsOfInterest : undefined,
       languagesSpoken: languagesSpoken.length > 0 ? languagesSpoken : undefined,
       timeZone,
@@ -397,7 +384,12 @@ export default function ProfileUpdateForm() {
 
           {/* Submit Button */}
           <div className="flex justify-center pt-8">
-            <Button type="submit" size="lg" className="px-12 py-3 text-lg" disabled={isLoading}>
+            <Button
+              type="submit"
+              size="lg"
+              className="px-12 py-3 text-lg"
+              disabled={isLoading || !initialData}
+            >
               {isLoading ? (
                 <>
                   <Clock className="h-5 w-5 mr-2 animate-spin" />

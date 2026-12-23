@@ -1,5 +1,5 @@
 import { addDays, endOfWeek, format, startOfWeek } from "date-fns";
-import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { fromZonedTime, getTimezoneOffset, toZonedTime } from "date-fns-tz";
 
 export const EASTERN_TIMEZONE = "America/New_York";
 
@@ -74,6 +74,18 @@ export function computeSessionDateForSchedule(
   const newLocalDate = addDays(toZonedTime(weekStart, EASTERN_TIMEZONE), dayIndex);
   const dateString = `${format(newLocalDate, "yyyy-MM-dd")}T${startTime}:00`;
   return fromZonedTime(dateString, EASTERN_TIMEZONE).toISOString();
+}
+
+/**
+ * Whether two IANA zones keep the same time in winter and in summer. Names alone can't
+ * tell: browsers report aliases such as Asia/Calcutta for Asia/Kolkata.
+ */
+export function isSameTimeZone(a: string, b: string): boolean {
+  const year = new Date().getFullYear();
+  return [0, 6].every((month) => {
+    const at = new Date(Date.UTC(year, month, 1));
+    return getTimezoneOffset(a, at) === getTimezoneOffset(b, at);
+  });
 }
 
 /**
