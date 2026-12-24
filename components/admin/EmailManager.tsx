@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { format, parseISO } from "date-fns";
 import { Loader2, RefreshCw, Search, Mail, ChevronLeft, ChevronRight } from "lucide-react";
+import SpotCheckCcSettings from "@/components/admin/SpotCheckCcSettings";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -136,6 +137,8 @@ const EmailManager = () => {
             </Button>
           </div>
         </div>
+
+        <SpotCheckCcSettings />
 
         {/* Search & Filter Controls */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white p-4 rounded-xl border shadow-sm">
