@@ -36,9 +36,7 @@ import toast from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
 import AvailabilityFormat from "@/components/student/AvailabilityFormat";
 import { useRouter } from "next/navigation";
-import { checkAvailableMeetingForEnrollments } from "@/lib/actions/meeting/client.actions";
-import { getEnrollmentMeetingSlots } from "@/lib/actions/meeting/occupancy.server.actions";
-import { getWeeklyMeetingSchedules } from "@/lib/actions/meeting-schedule/client.actions";
+import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
 import EnrollmentFormDialog from "@/components/shared/enrollment/EnrollmentFormDialog";
 import DeleteEnrollmentDialog from "@/components/shared/enrollment/DeleteEnrollmentDialog";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
@@ -191,23 +189,21 @@ const EnrollmentList = ({
     enrollment: Omit<Enrollment, "id" | "createdAt"> & { id?: string },
   ) => {
     setIsCheckingMeetingAvailability(true);
+    setMeetingAvailability({});
     try {
-      // RLS hides other tutors' enrollments, so read occupancy via a server action
-      const [slots, weeklySchedules] = await Promise.all([
-        getEnrollmentMeetingSlots(),
-        getWeeklyMeetingSchedules(),
-      ]);
-      const updatedMeetingAvailability = await checkAvailableMeetingForEnrollments(
-        enrollment,
-        slots.filter((slot) => slot.id !== enrollment.id),
-        meetings,
-        weeklySchedules,
+      const { id, day, startTime, endTime, startDate, endDate, frequency } = enrollment;
+      setMeetingAvailability(
+        await getAvailableEnrollmentRooms(
+          { day, startTime, endTime, startDate, endDate, frequency },
+          meetings.map((meeting) => meeting.id),
+          { enrollmentId: id || undefined },
+        ),
       );
-      setMeetingAvailability(updatedMeetingAvailability);
-      setIsCheckingMeetingAvailability(false);
     } catch (error) {
       console.error("Failed to check meeting availability:", error);
       toast.error("Unable to check meeting link availability");
+    } finally {
+      setIsCheckingMeetingAvailability(false);
     }
   };
 
