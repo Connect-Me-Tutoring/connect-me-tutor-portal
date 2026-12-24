@@ -202,6 +202,12 @@ export async function addSessions(
           const dateString = `${sessionDay}T${startTime}:00`;
           const sessionStartTime = fromZonedTime(dateString, "America/New_York"); // Automatically handles DST
 
+          // Never backfill, same as addSessionsForCron: a session created after its slot has
+          // passed turns Unconfirmed and counts as a missed exit form.
+          if (sessionStartTime < new Date(now)) {
+            continue;
+          }
+
           if (sessionStartTime < startDate_asDate) {
             throw new Error("Session occurs before start date");
           }
