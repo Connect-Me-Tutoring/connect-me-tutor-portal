@@ -6,6 +6,24 @@ import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { getEasternWeekBounds } from "@/lib/utils";
 import { logError } from "@/lib/posthog";
 import { logUnauthorizedAccess } from "@/lib/security/log-unauthorized-access";
+import type { Session } from "@/types";
+
+const POSTPONED_LOOKAHEAD_DAYS = 21;
+
+/**
+ * Creates the week's missing sessions. Enrollments with a session in the week, or in
+ * `alsoScheduled`, are skipped.
+ */
+async function buildWeek(
+  { weekStart, weekEnd }: { weekStart: Date; weekEnd: Date },
+  alsoScheduled: Session[] = [],
+) {
+  const start = weekStart.toISOString();
+  const end = weekEnd.toISOString();
+  const enrollments = await getAllActiveEnrollmentsForCron(end);
+  const sessions = await getAllSessionsForCron(start, end);
+  return addSessionsForCron(start, end, enrollments, [...sessions, ...alsoScheduled]);
+}
 
 export async function GET(request: Request) {
   if (!isCronRequestAuthorized(request)) {
@@ -15,20 +33,26 @@ export async function GET(request: Request) {
 
   try {
     // vercel.json fires this Sunday 00:00 UTC, which is still Saturday evening in
-    // New York, so "now" falls in the week that is ending. Build the coming week instead.
-    const { weekStart, weekEnd } = getEasternWeekBounds(addDays(new Date(), 1));
-    const weekStartString = weekStart.toISOString();
-    const weekEndString = weekEnd.toISOString();
+    // New York, so "now" falls in the week that is ending. Build the two weeks after it:
+    // with only one, a tutor whose sessions for the week are done sees nothing upcoming
+    // until the next run.
+    const now = new Date();
+    const comingWeek = getEasternWeekBounds(addDays(now, 1));
+    const followingWeek = getEasternWeekBounds(addDays(now, 8));
 
-    const enrollments = await getAllActiveEnrollmentsForCron(weekEndString);
-    const sessions = await getAllSessionsForCron(weekStartString, weekEndString);
-
-    const createdSessions = await addSessionsForCron(
-      weekStartString,
-      weekEndString,
-      enrollments,
-      sessions,
+    // The previous run already built the coming week, so this pass only fills in enrollments
+    // added or resumed since. The following week isn't built yet, so a generated session
+    // dated after the coming week was most likely postponed out of it: don't recreate it.
+    const laterSessions = await getAllSessionsForCron(
+      followingWeek.weekStart.toISOString(),
+      addDays(followingWeek.weekEnd, POSTPONED_LOOKAHEAD_DAYS).toISOString(),
     );
+    const postponedSessions = laterSessions.filter((session) => !session.isStandalone);
+
+    const createdSessions = [
+      ...(await buildWeek(comingWeek, postponedSessions)),
+      ...(await buildWeek(followingWeek)),
+    ];
 
     return NextResponse.json({
       success: true,

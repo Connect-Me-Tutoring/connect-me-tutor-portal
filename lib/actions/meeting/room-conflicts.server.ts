@@ -146,7 +146,7 @@ function sessionWeeklySlot(start: Date, end: Date): WeeklySlot {
 /**
  * Rejects a one-off session time that overlaps anything else in the room: another live
  * session, a weekly meeting, or the weekly slot of an enrollment whose session for that
- * week has not been generated yet (the add-sessions cron only builds one week ahead).
+ * week has not been generated yet (the add-sessions cron only builds two weeks ahead).
  */
 export async function assertRoomFreeForSession(
   slot: { meetingId: string; date: string; durationHours: number },
