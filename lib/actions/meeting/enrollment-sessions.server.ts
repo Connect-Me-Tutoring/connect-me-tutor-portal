@@ -37,7 +37,8 @@ export async function getEnrollmentSessionUpdates(
   const duration = await handleCalculateDuration(startTime, endTime);
   const previous = getEnrollmentSchedule({ day: current.day, startTime: current.start_time });
   const scheduleChanged = previous.day !== day || previous.startTime !== startTime;
-  const roomChanged = current.meetingId !== slot.meetingId;
+  // The form sends "" for an enrollment with no link, which the database stores as null.
+  const roomChanged = (current.meetingId || null) !== (slot.meetingId || null);
   if (!roomChanged && !scheduleChanged && Math.fround(current.duration) === Math.fround(duration))
     return [];
 
@@ -57,6 +58,10 @@ export async function getEnrollmentSessionUpdates(
       previous.startTime &&
       +new Date(computeSessionDateForSchedule(session.date, previous.day, previous.startTime)) ===
         +new Date(session.date);
+    // A rescheduled session still on the old link moves too, since that link is being given up.
+    // One moved to a link of its own keeps it.
+    const followsRoom =
+      followsSchedule || !session.meeting_id || session.meeting_id === current.meetingId;
     const update = {
       id: session.id,
       previous_date: session.date,
@@ -67,7 +72,7 @@ export async function getEnrollmentSessionUpdates(
           ? computeSessionDateForSchedule(session.date, day, startTime)
           : session.date,
       duration: followsSchedule ? duration : session.duration,
-      meeting_id: roomChanged ? slot.meetingId || null : session.meeting_id,
+      meeting_id: roomChanged && followsRoom ? slot.meetingId || null : session.meeting_id,
     };
     if (
       update.meeting_id !== session.meeting_id ||

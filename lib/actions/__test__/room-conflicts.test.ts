@@ -453,6 +453,30 @@ describe("enrollment room changes", () => {
     ]);
   });
 
+  it("keeps a link chosen for a rescheduled session, and gives linkless ones the new room", async () => {
+    results.Sessions = [];
+    queue("Sessions", [
+      { id: "picked", date: movedDate, duration: 1, meeting_id: "room-9" },
+      { id: "no-link", date: "2026-11-05T23:15:00.000Z", duration: 1, meeting_id: null },
+    ]);
+    const updates = await getEnrollmentSessionUpdates("enrollment", slot);
+    expect(updates).toMatchObject([{ id: "no-link", meeting_id: ROOM }]);
+  });
+
+  it("doesn't wipe session links when an enrollment without a link is saved", async () => {
+    results.Enrollments = [];
+    queue("Enrollments", {
+      meetingId: null,
+      day: "Tuesday",
+      start_time: "16:00:00",
+      duration: 1,
+    });
+    // The form's value for "no link" is an empty string.
+    await expect(
+      getEnrollmentSessionUpdates("enrollment", { ...slot, meetingId: "" }),
+    ).resolves.toEqual([]);
+  });
+
   it("rejects the room change if the rescheduled time is already booked in that room", async () => {
     queue(
       "Sessions",
