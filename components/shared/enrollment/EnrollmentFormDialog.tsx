@@ -30,7 +30,6 @@ import {
 } from "@/components/ui/dialog";
 import AvailabilityForm from "@/components/ui/availability-form";
 import type { Availability, Enrollment, Meeting, Profile } from "@/types";
-import { SHAREABLE_MEETING_NAME } from "@/constants/meetings";
 
 export type EnrollmentDraft = Omit<Enrollment, "id" | "createdAt">;
 
@@ -292,11 +291,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
                       key={meeting.id}
                       value={meeting.id}
                       className="flex items-center justify-between"
-                      disabled={
-                        isCheckingMeetingAvailability ||
-                        (!meetingAvailability[meeting.id] &&
-                          meeting.name !== SHAREABLE_MEETING_NAME)
-                      }
+                      disabled={isCheckingMeetingAvailability || !meetingAvailability[meeting.id]}
                     >
                       <span>
                         {meeting.name} - {meeting.id}

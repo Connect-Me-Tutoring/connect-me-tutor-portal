@@ -256,6 +256,13 @@ export async function sendScheduledEmailsBeforeSessions(
   return { ...tally, errors: [...errors].slice(0, 5) };
 }
 
+/** A session has no link when its enrollment's room was already booked at that time. */
+const meetingLinkHtml = (session: Session, noLinkHelp: string) =>
+  session.meeting?.link
+    ? `Here's the Zoom link to the meeting:<br>
+      <a href="${session.meeting.link}">Join Zoom Meeting</a>`
+    : `<strong>This session doesn't have a Zoom link yet.</strong> ${noLinkHelp}`;
+
 /**
  * @param session Session Details
  * @param tutor Details about the tutor
@@ -282,8 +289,7 @@ const createSessionNotification = (
   
       Remember to visit the <a href="https://www.connectmego.app/">Connect Me Tutor Portal</a> and fill out a Session Exist Form (SEF) once the session is complete.<br><br>
   
-      Here's the Zoom link to the meeting:<br>
-      <a href="${session.meeting?.link}">Join Zoom Meeting</a><br><br>
+      ${meetingLinkHtml(session, "Please choose one in the portal by editing the session.")}<br><br>
   
       If you need to cancel, reschedule, or add additional sessions, you can do everything through the portal:<br>
       <a href="https://www.connectmego.app/">https://www.connectmego.app/</a><br><br>
@@ -306,8 +312,7 @@ const createSessionNotification = (
   
       This is a reminder that your tutoring session with ${tutorName} starts in <strong>15 minutes</strong>!<br><br>
   
-      Here's the Zoom link to the meeting:<br>
-      <a href="${session.meeting?.link}">Join Zoom Meeting</a><br><br>
+      ${meetingLinkHtml(session, "Please ask your tutor for the link.")}<br><br>
   
       If you have any questions, feel free to reach out to your Tutor!<br><br>
   

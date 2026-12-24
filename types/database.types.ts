@@ -2136,6 +2136,15 @@ export type Database = {
         Args: { p_email: string };
         Returns: boolean;
       };
+      save_enrollment_with_sessions: {
+        Args: {
+          enrollment_id: string;
+          next: Json;
+          previous: Json;
+          session_updates: Json;
+        };
+        Returns: Json;
+      };
       withdraw_substitute_request: {
         Args: { p_request_id: string };
         Returns: Json;
