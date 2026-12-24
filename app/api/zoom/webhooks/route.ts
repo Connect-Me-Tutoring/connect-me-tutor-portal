@@ -9,23 +9,10 @@ import {
 } from "@/lib/actions/session/actions";
 import { logEvent, logError, serializeForPosthog } from "@/lib/posthog";
 import { getClientIp } from "@/lib/security/log-unauthorized-access";
+import { answerZoomUrlValidation, safeEqual } from "@/lib/security/zoom-webhook";
 
 // Use a single signing secret for all Zoom webhooks
 const validationSecret = config.zoom.ZOOM_WEBHOOK_SECRET;
-
-/**
- * Constant-time string comparison. A plain `===` short-circuits on the first
- * mismatching character, which leaks timing information an attacker can use to
- * recover the secret byte by byte.
- */
-function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
 
 export async function POST(req: NextRequest) {
   const requestId = crypto.randomUUID();
@@ -181,19 +168,14 @@ export async function POST(req: NextRequest) {
       has_plain_token: !!payload?.plainToken,
     });
 
-    const plainToken = payload?.plainToken;
-    if (!plainToken) {
-      await logError(new Error("Missing plainToken in validation request"), {
+    const validation = answerZoomUrlValidation(payload?.plainToken, validationSecret);
+    if (!validation) {
+      await logError(new Error("Missing or invalid plainToken in validation request"), {
         request_id: requestId,
         step: "url_validation",
       });
-      return NextResponse.json({ error: "Missing plainToken" }, { status: 400 });
+      return NextResponse.json({ error: "Missing or invalid plainToken" }, { status: 400 });
     }
-
-    const hashForValidate = crypto
-      .createHmac("sha256", validationSecret)
-      .update(plainToken)
-      .digest("hex");
 
     await logEvent("zoom_webhook_url_validation_complete", {
       request_id: requestId,
@@ -202,10 +184,7 @@ export async function POST(req: NextRequest) {
       account_id: accountId,
     });
 
-    return NextResponse.json({
-      plainToken: plainToken,
-      encryptedToken: hashForValidate,
-    });
+    return NextResponse.json(validation);
   }
 
   // Verify authorization from Zoom
@@ -272,14 +251,8 @@ export async function POST(req: NextRequest) {
 
   if (!isAuthorized) {
     console.error("❌ Authorization failed", {
-      expected: validationSecret.substring(0, 10) + "...",
-      receivedAuth: authHeader
-        ? `${authHeader
-            .replace(/^Bearer\s+/i, "")
-            .trim()
-            .substring(0, 20)}...`
-        : "none",
-      receivedSignature: signature ? `${signature.substring(0, 20)}...` : "none",
+      hasAuthHeader: !!authHeader,
+      hasSignature: !!signature,
       hasTimestamp: !!timestamp,
       zoomMeetingId,
       accountId,
