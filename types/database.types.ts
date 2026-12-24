@@ -970,6 +970,7 @@ export type Database = {
           email_subject: string | null;
           email_to: string[] | null;
           email_type: string | null;
+          hour_restored_at: string | null;
           hour_revoked: boolean;
           id: string;
           locked: boolean;
@@ -998,6 +999,7 @@ export type Database = {
           email_subject?: string | null;
           email_to?: string[] | null;
           email_type?: string | null;
+          hour_restored_at?: string | null;
           hour_revoked?: boolean;
           id?: string;
           locked?: boolean;
@@ -1025,6 +1027,7 @@ export type Database = {
           email_subject?: string | null;
           email_to?: string[] | null;
           email_type?: string | null;
+          hour_restored_at?: string | null;
           hour_revoked?: boolean;
           id?: string;
           locked?: boolean;
