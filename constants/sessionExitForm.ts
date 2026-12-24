@@ -16,3 +16,7 @@ export const CATEGORY_LABELS: Record<SessionExitFormCategory, string> = {
   behavior: "Student Behavior and Support",
   urgent: "Urgent Escalation",
 };
+
+/** A spot check removed this session's hour; only operations can give it back. */
+export const HOUR_REMOVED_UNDO_ERROR =
+  "This session's volunteer hour was removed by a spot check, so its exit form can't be undone. Reply to the spot-check email if you think it's a mistake.";

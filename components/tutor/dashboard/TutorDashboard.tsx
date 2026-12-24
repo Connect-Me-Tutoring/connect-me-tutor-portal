@@ -15,6 +15,7 @@ import toast from "react-hot-toast";
 import { submitSessionExitFormFlow, type SessionExitFormOutcome } from "@/lib/session-exit-form";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { undoSessionExitForm } from "@/lib/actions/tutor/actions";
+import { HOUR_REMOVED_UNDO_ERROR } from "@/constants/sessionExitForm";
 import {
   getSessionTimePassed,
   sendStudentSEFFeedbackEmail,
@@ -280,8 +281,19 @@ const TutorDashboard = () => {
         const err = new Error("Undo Expired");
         throw new Error("Undo Expired");
       }
-      const session = await undoSessionExitForm(sessionId);
-      if (!session) return;
+      const result = await undoSessionExitForm(sessionId);
+      if (!result.ok) {
+        // The lists were loaded before the spot check: show the new status everywhere the
+        // session appears, which hides its Undo buttons.
+        const markRevoked = (prev: Session[]) =>
+          prev.map((s) => (s.id === sessionId ? { ...s, status: "Hour Revoked" as const } : s));
+        TC.setSessions(markRevoked);
+        TC.setPastSessions(markRevoked);
+        TC.setCurrentSessions(markRevoked);
+        toast.error(HOUR_REMOVED_UNDO_ERROR);
+        return;
+      }
+      const { session } = result;
 
       TC.setSessions((prev) => upsertSorted(prev, session, "asc"));
       TC.setPastSessions((prev) => prev.filter((s) => s.id !== sessionId));

@@ -13,6 +13,7 @@ import type { Database } from "@/types/database.types";
 import type {
   SubmitSessionExitFormInput,
   SubmitSessionExitFormResult,
+  UndoSessionExitFormResult,
 } from "@/types/sessionExitForm";
 import { removeSessionReminders } from "@/lib/email/session-reminders";
 import { logError, logEvent } from "@/lib/posthog";
@@ -276,7 +277,7 @@ export async function submitSessionExitForm(
   }
 }
 
-export async function undoSessionExitForm(sessionId: string) {
+export async function undoSessionExitForm(sessionId: string): Promise<UndoSessionExitFormResult> {
   try {
     const supabase = await requireSessionAccessById(sessionId);
     const { data, error } = await supabase
@@ -289,6 +290,9 @@ export async function undoSessionExitForm(sessionId: string) {
         is_first_session: false,
       })
       .eq("id", sessionId)
+      // Resubmitting would give back an hour a spot check removed. The database refuses this
+      // too; checking here gives the tutor a clear message.
+      .neq("status", "Hour Revoked")
       .select(
         `*,
         tutor:Profiles!tutor_id(*),
@@ -297,9 +301,21 @@ export async function undoSessionExitForm(sessionId: string) {
       )
       .single();
 
-    if (error) throw error;
+    if (error) {
+      // No row matched. Say why only if the hour was actually removed; a session reassigned
+      // or deleted mid-request is a plain failure.
+      if ((error as { code?: string }).code === "PGRST116") {
+        const { data: current } = await supabase
+          .from(Table.Sessions)
+          .select("status")
+          .eq("id", sessionId)
+          .maybeSingle();
+        if (current?.status === "Hour Revoked") return { ok: false, reason: "hour_revoked" };
+      }
+      throw error;
+    }
 
-    return tableToInterfaceSessions(data);
+    return { ok: true, session: tableToInterfaceSessions(data) };
   } catch (error) {
     console.error("Error undoing session exit form:", error);
     throw error;

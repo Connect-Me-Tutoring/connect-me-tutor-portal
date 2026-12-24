@@ -8,6 +8,7 @@ const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
   savedRow: { id: "session-1", status: "Complete", subject: "Math" },
 }));
 let builder: Record<string, ReturnType<typeof vi.fn>>;
+let readStatus: ReturnType<typeof vi.fn>;
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/actions/auth/authz.server", () => ({
@@ -30,13 +31,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   builder = {
     eq: vi.fn().mockReturnThis(),
+    neq: vi.fn().mockReturnThis(),
     or: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data: savedRow, error: null }),
     single: vi.fn().mockResolvedValue({ data: { ...savedRow, subject: null }, error: null }),
   };
   update.mockReturnValue(builder);
-  requireAccess.mockResolvedValue({ from: vi.fn().mockReturnValue({ update }) });
+  readStatus = vi.fn().mockResolvedValue({ data: { status: "Hour Revoked" }, error: null });
+  const read = { eq: vi.fn().mockReturnThis(), maybeSingle: readStatus };
+  requireAccess.mockResolvedValue({
+    from: vi.fn().mockReturnValue({ update, select: vi.fn().mockReturnValue(read) }),
+  });
 });
 
 describe("session subject persistence", () => {
@@ -112,12 +118,30 @@ describe("session subject persistence", () => {
   });
 
   it("clears the subject when undoing a submission", async () => {
-    await expect(undoSessionExitForm(input.sessionId)).resolves.toMatchObject({ subject: null });
+    await expect(undoSessionExitForm(input.sessionId)).resolves.toMatchObject({
+      ok: true,
+      session: { subject: null },
+    });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
         subject: null,
         session_exit_form: null,
       }),
     );
+  });
+
+  it("won't undo a session whose hour a spot check removed", async () => {
+    builder.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+    await expect(undoSessionExitForm(input.sessionId)).resolves.toEqual({
+      ok: false,
+      reason: "hour_revoked",
+    });
+    expect(builder.neq).toHaveBeenCalledWith("status", "Hour Revoked");
+  });
+
+  it("fails plainly when no row matched for another reason", async () => {
+    builder.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+    readStatus.mockResolvedValueOnce({ data: null, error: null }); // deleted mid-request
+    await expect(undoSessionExitForm(input.sessionId)).rejects.toMatchObject({ code: "PGRST116" });
   });
 });

@@ -22,6 +22,8 @@ const PAST_SESSION_STATUSES: Session["status"][] = [
   "Cancelled",
   "Unconfirmed",
   "Student Did Not Attend",
+  // A spot check removed the hour; it stays visible so the tutor can see why.
+  "Hour Revoked",
 ];
 
 async function TutorDashboardPage({

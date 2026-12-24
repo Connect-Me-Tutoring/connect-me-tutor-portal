@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheckBig, CircleX, Clock, UserX } from "lucide-react";
+import { CircleAlert, CircleCheckBig, CircleSlash, CircleX, Clock, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { Session } from "@/types";
@@ -32,6 +32,11 @@ const STATUS_STYLES: Partial<
     label: "Unconfirmed",
     className: "bg-amber-100 text-amber-800 border-amber-200",
     icon: CircleAlert,
+  },
+  "Hour Revoked": {
+    label: "Hour removed",
+    className: "bg-red-100 text-red-800 border-red-200",
+    icon: CircleSlash,
   },
 };
 
