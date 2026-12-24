@@ -28,7 +28,7 @@ import { WeeklyMeetingSchedule } from "@/types/meeting";
 import { Meeting, Enrollment } from "@/types";
 import { updateWeeklyMeetingSchedule } from "@/lib/actions/meeting-schedule/server.actions";
 import { getWeeklyMeetingSchedules } from "@/lib/actions/meeting-schedule/client.actions";
-import { checkAvailableMeetingForWeeklySchedules } from "@/lib/utils/meeting-schedule.utils";
+import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
 import { toast, Toaster } from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
 
@@ -109,7 +109,7 @@ function ZoomLinkSelect({
       </SelectTrigger>
       <SelectContent>
         {meetings.map((meeting) => {
-          const available = availability[meeting.id] ?? true;
+          const available = availability[meeting.id] === true;
           return (
             <SelectItem key={meeting.id} value={meeting.id} disabled={!available}>
               <span className="flex items-center gap-2">
@@ -270,43 +270,46 @@ export default function HQSchedule({ meetingsPromise, enrollmentsPromise }: Prop
 
   const [viewMeetingId, setViewMeetingId] = useState<string>("all");
 
-  const addAvailability = useMemo<Record<string, boolean>>(() => {
-    if (!form.day || !form.startTime || !form.endTime) return {};
-    return checkAvailableMeetingForWeeklySchedules(
-      {
-        dayOfWeek: form.day as WeeklyMeetingSchedule["dayOfWeek"],
-        startTime: form.startTime,
-        endTime: form.endTime,
-      },
-      existingSchedules,
-      meetings,
-    );
-  }, [form.day, form.startTime, form.endTime, existingSchedules, meetings]);
-
-  // Exclude the schedule being edited from the conflict check so it doesn't block itself
-  const editAvailability = useMemo<Record<string, boolean>>(() => {
-    if (!editForm.day || !editForm.startTime || !editForm.endTime) return {};
-    const others = existingSchedules.filter((s) => s.id !== editingSchedule?.id);
-    return checkAvailableMeetingForWeeklySchedules(
-      {
-        dayOfWeek: editForm.day as WeeklyMeetingSchedule["dayOfWeek"],
-        startTime: editForm.startTime,
-        endTime: editForm.endTime,
-      },
-      others,
-      meetings,
-    );
-  }, [
-    editForm.day,
-    editForm.startTime,
-    editForm.endTime,
-    existingSchedules,
-    editingSchedule,
-    meetings,
-  ]);
+  const { data: addAvailability = {} } = useQuery({
+    queryKey: [
+      "weekly-room-availability",
+      form.day,
+      form.startTime,
+      form.endTime,
+      meetings.map((m) => m.id),
+    ],
+    enabled: addOpen && Boolean(form.day && form.startTime && form.endTime),
+    queryFn: () =>
+      getAvailableEnrollmentRooms(
+        { day: form.day, startTime: form.startTime, endTime: form.endTime },
+        meetings.map((m) => m.id),
+      ),
+    onError: () => toast.error("Unable to check meeting link availability"),
+  });
+  const { data: editAvailability = {} } = useQuery({
+    queryKey: [
+      "weekly-room-availability",
+      editForm.day,
+      editForm.startTime,
+      editForm.endTime,
+      meetings.map((m) => m.id),
+      editingSchedule?.id,
+    ],
+    enabled: editOpen && Boolean(editForm.day && editForm.startTime && editForm.endTime),
+    queryFn: () =>
+      getAvailableEnrollmentRooms(
+        { day: editForm.day, startTime: editForm.startTime, endTime: editForm.endTime },
+        meetings.map((m) => m.id),
+        { scheduleId: editingSchedule?.id },
+      ),
+    onError: () => toast.error("Unable to check meeting link availability"),
+  });
 
   const invalidateSchedules = () =>
-    queryClient.invalidateQueries({ queryKey: ["weekly-meeting-schedules"] });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["weekly-meeting-schedules"] }),
+      queryClient.invalidateQueries({ queryKey: ["weekly-room-availability"] }),
+    ]);
 
   const handleAdd = async () => {
     const slot: WeeklyMeetingSchedule = {

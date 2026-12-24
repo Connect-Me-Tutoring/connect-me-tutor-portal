@@ -3,7 +3,6 @@ import SkeletonTable, { SkeletonCard } from "@/components/ui/skeleton";
 import { getAllEnrollments } from "@/lib/actions/enrollment/server.actions";
 import { getMeetings } from "@/lib/actions/meeting/server.actions";
 import { getAllProfiles } from "@/lib/actions/profile/server.actions";
-import { getWeeklyMeetingSchedules } from "@/lib/actions/meeting-schedule/server.actions";
 import { Suspense } from "react";
 
 function MyEnrollmentsData() {
@@ -11,7 +10,6 @@ function MyEnrollmentsData() {
   const meetingsPromise = getMeetings();
   const studentsPromise = getAllProfiles("Student");
   const tutorsPromise = getAllProfiles("Tutor");
-  const weeklySchedulesPromise = getWeeklyMeetingSchedules();
 
   return (
     <EnrollmentsManager
@@ -19,7 +17,6 @@ function MyEnrollmentsData() {
       meetingsPromise={meetingsPromise}
       studentsPromise={studentsPromise}
       tutorsPromise={tutorsPromise}
-      weeklySchedulesPromise={weeklySchedulesPromise}
     />
   );
 }
