@@ -7,6 +7,7 @@ const { requireAdmin, createClient, createAdminClient, logError, chain } = vi.ho
     eq: vi.fn(),
     select: vi.fn(),
     single: vi.fn(),
+    rpc: vi.fn(),
   };
   return {
     chain,
@@ -29,7 +30,8 @@ vi.mock("../auth/authz.server", () => ({
   assertProfileBelongsToUser: vi.fn(),
 }));
 
-const { setProfileStatus, deactivateProfile, reactivateProfile } = await import("./server.actions");
+const { setProfileStatus, deactivateProfile, reactivateProfile, banProfileLogin } =
+  await import("./server.actions");
 
 const row = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -90,6 +92,66 @@ describe("setProfileStatus", () => {
     expect(logError).toHaveBeenCalledWith(
       expect.anything(),
       { action: "setProfileStatus", profileId: row.id, status: "Inactive" },
+      "profile_error",
+    );
+  });
+});
+
+describe("banProfileLogin (#968)", () => {
+  const reason = "Terminated after repeated no-shows.";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    chain.rpc.mockResolvedValue({ data: null, error: null });
+    createClient.mockResolvedValue(chain);
+    requireAdmin.mockResolvedValue({ user: { id: "admin-user" }, profile: { role: "Admin" } });
+  });
+
+  it("refuses non-admins before touching the database", async () => {
+    requireAdmin.mockRejectedValue(new Error("Forbidden"));
+    await expect(banProfileLogin(row.id, reason)).rejects.toThrow("Forbidden");
+    expect(chain.rpc).not.toHaveBeenCalled();
+  });
+
+  it("calls ban_profile_login with the admin's own session and a trimmed reason", async () => {
+    await expect(banProfileLogin(row.id, `  ${reason}  `)).resolves.toEqual({ success: true });
+    expect(createAdminClient).not.toHaveBeenCalled();
+    expect(chain.rpc).toHaveBeenCalledWith("ban_profile_login", {
+      p_profile_id: row.id,
+      p_reason: reason,
+    });
+  });
+
+  it("checks the id and reason before calling the database", async () => {
+    await expect(banProfileLogin("not-a-uuid", reason)).resolves.toEqual({
+      success: false,
+      message: "Select a tutor or student profile.",
+    });
+    await expect(banProfileLogin(row.id, "   too short ")).resolves.toEqual({
+      success: false,
+      message: "Give a reason between 10 and 1000 characters.",
+    });
+    expect(chain.rpc).not.toHaveBeenCalled();
+  });
+
+  it("shows the database's own refusal to the admin", async () => {
+    const message = "This login is shared with active profiles: Ben Sibling (Student).";
+    chain.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message } });
+    await expect(banProfileLogin(row.id, reason)).resolves.toEqual({ success: false, message });
+  });
+
+  it("hides any other database error behind a generic message, and logs it", async () => {
+    chain.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "42501", message: "Only admins can ban a login." },
+    });
+    await expect(banProfileLogin(row.id, reason)).resolves.toEqual({
+      success: false,
+      message: "Unable to ban this login. Nothing was changed.",
+    });
+    expect(logError).toHaveBeenCalledWith(
+      expect.anything(),
+      { action: "banProfileLogin", profileId: row.id, actorId: "admin-user" },
       "profile_error",
     );
   });
