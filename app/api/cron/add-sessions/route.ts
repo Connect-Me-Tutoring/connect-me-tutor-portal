@@ -53,8 +53,12 @@ function isOnRegularSlot(session: Session, enrollment: Enrollment | undefined) {
   if (!enrollment) return false;
   const { day, startTime } = getEnrollmentSchedule(enrollment);
   return (
+    isEnrollmentSessionDate(
+      enrollment,
+      formatInTimeZone(session.date, EASTERN_TIMEZONE, "yyyy-MM-dd"),
+    ) &&
     formatInTimeZone(session.date, EASTERN_TIMEZONE, "EEEE HH:mm").toLowerCase() ===
-    `${day} ${startTime}`.toLowerCase()
+      `${day} ${startTime}`.toLowerCase()
   );
 }
 

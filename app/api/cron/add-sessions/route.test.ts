@@ -142,6 +142,17 @@ describe("add-sessions cron", () => {
       expect(scheduledForComingWeek()).toEqual(["e2", "e3", "e1"]);
     });
 
+    it("does not recreate a biweekly session postponed to its off week", async () => {
+      mocks.getAllActiveEnrollmentsForCron.mockResolvedValue([
+        enrollment("e1", { frequency: "biweekly", startDate: "2026-12-11T00:00:00.000Z" }),
+        enrollment("e2"),
+        enrollment("e3"),
+      ]);
+      withSessions([...built, ...["e1", "e2", "e3"].map((id) => session(id, FOLLOWING_FRIDAY))]);
+      await run();
+      expect(scheduledForComingWeek()).toEqual(["e2", "e3", "e1"]);
+    });
+
     it("ignores one-off extra sessions", async () => {
       withSessions([...built, session("e1", FOLLOWING_MONDAY, true)]);
       await run();
