@@ -49,7 +49,8 @@ type StudentRow = {
 
 /**
  * Emails the parent of every active student added 4–7 days ago who still has no
- * enrollment, telling them they are on the waiting list.
+ * enrollment or pairing, telling them they are on the waiting list. Pairings are checked
+ * too because a match can be accepted before its enrollment is scheduled.
  *
  * For crons only: uses the admin client and performs no auth check, so it must not be
  * exported from a "use server" module.
@@ -74,15 +75,18 @@ export async function sendWaitlistStatusEmails(now = new Date()) {
   const ids = candidates.map((s) => s.id);
   const descriptions = ids.map(buildWaitlistStatusDescription);
 
-  const [enrollments, alreadySent] = await Promise.all([
+  const [enrollments, pairings, alreadySent] = await Promise.all([
     supabase.from(Table.Enrollments).select("student_id").in("student_id", ids),
+    supabase.from(Table.Pairings).select("student_id").in("student_id", ids),
     supabase.from(Table.SessionReminders).select("description").in("description", descriptions),
   ]);
-  for (const result of [enrollments, alreadySent]) {
+  for (const result of [enrollments, pairings, alreadySent]) {
     if (result.error) throw result.error;
   }
 
-  const enrolled = new Set((enrollments.data ?? []).map((row) => row.student_id));
+  const matched = new Set(
+    [...(enrollments.data ?? []), ...(pairings.data ?? [])].map((row) => row.student_id),
+  );
   const sentDescriptions = new Set((alreadySent.data ?? []).map((row) => row.description));
 
   const cc = waitlistCc();
@@ -93,7 +97,7 @@ export async function sendWaitlistStatusEmails(now = new Date()) {
   for (const student of candidates) {
     const description = buildWaitlistStatusDescription(student.id);
     const to = student.parent_email?.trim() || student.email?.trim();
-    if (enrolled.has(student.id) || sentDescriptions.has(description) || !to) {
+    if (matched.has(student.id) || sentDescriptions.has(description) || !to) {
       skipped += 1;
       continue;
     }

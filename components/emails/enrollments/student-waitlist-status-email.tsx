@@ -74,6 +74,11 @@ export default function StudentWaitlistStatusEmail({
       </EmailCallout>
 
       <EmailText>
+        <strong>Already paired with a tutor?</strong> If your student has already been matched with
+        a Connect Me tutor, please disregard this email. You don&apos;t need to reply.
+      </EmailText>
+
+      <EmailText>
         If your plans have changed, no problem. Just <strong>reply all</strong> to this email and we
         will update our list.
       </EmailText>

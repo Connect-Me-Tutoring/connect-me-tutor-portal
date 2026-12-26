@@ -52,6 +52,7 @@ const student = (id: string, extra: Record<string, unknown> = {}) => ({
 describe("sendWaitlistStatusEmails", () => {
   let students: ReturnType<typeof student>[];
   let enrolled: string[];
+  let paired: string[];
   let alreadySent: string[];
 
   beforeEach(() => {
@@ -62,11 +63,13 @@ describe("sendWaitlistStatusEmails", () => {
     sendMail.mockReset().mockResolvedValue({ data: { id: "msg-1" }, error: null });
     students = [];
     enrolled = [];
+    paired = [];
     alreadySent = [];
     respond = (call) => {
       if (call.table === "Profiles") return { data: students };
       if (call.table === "Enrollments")
         return { data: enrolled.map((student_id) => ({ student_id })) };
+      if (call.table === "Pairings") return { data: paired.map((student_id) => ({ student_id })) };
       if (call.table === "session_reminders" && call.op === "select")
         return {
           data: alreadySent.map((id) => ({ description: buildWaitlistStatusDescription(id) })),
@@ -110,6 +113,16 @@ describe("sendWaitlistStatusEmails", () => {
       ],
       subject: "Connect Me Tutoring Status",
     });
+  });
+
+  it("skips students who are paired but not yet enrolled", async () => {
+    students = [student("a"), student("b")];
+    paired = ["b"];
+
+    const result = await sendWaitlistStatusEmails();
+
+    expect(result).toEqual({ checked: 2, sent: 1, skipped: 1, failed: 0 });
+    expect(sendMail.mock.calls.map(([mail]) => mail.to)).toEqual(["a@parent.test"]);
   });
 
   it("leaves cc off when the admissions and archive addresses are not configured", async () => {
