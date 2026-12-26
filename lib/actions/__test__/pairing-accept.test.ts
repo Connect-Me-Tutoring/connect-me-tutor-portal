@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   meetings: vi.fn(),
   rooms: vi.fn(),
   addEnrollment: vi.fn(),
+  firstSession: vi.fn(),
   undo: vi.fn(),
   sendStudentEmail: vi.fn(),
   sendTutorEmail: vi.fn(),
@@ -40,7 +41,10 @@ vi.mock("../enrollment/client.actions", () => ({
   getAccountEnrollments: vi.fn(),
   getOverlappingAvailabilites: mocks.overlaps,
 }));
-vi.mock("../enrollment/server.actions", () => ({ addEnrollment: mocks.addEnrollment }));
+vi.mock("../enrollment/server.actions", () => ({
+  addEnrollment: mocks.addEnrollment,
+  sessionTimeFromEnrollment: mocks.firstSession,
+}));
 vi.mock("../meeting/client.actions", () => ({ getMeeting: async (id: string) => ({ id }) }));
 vi.mock("../meeting/server.actions", () => ({
   getMeetings: mocks.meetings,
@@ -69,6 +73,7 @@ beforeEach(() => {
   mocks.writes.length = 0;
   mocks.pairingError = null;
   mocks.overlaps.mockResolvedValue([monday, tuesday]);
+  mocks.firstSession.mockResolvedValue(new Date(Date.now() + 3_600_000).toISOString());
   mocks.meetings.mockResolvedValue([{ id: "room-a" }, { id: "room-b" }]);
   mocks.rooms.mockResolvedValue({ "room-a": false, "room-b": true });
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -93,6 +98,29 @@ describe("accepting a pairing match", () => {
       "pairing_logs",
     ]);
     expect(mocks.undo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["today when the first session is still ahead", 3_600_000, 0],
+    ["tomorrow when today's slot has already started", -3_600_000, 86_400_000],
+  ])("starts the enrollment %s", async (_label, firstSessionIn, startsIn) => {
+    const now = new Date("2026-12-07T22:00:00.000Z");
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    try {
+      mocks.firstSession.mockResolvedValue(new Date(+now + firstSessionIn).toISOString());
+      await accept();
+      const startDate = new Date(+now + startsIn).toISOString();
+      expect(mocks.rooms).toHaveBeenCalledWith(expect.objectContaining({ startDate }), [
+        "room-a",
+        "room-b",
+      ]);
+      expect(mocks.addEnrollment).toHaveBeenCalledWith(
+        expect.objectContaining({ startDate }),
+        true,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("tries the next shared time when every link is taken", async () => {

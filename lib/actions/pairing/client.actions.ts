@@ -17,13 +17,14 @@ import {
   sendStudentPairingConfirmationEmail,
   sendTutorPairingConfirmationEmail,
 } from "../email/server.actions";
-import { addEnrollment } from "../enrollment/server.actions";
+import { addEnrollment, sessionTimeFromEnrollment } from "../enrollment/server.actions";
 import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
 import { getMeetings } from "../meeting/server.actions";
 import { getAvailableEnrollmentRooms } from "../meeting/occupancy.server.actions";
 import { SHAREABLE_MEETING_NAME } from "@/constants/meetings";
+import { addDays } from "date-fns";
 import {
   deletePairingServer,
   sendPairingAlertToWebhook,
@@ -544,12 +545,15 @@ export const getAutomaticEnrollment = async (
   const meetings = await getMeetings({ omit: [SHAREABLE_MEETING_NAME] });
   if (!meetings) throw new Error("unable to load Zoom links. Please try again");
   const meetingIds = meetings.map((meeting) => meeting.id);
-  const startDate = new Date().toISOString();
+  const now = new Date();
 
   for (const overlap of overlaps) {
+    const schedule = getAverageTimeWithDuration(overlap.startTime, overlap.endTime, overlap.day);
+    // If today's slot has already started, start tomorrow so the first session is next week.
+    const firstSession = new Date(await sessionTimeFromEnrollment(schedule, now.toISOString()));
     const slot = {
-      ...getAverageTimeWithDuration(overlap.startTime, overlap.endTime, overlap.day),
-      startDate,
+      ...schedule,
+      startDate: (firstSession < now ? addDays(now, 1) : now).toISOString(),
       endDate: null,
       frequency: "weekly" as const,
     };
