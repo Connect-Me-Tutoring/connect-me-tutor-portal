@@ -341,10 +341,9 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
 const UNDO_ACCEPTANCE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * Puts a match back to pending when setting up its enrollment failed after it was accepted.
- * Uses the service role because tutors can't reopen a decided match themselves. Requires the
- * pairing to have just been created, so a tutor can't use this to reopen an older match or one
- * whose pairing an admin has since removed.
+ * Puts a match back to pending when setting up its pairing or enrollment failed after it was
+ * accepted. Uses the service role because tutors can't reopen a decided match themselves.
+ * Refuses an established pairing, so a tutor can't use this to undo and reopen an older match.
  */
 export const undoPairingAcceptance = async (matchId: string) => {
   await requireAuthenticatedProfile();
@@ -360,17 +359,18 @@ export const undoPairingAcceptance = async (matchId: string) => {
 
   const { data: pairing } = await supabase
     .from("Pairings")
-    .select("id")
+    .select("created_at")
     .eq("tutor_id", match.tutor_id)
     .eq("student_id", match.student_id)
-    .gte("created_at", new Date(Date.now() - UNDO_ACCEPTANCE_WINDOW_MS).toISOString())
     .maybeSingle()
     .throwOnError();
-  if (match.tutor_status !== "accepted" || !pairing) {
-    throw new Error("This match has no recent pairing to undo");
+  const established =
+    pairing && Date.now() - +new Date(pairing.created_at) > UNDO_ACCEPTANCE_WINDOW_MS;
+  if (match.tutor_status !== "accepted" || established) {
+    throw new Error("This match was not just accepted");
   }
 
-  await deletePairingServer(match.tutor_id, match.student_id);
+  if (pairing) await deletePairingServer(match.tutor_id, match.student_id);
   await supabase
     .from("pairing_matches")
     .update({ tutor_status: "pending" })

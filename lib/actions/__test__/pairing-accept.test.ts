@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   writes: [] as Array<[string, string, unknown]>,
+  pairingError: null as { code: string } | null,
   overlaps: vi.fn(),
   meetings: vi.fn(),
   rooms: vi.fn(),
@@ -20,7 +21,9 @@ vi.mock("../../supabase/client", () => ({
     from: (table: string) => {
       const write = (kind: string) => (value: unknown) => {
         mocks.writes.push([table, kind, value]);
-        const query: any = Promise.resolve({ error: null });
+        const query: any = Promise.resolve({
+          error: table === "Pairings" ? mocks.pairingError : null,
+        });
         query.eq = () => query;
         return query;
       };
@@ -64,6 +67,7 @@ const tuesday = { day: "Tuesday", startTime: "10:00:00", endTime: "11:00:00" };
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.writes.length = 0;
+  mocks.pairingError = null;
   mocks.overlaps.mockResolvedValue([monday, tuesday]);
   mocks.meetings.mockResolvedValue([{ id: "room-a" }, { id: "room-b" }]);
   mocks.rooms.mockResolvedValue({ "room-a": false, "room-b": true });
@@ -127,6 +131,19 @@ describe("accepting a pairing match", () => {
     expect(mocks.undo).toHaveBeenCalledWith("match");
     expect(mocks.writes.map(([table]) => table)).not.toContain("pairing_logs");
     expect(mocks.webhook).not.toHaveBeenCalled();
+  });
+
+  it("undoes the acceptance when the pairing can't be saved", async () => {
+    mocks.pairingError = { code: "42501" };
+    await expect(accept()).rejects.toThrow("Please try again");
+    expect(mocks.undo).toHaveBeenCalledWith("match");
+    expect(mocks.addEnrollment).not.toHaveBeenCalled();
+  });
+
+  it("leaves an existing pairing alone", async () => {
+    mocks.pairingError = { code: "23505" };
+    await expect(accept()).rejects.toThrow("already exists");
+    expect(mocks.undo).not.toHaveBeenCalled();
   });
 
   it("points the tutor to an admin when the undo fails too", async () => {

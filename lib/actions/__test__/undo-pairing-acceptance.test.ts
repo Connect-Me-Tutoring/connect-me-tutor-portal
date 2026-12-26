@@ -9,18 +9,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/server", () => {
   const from = (table: string) => {
     let single = false;
-    let since: string | undefined;
     const query: any = {
       then: (resolve: (value: unknown) => unknown) => {
-        const stored = mocks.rows[table] as { created_at?: string } | null | undefined;
-        const row = stored && since && stored.created_at! < since ? null : (stored ?? null);
+        const row = mocks.rows[table] ?? null;
         return Promise.resolve({ data: single ? row : row ? [row] : [], error: null }).then(
           resolve,
         );
       },
       update: (value: unknown) => (mocks.writes.push([table, "update", value]), query),
       delete: () => (mocks.writes.push([table, "delete"]), query),
-      gte: (_column: string, value: string) => ((since = value), query),
       single: () => ((single = true), query),
       maybeSingle: () => ((single = true), query),
     };
@@ -77,6 +74,12 @@ describe("undoPairingAcceptance", () => {
     ]);
   });
 
+  it("reopens the match when the pairing was never created", async () => {
+    mocks.rows.Pairings = null;
+    await undoPairingAcceptance("match");
+    expect(mocks.writes).toEqual([["pairing_matches", "update", { tutor_status: "pending" }]]);
+  });
+
   it("refuses another tutor's match", async () => {
     mocks.requireTutorProfileAccess.mockRejectedValue(new Error("Unauthorized"));
     await expect(undoPairingAcceptance("match")).rejects.toThrow("Unauthorized");
@@ -84,7 +87,6 @@ describe("undoPairingAcceptance", () => {
   });
 
   it.each([
-    ["the pairing was already removed", { Pairings: null }],
     [
       "the pairing is not from a recent acceptance",
       { Pairings: { id: "pairing", created_at: new Date(Date.now() - 3_600_000).toISOString() } },
@@ -97,7 +99,7 @@ describe("undoPairingAcceptance", () => {
     ],
   ])("refuses when %s", async (_label, rows) => {
     Object.assign(mocks.rows, rows);
-    await expect(undoPairingAcceptance("match")).rejects.toThrow("no recent pairing to undo");
+    await expect(undoPairingAcceptance("match")).rejects.toThrow("not just accepted");
     expect(mocks.writes).toEqual([]);
   });
 });

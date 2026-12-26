@@ -620,16 +620,12 @@ export const updatePairingMatchStatus = async (
     ]);
 
     const createdPairingError = createdPairingResult.error;
-    if (createdPairingError) {
-      if (createdPairingError?.code === "23505") {
-        throw new Error("student - tutor pairing already exists");
-      }
-      console.error(createdPairingResult.error);
-      throw new Error("failed to create pairings");
-      return;
+    if (createdPairingError?.code === "23505") {
+      throw new Error("student - tutor pairing already exists");
     }
 
     try {
+      if (createdPairingError) throw createdPairingError;
       await addEnrollment(autoEnrollment, true);
 
       const meetingData: Meeting | null = await getMeeting(autoEnrollment.meetingId);
@@ -656,7 +652,7 @@ export const updatePairingMatchStatus = async (
         console.error("Unable to undo the pairing", undoError);
         throw new Error("the pairing was only partly set up. Please contact an admin");
       }
-      throw new Error("the enrollment could not be set up. Please try again");
+      throw new Error("the pairing could not be set up. Please try again");
     }
 
     // Replace the fetch with:
