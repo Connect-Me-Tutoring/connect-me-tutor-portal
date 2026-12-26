@@ -1,0 +1,96 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  rows: {} as Record<string, unknown>,
+  writes: [] as Array<[string, string, unknown?]>,
+  requireTutorProfileAccess: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/server", () => {
+  const from = (table: string) => {
+    let single = false;
+    const query: any = {
+      then: (resolve: (value: unknown) => unknown) => {
+        const row = mocks.rows[table] ?? null;
+        return Promise.resolve({ data: single ? row : row ? [row] : [], error: null }).then(
+          resolve,
+        );
+      },
+      update: (value: unknown) => (mocks.writes.push([table, "update", value]), query),
+      delete: () => (mocks.writes.push([table, "delete"]), query),
+      single: () => ((single = true), query),
+      maybeSingle: () => ((single = true), query),
+    };
+    for (const method of ["select", "eq", "in", "throwOnError"]) query[method] = () => query;
+    return query;
+  };
+  return {
+    createAdminClient: async () => ({ from }),
+    createClient: vi.fn(),
+    createServerClient: vi.fn(),
+  };
+});
+vi.mock("../auth/authz.server", () => ({
+  requireAdmin: vi.fn(),
+  requireAuthenticatedProfile: vi.fn(),
+  requireEnrollmentAccess: vi.fn(),
+  requireSelfOrAdmin: vi.fn(),
+  requireTutorProfileAccess: mocks.requireTutorProfileAccess,
+}));
+vi.mock("../user/server.actions", () => ({ getUserFromAction: async () => ({ id: "user" }) }));
+vi.mock("../user/client.actions", () => ({ getProfile: vi.fn() }));
+vi.mock("../enrollment/client.actions", () => ({ getOverlappingAvailabilites: vi.fn() }));
+vi.mock("../enrollment/server.actions", () => ({ removeFutureSessions: vi.fn() }));
+vi.mock("@/lib/posthog", () => ({ logDestructiveActivities: vi.fn(), logError: vi.fn() }));
+vi.mock("@/lib/audit/deletion-audit", () => ({
+  ENROLLMENT_DELETION_AUDIT_SELECT: "*",
+  PAIRING_DELETION_AUDIT_SELECT: "*",
+  enrollmentDeletionProperties: vi.fn(),
+  pairingDeletionProperties: vi.fn(),
+  buildEnrollmentDeletionSnapshot: (row: unknown) => row,
+  buildPairingDeletionSnapshot: (row: unknown) => row,
+}));
+
+const { undoPairingAcceptance } = await import("../pairing/server.actions");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.requireTutorProfileAccess.mockResolvedValue({});
+  mocks.writes.length = 0;
+  mocks.rows = {
+    pairing_matches: { tutor_id: "tutor", student_id: "student", tutor_status: "accepted" },
+    Pairings: { id: "pairing" },
+    Profiles: { id: "tutor", role: "Tutor" },
+  };
+});
+
+describe("undoPairingAcceptance", () => {
+  it("removes the pairing and puts the match back to pending", async () => {
+    await undoPairingAcceptance("match");
+    expect(mocks.requireTutorProfileAccess).toHaveBeenCalledWith("tutor");
+    expect(mocks.writes).toEqual([
+      ["Pairings", "delete"],
+      ["pairing_matches", "update", { tutor_status: "pending" }],
+    ]);
+  });
+
+  it("refuses another tutor's match", async () => {
+    mocks.requireTutorProfileAccess.mockRejectedValue(new Error("Unauthorized"));
+    await expect(undoPairingAcceptance("match")).rejects.toThrow("Unauthorized");
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it.each([
+    ["the pairing was already removed", { Pairings: null }],
+    [
+      "the match was declined",
+      {
+        pairing_matches: { tutor_id: "tutor", student_id: "student", tutor_status: "rejected" },
+      },
+    ],
+  ])("refuses when %s", async (_label, rows) => {
+    Object.assign(mocks.rows, rows);
+    await expect(undoPairingAcceptance("match")).rejects.toThrow("no pairing to undo");
+    expect(mocks.writes).toEqual([]);
+  });
+});

@@ -13,7 +13,13 @@ import { PairingLogSchemaType } from "../../pairing/types";
 import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { removeFutureSessions } from "../enrollment/server.actions";
 import { formatDateAdmin, to12Hour } from "../../utils";
-import { requireAdmin, requireEnrollmentAccess, requireSelfOrAdmin } from "../auth/authz.server";
+import {
+  requireAdmin,
+  requireAuthenticatedProfile,
+  requireEnrollmentAccess,
+  requireSelfOrAdmin,
+  requireTutorProfileAccess,
+} from "../auth/authz.server";
 import { getPairingRejectionCooldown } from "../../pairing/rejection-config";
 import { DestructiveActivityContext, logDestructiveActivities, logError } from "@/lib/posthog";
 import {
@@ -329,6 +335,42 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
     );
     throw error;
   }
+};
+
+/**
+ * Puts a match back to pending when setting up its enrollment failed after it was accepted.
+ * Uses the service role because tutors can't reopen a decided match themselves. Requires the
+ * pairing to still exist, so a tutor can't reopen one that an admin has since removed.
+ */
+export const undoPairingAcceptance = async (matchId: string) => {
+  await requireAuthenticatedProfile();
+  const supabase = await createAdminClient();
+  const { data: match } = await supabase
+    .from("pairing_matches")
+    .select("tutor_id, student_id, tutor_status")
+    .eq("id", matchId)
+    .single()
+    .throwOnError();
+  if (!match.tutor_id || !match.student_id) throw new Error("Pairing match is incomplete");
+  await requireTutorProfileAccess(match.tutor_id);
+
+  const { data: pairing } = await supabase
+    .from("Pairings")
+    .select("id")
+    .eq("tutor_id", match.tutor_id)
+    .eq("student_id", match.student_id)
+    .maybeSingle()
+    .throwOnError();
+  if (match.tutor_status !== "accepted" || !pairing) {
+    throw new Error("This match has no pairing to undo");
+  }
+
+  await deletePairingServer(match.tutor_id, match.student_id);
+  await supabase
+    .from("pairing_matches")
+    .update({ tutor_status: "pending" })
+    .eq("id", matchId)
+    .throwOnError();
 };
 
 export const sendPairingAlertToWebhook = async (
