@@ -6,6 +6,7 @@ import ManualMarkdown from "@/components/tutor/manual/ManualMarkdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { type ChatMessage, fitHistory, QUESTION_MAX_CHARS } from "@/lib/data-portal/chat-history";
 import { cn } from "@/lib/utils";
 
 /**
@@ -16,8 +17,6 @@ import { cn } from "@/lib/utils";
  * and which range the page is showing.
  */
 
-type Message = { role: "user" | "assistant"; content: string };
-
 const SUGGESTIONS = [
   "Which subjects look worst staffed right now?",
   "Where are we losing students between signing up and a first session?",
@@ -25,11 +24,15 @@ const SUGGESTIONS = [
 ];
 
 export function DataPortalChat({ dateRange, ready }: { dateRange: string; ready: boolean }) {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
+
+  // Leaving the page stops an answer still being written, and what it costs.
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -45,17 +48,30 @@ export function DataPortalChat({ dateRange, ready }: { dateRange: string; ready:
     setError(null);
     setPending(true);
 
+    const controller = new AbortController();
+    requestRef.current = controller;
+    let answer = "";
+
+    // A question with no answer goes back in the box to try again. Left in the
+    // conversation, it would be sent along with every later question.
+    const fail = (message: string) => {
+      setError(message);
+      if (answer.trim().length > 0) return;
+      setMessages(messages);
+      setDraft(trimmed);
+    };
+
     try {
       const response = await fetch("/api/admin/data-portal/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history, dateRange }),
+        body: JSON.stringify({ messages: fitHistory(history), dateRange }),
+        signal: controller.signal,
       });
 
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => null);
-        setError(payload?.error ?? "The answer could not be generated.");
-        setPending(false);
+        fail(payload?.error ?? "The answer could not be generated.");
         return;
       }
 
@@ -63,7 +79,6 @@ export function DataPortalChat({ dateRange, ready }: { dateRange: string; ready:
       setMessages([...history, { role: "assistant", content: "" }]);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let answer = "";
 
       for (;;) {
         const { done, value } = await reader.read();
@@ -75,12 +90,9 @@ export function DataPortalChat({ dateRange, ready }: { dateRange: string; ready:
       // A stream that opens and closes with nothing in it is a failure the
       // status code could not tell us about, since the headers were already
       // sent. Do not leave an empty answer sitting there.
-      if (answer.trim().length === 0) {
-        setMessages(history);
-        setError("The answer came back empty. Try asking again.");
-      }
+      if (answer.trim().length === 0) fail("The answer came back empty. Try asking again.");
     } catch {
-      setError("The answer could not be generated.");
+      if (!controller.signal.aborted) fail("The answer could not be generated.");
     } finally {
       setPending(false);
     }
@@ -176,6 +188,7 @@ export function DataPortalChat({ dateRange, ready }: { dateRange: string; ready:
             className="min-h-[60px] flex-1"
             value={draft}
             rows={2}
+            maxLength={QUESTION_MAX_CHARS}
             placeholder={ready ? "Ask a question about these figures" : "Waiting for the figures"}
             disabled={!ready || pending}
             onChange={(event) => setDraft(event.target.value)}

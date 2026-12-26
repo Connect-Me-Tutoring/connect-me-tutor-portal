@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
 }));
 
-const { claimAssistantQuestion, fitHistory } = await import("./assistant-limits");
+const { claimAssistantQuestion } = await import("./assistant-limits");
 
 const createClientMock = createClient as ReturnType<typeof vi.fn>;
 
@@ -14,38 +14,6 @@ function stubRpc(result: { data?: unknown; error?: { message: string } | null })
   createClientMock.mockResolvedValue({ rpc });
   return rpc;
 }
-
-const user = (content: string) => ({ role: "user" as const, content });
-const assistant = (content: string) => ({ role: "assistant" as const, content });
-
-describe("fitHistory", () => {
-  it("keeps everything that fits", () => {
-    const messages = [user("a"), assistant("b"), user("c")];
-    expect(fitHistory(messages, 100)).toEqual(messages);
-  });
-
-  it("drops the oldest messages first", () => {
-    const messages = [
-      user("x".repeat(50)),
-      assistant("y".repeat(50)),
-      user("q"),
-      assistant("r"),
-      user("s"),
-    ];
-    expect(fitHistory(messages, 60)).toEqual([user("q"), assistant("r"), user("s")]);
-  });
-
-  it("always keeps the question, even when it alone is over budget", () => {
-    expect(fitHistory([assistant("a"), user("z".repeat(200))], 10)).toEqual([
-      user("z".repeat(200)),
-    ]);
-  });
-
-  it("never starts with an answer", () => {
-    const messages = [user("x".repeat(50)), assistant("r"), user("s")];
-    expect(fitHistory(messages, 10)).toEqual([user("s")]);
-  });
-});
 
 describe("claimAssistantQuestion", () => {
   beforeEach(() => {

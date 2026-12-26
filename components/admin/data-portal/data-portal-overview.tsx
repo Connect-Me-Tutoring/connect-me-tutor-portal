@@ -133,21 +133,20 @@ export function DataPortalOverview({
           </AlertDescription>
         </Alert>
       ) : (
-        <>
-          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-            {state.sections.map((section) => (
-              <SectionCard key={section.id} section={section} />
-            ))}
-          </div>
-
-          <DataPortalChat dateRange={dateRange} ready={state.status === "ready"} />
-
-          <p className="text-xs text-muted-foreground">
-            The figures above are read-only totals; no individual records from the portal&apos;s own
-            tables are shown or retrievable.
-          </p>
-        </>
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+          {state.sections.map((section) => (
+            <SectionCard key={section.id} section={section} />
+          ))}
+        </div>
       )}
+
+      {/* Outside the branches above, so a refresh or a new range keeps the conversation. */}
+      <DataPortalChat dateRange={dateRange} ready={state.status === "ready"} />
+
+      <p className="text-xs text-muted-foreground">
+        The figures above are read-only totals; no individual records from the portal&apos;s own
+        tables are shown or retrievable.
+      </p>
     </>
   );
 }

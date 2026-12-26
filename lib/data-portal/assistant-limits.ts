@@ -6,8 +6,8 @@ import { createClient } from "@/lib/supabase/server";
  * How much the Data Portal assistant may be asked, and what one question may
  * send up.
  *
- * Two halves. The per-question half lives here and in the agent's default
- * options: how much history goes up, how many tokens come back, how many tool
+ * Two halves. The per-question half lives in chat-history.ts and in the
+ * agent's default options: how much history goes up, how many tokens come back, how many tool
  * steps it may take. The how-many-questions half lives in the database, in
  * public.data_portal_assistant_claim(), because Vercel runs many instances and
  * a count kept in one of them says nothing about the others.
@@ -16,37 +16,6 @@ import { createClient } from "@/lib/supabase/server";
  * cents at these caps, and usually a few, and the database lets through at
  * most 100 a day and 500 a month across every admin.
  */
-
-/** Characters of conversation sent with a question, newest first. */
-export const HISTORY_CHAR_BUDGET = 16_000;
-
-type ChatMessage = { role: "user" | "assistant"; content: string };
-
-/**
- * Keeps the newest messages that fit the budget and drops the rest.
- *
- * The latest message is always kept: it is the question. The kept run always
- * starts with a question too, since an answer with nothing before it reads to
- * the model as something it said unprompted.
- */
-export function fitHistory<T extends ChatMessage>(
-  messages: T[],
-  budget = HISTORY_CHAR_BUDGET,
-): T[] {
-  if (messages.length === 0) return [];
-
-  let start = messages.length - 1;
-  let used = messages[start].content.length;
-
-  while (start > 0 && used + messages[start - 1].content.length <= budget) {
-    start -= 1;
-    used += messages[start].content.length;
-  }
-
-  while (start < messages.length - 1 && messages[start].role !== "user") start += 1;
-
-  return messages.slice(start);
-}
 
 const ClaimSchema = z.object({
   allowed: z.boolean(),

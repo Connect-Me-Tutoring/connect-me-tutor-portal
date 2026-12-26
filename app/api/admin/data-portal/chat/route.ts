@@ -4,11 +4,13 @@ import { requireAdmin } from "@/lib/actions/auth/authz.server";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { getDataPortalOverview } from "@/lib/actions/data-portal/server.actions";
 import { renderFigures, streamAnswer } from "@/lib/data-portal/analyst-agent";
+import { claimAssistantQuestion, limitMessage } from "@/lib/data-portal/assistant-limits";
 import {
-  claimAssistantQuestion,
   fitHistory,
-  limitMessage,
-} from "@/lib/data-portal/assistant-limits";
+  HISTORY_CHAR_BUDGET,
+  HISTORY_MAX_MESSAGES,
+  QUESTION_MAX_CHARS,
+} from "@/lib/data-portal/chat-history";
 import { dateRangeSchema } from "@/lib/data-portal/overview";
 import { logError } from "@/lib/posthog";
 
@@ -33,16 +35,14 @@ const MessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   // Earlier answers come back up with the history, and they run longer than a
   // question can.
-  content: z.string().min(1).max(16_000),
+  content: z.string().min(1).max(HISTORY_CHAR_BUDGET),
 });
-
-const QUESTION_MAX_CHARS = 4000;
 
 const RequestSchema = z.object({
   messages: z
     .array(MessageSchema)
     .min(1)
-    .max(60)
+    .max(HISTORY_MAX_MESSAGES)
     .refine(
       (messages) => {
         const question = messages[messages.length - 1];
@@ -129,7 +129,8 @@ export async function POST(req: Request) {
     const answer = streamAnswer({
       figures: renderFigures(overview.sections, overview.generatedAt),
       messages: fitHistory(body.messages),
-      // A reader who closes the tab stops the model, and the spend, with it.
+      // A reader who closes the tab stops the model, and the spend, with it. On
+      // Vercel this only fires because vercel.json opts this route in.
       signal: req.signal,
     });
 
