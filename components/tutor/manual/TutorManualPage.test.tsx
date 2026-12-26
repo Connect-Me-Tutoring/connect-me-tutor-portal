@@ -31,7 +31,7 @@ const manual: TutorManual = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  window.scrollTo = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
 
@@ -52,6 +52,28 @@ describe("TutorManualPage", () => {
     expect(screen.getByRole("table")).toBeTruthy();
     // Tutors see when it changed, not who changed it.
     expect(screen.getByText("Last updated November 2, 2026")).toBeTruthy();
+  });
+
+  it("marks the section being read in the contents", () => {
+    render(<TutorManualPage initialManual={manual} canEdit={false} />);
+    const current = () =>
+      screen
+        .getAllByRole("link")
+        .filter((link) => link.getAttribute("aria-current") === "location")
+        .map((link) => link.getAttribute("href"));
+
+    const top = (id: string, value: number) => {
+      document.getElementById(id)!.getBoundingClientRect = () => ({ top: value }) as DOMRect;
+    };
+    top("getting-help", 0);
+    top("quick-reference", 600);
+    fireEvent.scroll(document.body);
+    expect(current()).toEqual(["#getting-help"]);
+
+    top("getting-help", -600);
+    top("quick-reference", 0);
+    fireEvent.scroll(document.body);
+    expect(current()).toEqual(["#quick-reference"]);
   });
 
   it("lets admins edit, preview, and save a new version", async () => {
@@ -77,6 +99,7 @@ describe("TutorManualPage", () => {
     // Back to the read-only view, showing the saved content.
     expect(screen.getByRole("heading", { name: "Help!" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save manual" })).toBeNull();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
   it("keeps the admin's edits on screen when a save fails", async () => {

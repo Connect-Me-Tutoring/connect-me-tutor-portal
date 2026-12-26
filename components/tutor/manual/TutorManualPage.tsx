@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -29,20 +29,21 @@ export default function TutorManualPage({
 }) {
   const [manual, setManual] = useState(initialManual);
   const [isEditing, setIsEditing] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div ref={pageRef} className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold text-connect-me-blue-4">Tutor Portal Manual</h1>
+          <h1 className="text-3xl font-bold">Tutor Portal Manual</h1>
           {manual.updatedAt ? (
-            <p className="text-sm text-connect-me-gray-1">
+            <p className="text-sm text-muted-foreground">
               Last updated {formatUpdatedAt(manual.updatedAt)}
               {canEdit && manual.updatedByName ? ` by ${manual.updatedByName}` : ""}
             </p>
           ) : (
             canEdit && (
-              <p className="text-sm text-connect-me-gray-1">
+              <p className="text-sm text-muted-foreground">
                 Showing the built-in default. Your first save becomes the live version.
               </p>
             )
@@ -66,7 +67,8 @@ export default function TutorManualPage({
           onSaved={(saved) => {
             setManual(saved);
             setIsEditing(false);
-            window.scrollTo({ top: 0 });
+            // The dashboard pane scrolls, not the window, so window.scrollTo would do nothing.
+            pageRef.current?.scrollIntoView();
           }}
         />
       ) : (
