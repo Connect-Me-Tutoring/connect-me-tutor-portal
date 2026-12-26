@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Toaster } from "react-hot-toast";
 import { getDataPortalOverview } from "@/lib/actions/data-portal/server.actions";
 import { DataPortalOverview, type OverviewState } from "./data-portal-overview";
 import { DataPortalUploads } from "./data-portal-uploads";
-import styles from "./data-portal.module.css";
 
 /**
  * Client half of /dashboard/data-portal: loads everything on arrival — one
@@ -53,13 +53,14 @@ export function DataPortalPage() {
   };
 
   return (
-    <div className="p-4 md:p-6">
-      <div className={styles.root}>
-        <h1 className={styles.title}>Data Portal</h1>
-        <p className={styles.subtitle}>
-          Read-only aggregates over Connect Me&apos;s operational data.
-        </p>
+    <div className="p-4 md:p-8">
+      <Toaster />
+      <h1 className="text-3xl font-bold">Data Portal</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Read-only totals from Connect Me&apos;s sessions, signups, subjects and tutors.
+      </p>
 
+      <div className="mt-6 space-y-6">
         <DataPortalOverview
           state={state}
           dateRange={dateRange}

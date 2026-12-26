@@ -1,8 +1,29 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import toast from "react-hot-toast";
 import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/client";
 import {
   importDataset,
@@ -20,7 +41,6 @@ import {
   type DatasetPreview,
   type DatasetSummary,
 } from "@/lib/data-portal/uploads";
-import styles from "./data-portal.module.css";
 
 /**
  * Uploaded data: CSVs an admin adds, kept as shared tables for every admin.
@@ -35,6 +55,10 @@ type ListState =
   | { status: "error"; message: string }
   | { status: "ready"; datasets: DatasetSummary[] };
 
+type UploadForm = { file: File | null; name: string; title: string };
+
+const EMPTY_FORM: UploadForm = { file: null, name: "", title: "" };
+
 function fileId(): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   return `${stamp}-${crypto.randomUUID().slice(0, 8)}`;
@@ -42,15 +66,15 @@ function fileId(): string {
 
 export function DataPortalUploads() {
   const [list, setList] = useState<ListState>({ status: "loading" });
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState("");
-  const [title, setTitle] = useState("");
-  const [pending, setPending] = useState(false);
+  const form = useForm<UploadForm>({ defaultValues: EMPTY_FORM });
+  const file = useWatch({ control: form.control, name: "file" });
+  const name = useWatch({ control: form.control, name: "name" });
+  const pending = form.formState.isSubmitting;
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<DatasetPreview | null>(null);
   const [previewing, setPreviewing] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  // A file input can only be cleared by remounting it.
+  const [fileInputKey, setFileInputKey] = useState(0);
   const started = useRef(false);
 
   const refresh = async () => {
@@ -76,49 +100,24 @@ export function DataPortalUploads() {
 
   const existing =
     list.status === "ready" ? list.datasets.find((dataset) => dataset.name === name) : undefined;
-  const nameValid = datasetNameSchema.safeParse(name).success;
 
   const choose = (chosen: File | null) => {
     setError(null);
-    setNotice(null);
-    setFile(chosen);
-    if (!chosen) return;
-    setName(datasetNameFromFilename(chosen.name));
-    setTitle(datasetTitleFromFilename(chosen.name));
+    form.reset(
+      chosen
+        ? {
+            file: chosen,
+            name: datasetNameFromFilename(chosen.name),
+            title: datasetTitleFromFilename(chosen.name),
+          }
+        : EMPTY_FORM,
+    );
   };
 
-  const reset = () => {
-    setFile(null);
-    setName("");
-    setTitle("");
-    if (inputRef.current) inputRef.current.value = "";
-  };
-
-  const upload = async () => {
-    if (!file || pending) return;
+  const upload = async ({ file, name, title }: UploadForm) => {
+    if (!file) return;
     setError(null);
-    setNotice(null);
 
-    if (!file.name.toLowerCase().endsWith(".csv")) {
-      setError("Choose a .csv file.");
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError("The file is larger than 25 MB.");
-      return;
-    }
-    if (!nameValid) {
-      setError(
-        "Use lowercase letters, numbers and underscores for the name, starting with a letter.",
-      );
-      return;
-    }
-    if (!title.trim()) {
-      setError("Give the dataset a title.");
-      return;
-    }
-
-    setPending(true);
     try {
       // Checked here first so a file that cannot be imported is never kept.
       // The server checks the stored copy again.
@@ -148,16 +147,15 @@ export function DataPortalUploads() {
         return;
       }
 
-      setNotice(
+      toast.success(
         `${outcome.dataset.title}: ${outcome.dataset.rowCount.toLocaleString()} rows and ${outcome.dataset.columns.length} columns saved as uploads.${outcome.dataset.name}.`,
       );
-      reset();
+      form.reset(EMPTY_FORM);
+      setFileInputKey((key) => key + 1);
       setPreview(null);
       await refresh();
     } catch {
       setError("The upload could not be saved. Try again in a moment.");
-    } finally {
-      setPending(false);
     }
   };
 
@@ -166,6 +164,7 @@ export function DataPortalUploads() {
       setPreview(null);
       return;
     }
+    setError(null);
     setPreviewing(datasetName);
     try {
       const outcome = await previewDataset(datasetName);
@@ -179,120 +178,176 @@ export function DataPortalUploads() {
   };
 
   return (
-    <section aria-labelledby="dp-uploads-heading" className={`${styles.card} ${styles.uploads}`}>
-      <div className={styles.cardHead}>
-        <h2 id="dp-uploads-heading" className={styles.cardTitle}>
+    <Card role="region" aria-labelledby="dp-uploads-heading">
+      <CardHeader>
+        <CardTitle id="dp-uploads-heading" className="text-lg">
           Uploaded data
-        </h2>
-        <span className={styles.cardMeta}>admins only · shared with every admin</span>
-      </div>
+        </CardTitle>
+        <CardDescription>
+          Shared with every admin. Tutors and students can&apos;t see it.
+        </CardDescription>
+      </CardHeader>
 
-      <div className={styles.uploadForm}>
-        <label className={styles.field}>
-          <span className={styles.fieldLabel}>CSV file</span>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".csv,text/csv"
-            className={styles.fileInput}
-            disabled={pending}
-            onChange={(event) => choose(event.target.files?.[0] ?? null)}
-          />
-        </label>
+      <CardContent className="space-y-6">
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(upload)} className="space-y-4">
+            <div className="grid items-start gap-4 md:grid-cols-3">
+              <FormField
+                control={form.control}
+                name="file"
+                rules={{
+                  validate: (chosen) => {
+                    if (!chosen) return "Choose a .csv file.";
+                    if (!chosen.name.toLowerCase().endsWith(".csv")) return "Choose a .csv file.";
+                    return chosen.size <= MAX_UPLOAD_BYTES || "The file is larger than 25 MB.";
+                  },
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>CSV file</FormLabel>
+                    <FormControl>
+                      <Input
+                        key={fileInputKey}
+                        type="file"
+                        accept=".csv,text/csv"
+                        name={field.name}
+                        ref={field.ref}
+                        disabled={pending}
+                        onBlur={field.onBlur}
+                        onChange={(event) => choose(event.target.files?.[0] ?? null)}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-        {file && (
-          <>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Table name</span>
-              <input
-                className={styles.textInput}
-                value={name}
-                maxLength={48}
-                disabled={pending}
-                onChange={(event) => setName(event.target.value.toLowerCase())}
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Title</span>
-              <input
-                className={styles.textInput}
-                value={title}
-                maxLength={120}
-                disabled={pending}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </label>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9 gap-1.5 self-end border-black/15 bg-white/60"
-              disabled={pending || !nameValid || !title.trim()}
-              onClick={() => void upload()}
-            >
-              {pending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="h-4 w-4" />
+              {file && (
+                <>
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    rules={{
+                      validate: (value) =>
+                        datasetNameSchema.safeParse(value).success ||
+                        "Use lowercase letters, numbers and underscores, starting with a letter.",
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Table name</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            maxLength={48}
+                            disabled={pending}
+                            onChange={(event) => field.onChange(event.target.value.toLowerCase())}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="title"
+                    rules={{
+                      validate: (value) => value.trim() !== "" || "Give the dataset a title.",
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Title</FormLabel>
+                        <FormControl>
+                          <Input {...field} maxLength={120} disabled={pending} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
               )}
-              {existing ? "Replace" : "Upload"}
-            </Button>
-          </>
-        )}
-      </div>
+            </div>
 
-      {file && existing && !pending && (
-        <p className={styles.uploadNote}>
-          This replaces {existing.title} ({existing.rowCount.toLocaleString()} rows). The earlier
-          file is kept.
-        </p>
-      )}
-      {error ? <p className={styles.chatError}>{error}</p> : null}
-      {notice ? <p className={styles.uploadNote}>{notice}</p> : null}
+            {file && existing && !pending && (
+              <p className="text-sm text-muted-foreground">
+                This replaces {existing.title} ({existing.rowCount.toLocaleString()} rows). The
+                earlier file is kept.
+              </p>
+            )}
 
-      <div className={styles.datasets}>
+            {file && (
+              <Button
+                type="submit"
+                className="gap-2 bg-connect-me-blue-3 hover:bg-connect-me-blue-4"
+                disabled={pending}
+              >
+                {pending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                {existing ? "Replace" : "Upload"}
+              </Button>
+            )}
+          </form>
+        </Form>
+
+        {error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+
         {list.status === "loading" ? (
-          <p className={styles.uploadNote}>Loading uploaded data...</p>
+          <div className="space-y-2" aria-busy="true">
+            <span className="sr-only">Loading uploaded data</span>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
         ) : list.status === "error" ? (
-          <p className={styles.chatError}>{list.message}</p>
+          <p role="alert" className="text-sm text-destructive">
+            {list.message}
+          </p>
         ) : list.datasets.length === 0 ? (
-          <p className={styles.emptyNote}>No data has been uploaded yet.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            No data has been uploaded yet.
+          </p>
         ) : (
-          <div className={styles.tableScroll}>
-            <table className={`${styles.table} ${styles.datasetTable}`}>
-              <thead>
-                <tr>
-                  <th scope="col">Dataset</th>
-                  <th scope="col">Table</th>
-                  <th scope="col">Rows</th>
-                  <th scope="col">Columns</th>
-                  <th scope="col">Uploaded</th>
-                  <th scope="col">
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Dataset</TableHead>
+                  <TableHead scope="col">Table</TableHead>
+                  <TableHead scope="col">Rows</TableHead>
+                  <TableHead scope="col">Columns</TableHead>
+                  <TableHead scope="col">Uploaded</TableHead>
+                  <TableHead scope="col">
                     <span className="sr-only">Preview</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {list.datasets.map((dataset) => (
-                  <tr key={dataset.name}>
-                    <th scope="row">
-                      {dataset.title}
-                      <span className={styles.datasetFile}>{dataset.originalFilename}</span>
-                    </th>
-                    <td className={styles.mono}>uploads.{dataset.name}</td>
-                    <td>{dataset.rowCount.toLocaleString()}</td>
-                    <td>{dataset.columns.length}</td>
-                    <td>
+                  <TableRow key={dataset.name}>
+                    <TableCell>
+                      <p className="font-medium">{dataset.title}</p>
+                      <p className="text-xs text-muted-foreground">{dataset.originalFilename}</p>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">uploads.{dataset.name}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {dataset.rowCount.toLocaleString()}
+                    </TableCell>
+                    <TableCell className="tabular-nums">{dataset.columns.length}</TableCell>
+                    <TableCell>
                       {new Date(dataset.uploadedAt).toLocaleDateString()}
                       {dataset.uploadedBy ? ` · ${dataset.uploadedBy}` : ""}
                       {dataset.versions > 1 ? ` · ${dataset.versions} versions` : ""}
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell className="text-right">
                       <Button
                         type="button"
                         size="sm"
-                        variant="ghost"
-                        className="h-7 px-2"
+                        variant="outline"
                         disabled={previewing !== null}
                         onClick={() => void togglePreview(dataset.name)}
                       >
@@ -303,46 +358,49 @@ export function DataPortalUploads() {
                         ) : (
                           "Preview"
                         )}
+                        <span className="sr-only"> {dataset.title}</span>
                       </Button>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
-      </div>
 
-      {preview && (
-        <div className={styles.preview}>
-          <p className={styles.uploadNote}>
-            First {preview.rows.length} of {preview.rowCount.toLocaleString()} rows of uploads.
-            {preview.name}
-          </p>
-          <div className={styles.tableScroll}>
-            <table className={`${styles.table} ${styles.previewTable}`}>
-              <thead>
-                <tr>
-                  {preview.columns.map((column) => (
-                    <th key={column} scope="col">
-                      {column}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.map((row, index) => (
-                  <tr key={index}>
-                    {row.map((value, cell) => (
-                      <td key={cell}>{value ?? "—"}</td>
+        {preview && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              First {preview.rows.length} of {preview.rowCount.toLocaleString()} rows of uploads.
+              {preview.name}
+            </p>
+            <div className="max-h-96 overflow-y-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {preview.columns.map((column) => (
+                      <TableHead key={column} scope="col" className="whitespace-nowrap">
+                        {column}
+                      </TableHead>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {preview.rows.map((row, index) => (
+                    <TableRow key={index}>
+                      {row.map((value, cell) => (
+                        <TableCell key={cell} className="whitespace-nowrap py-2">
+                          {value ?? "—"}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </div>
-        </div>
-      )}
-    </section>
+        )}
+      </CardContent>
+    </Card>
   );
 }
