@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -39,19 +41,113 @@ function useCurrentSection(ids: string[]) {
   return currentId;
 }
 
-/** The read-only manual: one continuous page with a contents list that follows the reader. */
+/** Desktop contents: one row of section links that scrolls sideways to follow the reader. */
+function SectionNav({
+  sections,
+  ids,
+  currentId,
+}: {
+  sections: TutorManualSection[];
+  ids: string[];
+  currentId: string;
+}) {
+  const rowRef = useRef<HTMLOListElement>(null);
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const update = () => {
+      const left = row.scrollLeft > 1;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+      setCanScroll((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+
+    update();
+    row.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      row.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [sections]);
+
+  // Center the current link. Only the row moves, so this can't disturb the page's own scrolling.
+  useEffect(() => {
+    const row = rowRef.current;
+    const link = row?.querySelector<HTMLElement>("[aria-current]");
+    if (!row || !link) return;
+    const offset = link.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    row.scrollLeft += offset - (row.clientWidth - link.offsetWidth) / 2;
+  }, [currentId]);
+
+  const scrollRow = (direction: 1 | -1) => {
+    const row = rowRef.current;
+    if (row) row.scrollLeft += direction * row.clientWidth * 0.7;
+  };
+
+  return (
+    <nav aria-label="Manual contents" className="hidden items-center gap-1 lg:flex">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8 shrink-0"
+        aria-label="Show earlier sections"
+        disabled={!canScroll.left}
+        onClick={() => scrollRow(-1)}
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      <ol
+        ref={rowRef}
+        className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
+      >
+        {sections.map((section, index) => {
+          const isCurrent = ids[index] === currentId;
+          return (
+            <li key={ids[index]} className="shrink-0">
+              <a
+                href={`#${ids[index]}`}
+                aria-current={isCurrent ? "location" : undefined}
+                className={cn(
+                  "block whitespace-nowrap border-b-2 border-transparent px-3 py-3 text-sm font-medium text-connect-me-gray-2 transition-colors hover:text-connect-me-blue-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  isCurrent && "border-connect-me-blue-3 text-connect-me-blue-3",
+                )}
+              >
+                {section.title}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8 shrink-0"
+        aria-label="Show later sections"
+        disabled={!canScroll.right}
+        onClick={() => scrollRow(1)}
+      >
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </nav>
+  );
+}
+
+/** The read-only manual: one continuous page under a contents bar that stays in view. */
 export default function TutorManualView({ sections }: { sections: TutorManualSection[] }) {
   const ids = useMemo(() => tutorManualSectionIds(sections), [sections]);
   const currentId = useCurrentSection(ids);
 
   return (
-    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
-      <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:hidden">
+    <div>
+      <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:p-0">
+        <SectionNav sections={sections} ids={ids} currentId={currentId} />
         <Select
           value={currentId}
           onValueChange={(id) => document.getElementById(id)?.scrollIntoView()}
         >
-          <SelectTrigger aria-label="Jump to a section">
+          <SelectTrigger aria-label="Jump to a section" className="lg:hidden">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -64,41 +160,14 @@ export default function TutorManualView({ sections }: { sections: TutorManualSec
         </Select>
       </div>
 
-      <nav
-        aria-label="Manual contents"
-        className="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto"
-      >
-        <p className="mb-3 text-sm font-semibold text-foreground">Contents</p>
-        <ol className="border-l border-border">
-          {sections.map((section, index) => {
-            const isCurrent = ids[index] === currentId;
-            return (
-              <li key={ids[index]}>
-                <a
-                  href={`#${ids[index]}`}
-                  aria-current={isCurrent ? "location" : undefined}
-                  className={cn(
-                    "-ml-px flex gap-2 border-l-2 border-transparent py-1.5 pl-3 pr-2 text-sm text-connect-me-gray-2 transition-colors hover:text-connect-me-blue-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    isCurrent && "border-connect-me-blue-3 font-medium text-connect-me-blue-3",
-                  )}
-                >
-                  <span className="w-6 shrink-0 tabular-nums">{index + 1}.</span>
-                  <span>{section.title}</span>
-                </a>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-
-      <div className="min-w-0 max-w-3xl divide-y divide-border">
+      <div className="divide-y divide-border">
         {sections.map((section, index) => (
           <section
             key={ids[index]}
             id={ids[index]}
             aria-labelledby={`${ids[index]}-title`}
             // The last section is tall enough that the ones before it can still reach the top.
-            className="scroll-mt-16 py-10 last:min-h-[85vh] lg:scroll-mt-0 lg:first:pt-0"
+            className="scroll-mt-16 py-10 last:min-h-[85vh] lg:scroll-mt-11"
           >
             <h2
               id={`${ids[index]}-title`}

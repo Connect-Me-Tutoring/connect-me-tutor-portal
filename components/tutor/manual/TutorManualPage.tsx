@@ -5,6 +5,7 @@ import { Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { TutorManual } from "@/constants/tutor-manual";
+import { cn } from "@/lib/utils";
 import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
 import TutorManualEditor from "./TutorManualEditor";
@@ -32,7 +33,10 @@ export default function TutorManualPage({
   const pageRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={pageRef} className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div
+      ref={pageRef}
+      className={cn("mx-auto px-4 py-6 sm:px-6", isEditing ? "max-w-6xl" : "max-w-4xl")}
+    >
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <h1 className="text-3xl font-bold">Tutor Portal Manual</h1>
