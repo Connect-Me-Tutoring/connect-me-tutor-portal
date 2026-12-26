@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Toaster } from "react-hot-toast";
 import { getDataPortalOverview } from "@/lib/actions/data-portal/server.actions";
+import { UPLOADS_VISIBLE } from "@/lib/data-portal/uploads";
 import { DataPortalOverview, type OverviewState } from "./data-portal-overview";
 import { DataPortalUploads } from "./data-portal-uploads";
 
@@ -68,7 +69,7 @@ export function DataPortalPage() {
           onReload={() => void load(dateRange)}
         />
 
-        <DataPortalUploads />
+        {UPLOADS_VISIBLE && <DataPortalUploads />}
       </div>
     </div>
   );

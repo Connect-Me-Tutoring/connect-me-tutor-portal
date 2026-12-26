@@ -10,6 +10,12 @@ import { z } from "zod/v4";
  * that would be refused is refused before anything is sent.
  */
 
+/**
+ * Whether the page shows uploads. Off until it is decided how an uploaded file gets deleted:
+ * nobody can remove one yet, and the CSVs may hold children's details.
+ */
+export const UPLOADS_VISIBLE: boolean = false;
+
 export const UPLOADS_BUCKET = "data-portal-uploads";
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_ROWS = 200_000;

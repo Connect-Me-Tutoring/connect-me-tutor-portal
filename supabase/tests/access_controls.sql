@@ -674,6 +674,24 @@ begin
 end
 $$;
 
+-- Wider than the 100 arguments one function call can take.
+do $$
+declare
+  v_id uuid;
+begin
+  v_id := public.data_portal_begin_upload('wide_dataset', 'Wide',
+    (select array_agg('c' || i order by i) from generate_series(1, 200) i),
+    'datasets/wide_dataset/f.csv', 'f.csv');
+  perform public.data_portal_append_upload_rows(v_id,
+    jsonb_build_array((select jsonb_agg('v' || i order by i) from generate_series(1, 200) i)));
+  perform public.data_portal_finish_upload(v_id);
+end
+$$;
+
+select pg_temp.expect_rows('a dataset with 200 columns can be previewed, in column order',
+  $q$select 1 from (select public.data_portal_dataset_preview('wide_dataset') -> 'rows' -> 0 as r) t
+     where jsonb_array_length(r) = 200 and r ->> 1 = 'v2' and r ->> 199 = 'v200'$q$, 1);
+
 select pg_temp.expect_rows('a cancelled upload changes nothing',
   $q$select 1 where public.data_portal_dataset_preview('fixture_dataset') @> '{"rowCount": 3}'$q$, 1);
 
