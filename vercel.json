@@ -48,6 +48,10 @@
     }
   ],
   "functions": {
+    "app/api/admin/data-portal/chat/route.ts": {
+      "maxDuration": 300,
+      "supportsCancellation": true
+    },
     "app/api/**/*": {
       "maxDuration": 60
     }

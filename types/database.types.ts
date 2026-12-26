@@ -1661,6 +1661,44 @@ export type Database = {
         Args: { p_reason?: string; p_session_id: string };
         Returns: Json;
       };
+      data_portal_append_upload_rows: {
+        Args: { p_rows: Json; p_upload_id: string };
+        Returns: number;
+      };
+      data_portal_assistant_claim: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      data_portal_begin_upload: {
+        Args: {
+          p_columns: string[];
+          p_filename: string;
+          p_name: string;
+          p_storage_path: string;
+          p_title: string;
+        };
+        Returns: string;
+      };
+      data_portal_cancel_upload: {
+        Args: { p_upload_id: string };
+        Returns: undefined;
+      };
+      data_portal_dataset_preview: {
+        Args: { p_limit?: number; p_name: string };
+        Returns: Json;
+      };
+      data_portal_finish_upload: {
+        Args: { p_upload_id: string };
+        Returns: Json;
+      };
+      data_portal_list_datasets: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
+      data_portal_overview: {
+        Args: { p_date_range: string; p_tz?: string };
+        Returns: Json;
+      };
       ensure_weekly_pairing_length_snapshot: {
         Args: Record<PropertyKey, never>;
         Returns: number;
