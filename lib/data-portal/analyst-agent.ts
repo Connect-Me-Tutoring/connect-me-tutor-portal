@@ -272,19 +272,17 @@ export function streamAnswer({
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
-/** Makes a value safe to place inside the grounding block, on one line. */
-function escapeText(value: string | number): string {
-  return String(value)
-    .replace(/\s+/g, " ")
-    .replace(/[&<>"]/g, (char) => ESCAPES[char]);
+/** One line that cannot open or close a tag, or start a line of its own. */
+function asData(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/[&<>"]/g, (character) => ESCAPES[character]);
 }
 
 /**
  * Renders the loaded sections as the grounding block.
  *
- * Subject names are free text from tutor and student profiles, so everything
- * put in the block is escaped: a name cannot close a tag, or start a line of its
- * own, and be read as instructions.
+ * Subject names are free text from profiles, so every string goes through
+ * asData(). Without it, a subject containing "</figures>" would close the block
+ * and the rest of it would read as instructions.
  */
 export function renderFigures(sections: OverviewSection[], generatedAt: string): string {
   const body = sections
@@ -293,21 +291,21 @@ export function renderFigures(sections: OverviewSection[], generatedAt: string):
         .map((result) => {
           switch (result.kind) {
             case "metric":
-              return `  ${escapeText(result.label)}: ${escapeText(result.value)}${result.unit ? ` ${escapeText(result.unit)}` : ""}`;
+              return `  ${asData(result.label)}: ${result.value}${result.unit ? ` ${asData(result.unit)}` : ""}`;
             case "series":
-              return `  ${escapeText(result.label)}:\n${result.points
-                .map((point) => `    ${escapeText(point.label)}: ${escapeText(point.value)}`)
+              return `  ${asData(result.label)}:\n${result.points
+                .map((point) => `    ${asData(point.label)}: ${point.value}`)
                 .join("\n")}`;
             case "funnel":
-              return `  ${escapeText(result.label)}:\n${result.stages
-                .map((stage) => `    ${escapeText(stage.label)}: ${escapeText(stage.count)}`)
+              return `  ${asData(result.label)}:\n${result.stages
+                .map((stage) => `    ${asData(stage.label)}: ${stage.count}`)
                 .join("\n")}`;
             case "breakdown":
-              return `  ${escapeText(result.label)}:\n    columns: ${result.columns.map(escapeText).join(", ")}\n${result.rows
+              return `  ${asData(result.label)}:\n    columns: ${result.columns.map(asData).join(", ")}\n${result.rows
                 .map(
                   (row) =>
-                    `    ${escapeText(row.label)}: ${row.values
-                      .map((value) => (value === null ? "no value" : escapeText(value)))
+                    `    ${asData(row.label)}: ${row.values
+                      .map((value) => (value === null ? "no value" : value))
                       .join(", ")}`,
                 )
                 .join("\n")}`;
@@ -318,13 +316,13 @@ export function renderFigures(sections: OverviewSection[], generatedAt: string):
         .filter(Boolean)
         .join("\n");
 
-      const limitations = section.limitations.map((line) => `  - ${escapeText(line)}`).join("\n");
+      const limitations = section.limitations.map((line) => `  - ${asData(line)}`).join("\n");
       const empty =
-        section.results.length === 0 ? `  ${escapeText(section.emptyNote ?? "No data.")}\n` : "";
+        section.results.length === 0 ? `  ${asData(section.emptyNote ?? "No data.")}\n` : "";
 
-      return `<section name="${escapeText(section.title)}" records_read="${section.sourceRows}">\n${empty}${results}\n  limitations:\n${limitations}\n</section>`;
+      return `<section name="${asData(section.title)}" records_read="${section.sourceRows}">\n${empty}${results}\n  limitations:\n${limitations}\n</section>`;
     })
     .join("\n\n");
 
-  return `<figures generated_at="${escapeText(generatedAt)}">\n${body}\n</figures>`;
+  return `<figures generated_at="${asData(generatedAt)}">\n${body}\n</figures>`;
 }
