@@ -337,10 +337,14 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
   }
 };
 
+// Long enough for a slow accept to fail, short enough that an established pairing can't be undone.
+const UNDO_ACCEPTANCE_WINDOW_MS = 10 * 60 * 1000;
+
 /**
  * Puts a match back to pending when setting up its enrollment failed after it was accepted.
  * Uses the service role because tutors can't reopen a decided match themselves. Requires the
- * pairing to still exist, so a tutor can't reopen one that an admin has since removed.
+ * pairing to have just been created, so a tutor can't use this to reopen an older match or one
+ * whose pairing an admin has since removed.
  */
 export const undoPairingAcceptance = async (matchId: string) => {
   await requireAuthenticatedProfile();
@@ -359,10 +363,11 @@ export const undoPairingAcceptance = async (matchId: string) => {
     .select("id")
     .eq("tutor_id", match.tutor_id)
     .eq("student_id", match.student_id)
+    .gte("created_at", new Date(Date.now() - UNDO_ACCEPTANCE_WINDOW_MS).toISOString())
     .maybeSingle()
     .throwOnError();
   if (match.tutor_status !== "accepted" || !pairing) {
-    throw new Error("This match has no pairing to undo");
+    throw new Error("This match has no recent pairing to undo");
   }
 
   await deletePairingServer(match.tutor_id, match.student_id);

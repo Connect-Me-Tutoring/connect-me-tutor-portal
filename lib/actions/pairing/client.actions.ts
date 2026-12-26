@@ -541,9 +541,9 @@ export const getAutomaticEnrollment = async (
     throw new Error("you and the student have no available times in common");
   }
 
-  const meetingIds = ((await getMeetings({ omit: [SHAREABLE_MEETING_NAME] })) ?? []).map(
-    (meeting) => meeting.id,
-  );
+  const meetings = await getMeetings({ omit: [SHAREABLE_MEETING_NAME] });
+  if (!meetings) throw new Error("unable to load Zoom links. Please try again");
+  const meetingIds = meetings.map((meeting) => meeting.id);
   const startDate = new Date().toISOString();
 
   for (const overlap of overlaps) {

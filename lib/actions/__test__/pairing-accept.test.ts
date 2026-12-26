@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   writes: [] as Array<[string, string, unknown]>,
   overlaps: vi.fn(),
+  meetings: vi.fn(),
   rooms: vi.fn(),
   addEnrollment: vi.fn(),
   undo: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock("../enrollment/client.actions", () => ({
 vi.mock("../enrollment/server.actions", () => ({ addEnrollment: mocks.addEnrollment }));
 vi.mock("../meeting/client.actions", () => ({ getMeeting: async (id: string) => ({ id }) }));
 vi.mock("../meeting/server.actions", () => ({
-  getMeetings: async () => [{ id: "room-a" }, { id: "room-b" }],
+  getMeetings: mocks.meetings,
 }));
 vi.mock("../meeting/occupancy.server.actions", () => ({
   getAvailableEnrollmentRooms: mocks.rooms,
@@ -64,6 +65,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.writes.length = 0;
   mocks.overlaps.mockResolvedValue([monday, tuesday]);
+  mocks.meetings.mockResolvedValue([{ id: "room-a" }, { id: "room-b" }]);
   mocks.rooms.mockResolvedValue({ "room-a": false, "room-b": true });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -101,6 +103,12 @@ describe("accepting a pairing match", () => {
   it("changes nothing when no link is free at any shared time", async () => {
     mocks.rooms.mockResolvedValue({ "room-a": false, "room-b": false });
     await expect(accept()).rejects.toThrow("no Zoom link is free");
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it("changes nothing when the Zoom links can't be loaded", async () => {
+    mocks.meetings.mockResolvedValue(null);
+    await expect(accept()).rejects.toThrow("unable to load Zoom links");
     expect(mocks.writes).toEqual([]);
   });
 
