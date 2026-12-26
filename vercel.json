@@ -49,7 +49,7 @@
   ],
   "functions": {
     "app/api/admin/data-portal/chat/route.ts": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "supportsCancellation": true
     },
     "app/api/**/*": {

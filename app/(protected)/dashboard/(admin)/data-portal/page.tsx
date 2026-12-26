@@ -6,6 +6,10 @@ export const metadata = {
   title: "Data Portal | Connect Me",
 };
 
+// Server actions run on their page's time limit, and importing a large CSV
+// writes it to the database in many steps, one after another.
+export const maxDuration = 300;
+
 /**
  * /dashboard/data-portal — the admin nav's Data Portal destination.
  *

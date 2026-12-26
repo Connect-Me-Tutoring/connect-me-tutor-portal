@@ -52,6 +52,8 @@ export type AnalysisResult =
     }
   | { ok: false; id: string; error: string };
 
+// The chat route's maxDuration in vercel.json has to leave room for this, plus
+// the model calls around it, or a slow run ends the answer with no explanation.
 const RUN_TIMEOUT_MS = 90_000;
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const MAX_TABLE_ROWS = 200;
