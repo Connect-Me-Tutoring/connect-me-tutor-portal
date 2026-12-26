@@ -243,6 +243,19 @@ export const createPairingRequest = async (
 
   if (!profile) throw new Error("failed to validate profile role");
 
+  // Awaited so the request is actually sent; a failed log must not fail the join itself.
+  const logQueueEntry = async (message: string) => {
+    const { error } = await supabase.from("pairing_logs").insert([
+      {
+        type: "pairing-que-entered",
+        message,
+        error: false,
+        metadata: { profile_id: profile.id },
+      } as PairingLogSchemaType,
+    ]);
+    if (error) console.error("Failed to write pairing log:", error);
+  };
+
   const enrollmentCount = enrollments?.length ?? 0;
   const priority = enrollmentCount < 1 ? 1 : 2;
 
@@ -277,20 +290,11 @@ export const createPairingRequest = async (
 
     if (upErr) throw upErr;
 
-    supabase.from("pairing_logs").insert([
-      {
-        type: "pairing-que-entered",
-        message: `${profile.firstName} ${profile.lastName} has rejoined the pairing queue.`,
-        error: false,
-        metadata: {
-          profile_id: profile.id,
-        },
-      } as PairingLogSchemaType,
-    ]);
+    await logQueueEntry(`${profile.firstName} ${profile.lastName} has rejoined the pairing queue.`);
     return;
   }
 
-  const result = await supabase.from(Table.PairingRequests).insert([
+  const { error: insertErr } = await supabase.from(Table.PairingRequests).insert([
     {
       user_id: profile.id,
       type: profile.role.toLowerCase(),
@@ -301,18 +305,9 @@ export const createPairingRequest = async (
     },
   ]);
 
-  if (!result.error) {
-    supabase.from("pairing_logs").insert([
-      {
-        type: "pairing-que-entered",
-        message: `${profile.firstName} ${profile.lastName} has entered the queue.`,
-        error: false,
-        metadata: {
-          profile_id: profile.id,
-        },
-      } as PairingLogSchemaType,
-    ]);
-  }
+  if (insertErr) throw insertErr;
+
+  await logQueueEntry(`${profile.firstName} ${profile.lastName} has entered the queue.`);
 };
 
 /** Archives the request (in_queue = false); row and notes are kept. */
