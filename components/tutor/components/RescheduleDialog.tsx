@@ -5,7 +5,7 @@ import { Session, Meeting } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { fetchDaySessionsFromSchedule } from "@/lib/actions/session/client.actions";
+import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
 
 import {
@@ -23,7 +23,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Circle, Loader2, CalendarDays } from "lucide-react";
-import { format, parseISO, isAfter, addHours, addWeeks, areIntervalsOverlapping } from "date-fns";
+import { format, parseISO, isAfter, addWeeks } from "date-fns";
 
 /**
  * Props interface for the RescheduleForm component
@@ -82,41 +82,10 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
     try {
       setisCheckingMeetingAvailability(true);
 
-      const sessionsToSearch = await fetchDaySessionsFromSchedule(requestedDate);
-
-      const updatedMeetingAvailability: { [key: string]: boolean } = {};
-
-      meetings.forEach((meeting) => {
-        updatedMeetingAvailability[meeting.id] = true;
-      });
-
-      const requestedSessionStartTime = requestedDate;
-      const requestedSessionEndTime = addHours(requestedSessionStartTime, session.duration);
-
-      meetings.forEach((meeting) => {
-        const hasConflict = sessionsToSearch
-          ? sessionsToSearch.some((existingSession) => {
-              return (
-                session.id !== existingSession.id &&
-                existingSession.meeting?.id === meeting.id &&
-                areIntervalsOverlapping(
-                  {
-                    start: requestedSessionStartTime,
-                    end: requestedSessionEndTime,
-                  },
-                  {
-                    start: existingSession.date ? parseISO(existingSession.date) : new Date(),
-                    end: existingSession.date
-                      ? addHours(parseISO(existingSession.date), existingSession.duration)
-                      : new Date(),
-                  },
-                )
-              );
-            })
-          : false;
-        updatedMeetingAvailability[meeting.id] = !hasConflict;
-      });
-      setMeetingAvailability(updatedMeetingAvailability);
+      setMeetingAvailability({});
+      setMeetingAvailability(
+        await checkAvailableMeeting({ ...session, date: requestedDate.toISOString() }, meetings),
+      );
     } catch (error) {
       toast.error("Unable to find available meeting links");
       console.error("Unable to find available meeting links", error);

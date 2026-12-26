@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { addDays } from "date-fns";
-import { addSessionsForCron, getAllSessionsForCron } from "@/lib/actions/session/server.actions";
+import { addSessionsForCron } from "@/lib/actions/session/generate-sessions.server";
+import { getAllSessionsForCron } from "@/lib/actions/session/server.actions";
 import { getAllActiveEnrollmentsForCron } from "@/lib/actions/enrollment/server.actions";
 import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { getEasternWeekBounds } from "@/lib/utils";
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       createdCount: createdSessions.length,
+      withoutLinkCount: createdSessions.filter((session) => !session.meeting).length,
     });
   } catch (error) {
     console.error("Cron job add-sessions failed:", error);
