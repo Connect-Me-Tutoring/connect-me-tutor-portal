@@ -28,7 +28,16 @@ const COMING = ["2026-12-20T05:00:00.000Z", "2026-12-27T04:59:59.999Z"];
 const FOLLOWING = ["2026-12-27T05:00:00.000Z", "2027-01-03T04:59:59.999Z"];
 
 // Regular slot: Friday 6pm ET.
-const enrollment = (id: string) => ({ id, day: "Friday", startTime: "18:00", endTime: "19:00" });
+const enrollment = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  student: { id: `student-${id}` },
+  tutor: { id: "tutor-1" },
+  day: "Friday",
+  startTime: "18:00",
+  endTime: "19:00",
+  startDate: "2026-10-16T00:00:00.000Z",
+  ...extra,
+});
 const session = (enrollmentId: string, date: string, isStandalone = false) => ({
   id: `${enrollmentId}-${date}`,
   enrollmentId,
@@ -56,7 +65,9 @@ describe("add-sessions cron", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-20T00:00:27.000Z")); // Sat Dec 19, 7pm ET
     mocks.isCronRequestAuthorized.mockReturnValue(true);
-    mocks.getAllActiveEnrollmentsForCron.mockResolvedValue(["e1", "e2", "e3"].map(enrollment));
+    mocks.getAllActiveEnrollmentsForCron.mockResolvedValue(
+      ["e1", "e2", "e3"].map((id) => enrollment(id)),
+    );
     mocks.getAllSessionsForCron.mockResolvedValue([]);
     mocks.addSessionsForCron
       .mockResolvedValueOnce([{ id: "new", meeting: { id: "m1" } }])
@@ -113,6 +124,20 @@ describe("add-sessions cron", () => {
         session("e1", FOLLOWING_MONDAY),
         ...["e2", "e3"].map((id) => session(id, FOLLOWING_FRIDAY)),
       ]);
+      await run();
+      expect(scheduledForComingWeek()).toEqual(["e2", "e3", "e1"]);
+    });
+
+    it.each([
+      ["ended", { endDate: "2026-12-01T00:00:00.000Z" }],
+      ["biweekly off-week", { frequency: "biweekly", startDate: "2026-12-18T00:00:00.000Z" }],
+      ["incomplete", { startTime: null }],
+    ])("doesn't count %s enrollments as missing a session", async (_label, extra) => {
+      mocks.getAllActiveEnrollmentsForCron.mockResolvedValue([
+        ...["e1", "e2", "e3"].map((id) => enrollment(id)),
+        ...["x1", "x2", "x3", "x4"].map((id) => enrollment(id, extra)),
+      ]);
+      withSessions([...built, session("e1", FOLLOWING_MONDAY)]);
       await run();
       expect(scheduledForComingWeek()).toEqual(["e2", "e3", "e1"]);
     });

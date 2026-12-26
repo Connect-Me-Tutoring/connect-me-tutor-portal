@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { addDays } from "date-fns";
-import { formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { addSessionsForCron } from "@/lib/actions/session/generate-sessions.server";
 import { getAllSessionsForCron } from "@/lib/actions/session/server.actions";
 import { getAllActiveEnrollmentsForCron } from "@/lib/actions/enrollment/server.actions";
@@ -8,8 +8,8 @@ import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { getEasternWeekBounds } from "@/lib/utils";
 import { logError } from "@/lib/posthog";
 import { logUnauthorizedAccess } from "@/lib/security/log-unauthorized-access";
-import { getEnrollmentSchedule } from "@/lib/enrollment-schedule";
-import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
+import { getEnrollmentSchedule, isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import { EASTERN_TIMEZONE, getEasternWeekDays } from "@/lib/utils/timezone";
 import type { Enrollment, Session } from "@/types";
 
 /** How many weeks after the coming one to search for sessions postponed out of it. */
@@ -24,13 +24,29 @@ async function loadWeek(referenceDate: Date) {
 }
 type Week = Awaited<ReturnType<typeof loadWeek>>;
 
+/** Whether the enrollment's schedule has a session in the week (it hasn't ended, isn't off-week). */
+function meetsInWeek(enrollment: Enrollment, week: Week) {
+  const { day, startTime, endTime } = getEnrollmentSchedule(enrollment);
+  const slot = getEasternWeekDays(new Date(week.start)).find((d) => d.day === day.toLowerCase());
+  if (!slot || !startTime || !endTime || !enrollment.student?.id || !enrollment.tutor?.id) {
+    return false;
+  }
+  const date = fromZonedTime(`${slot.date}T${startTime}:00`, EASTERN_TIMEZONE);
+  return (
+    isEnrollmentSessionDate(enrollment, slot.date) &&
+    !(date < new Date(enrollment.startDate)) &&
+    !(enrollment.endDate && date > new Date(enrollment.endDate))
+  );
+}
+
 /** Whether a week's sessions were already generated, going by most enrollments having one. */
 function isBuilt(week: Week, enrollments: Enrollment[]) {
   const scheduled = new Set(
     week.sessions.filter((session) => !session.isStandalone).map((session) => session.enrollmentId),
   );
-  const count = enrollments.filter((enrollment) => scheduled.has(enrollment.id)).length;
-  return count > 0 && count * 2 >= enrollments.length;
+  const expected = enrollments.filter((enrollment) => meetsInWeek(enrollment, week));
+  const count = expected.filter((enrollment) => scheduled.has(enrollment.id)).length;
+  return count > 0 && count * 2 >= expected.length;
 }
 
 function isOnRegularSlot(session: Session, enrollment: Enrollment | undefined) {
