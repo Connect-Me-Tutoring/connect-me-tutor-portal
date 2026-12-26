@@ -1662,10 +1662,13 @@ export type Database = {
         Returns: Json;
       };
       data_portal_append_upload_rows: {
-        Args: { p_upload_id: string; p_rows: Json };
+        Args: { p_rows: Json; p_upload_id: string };
         Returns: number;
       };
-      data_portal_assistant_claim: { Args: never; Returns: Json };
+      data_portal_assistant_claim: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       data_portal_begin_upload: {
         Args: {
           p_columns: string[];
@@ -1689,7 +1692,7 @@ export type Database = {
         Returns: Json;
       };
       data_portal_list_datasets: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: Json;
       };
       data_portal_overview: {
