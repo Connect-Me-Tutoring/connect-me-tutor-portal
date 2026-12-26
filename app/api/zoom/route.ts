@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
 import { config } from "@/config";
 import { logZoomMetadata } from "@/lib/actions/zoom.server.actions";
 import { logEvent } from "@/lib/posthog";
 import { logUnauthorizedAccess } from "@/lib/security/log-unauthorized-access";
+import { answerZoomUrlValidation, safeEqual } from "@/lib/security/zoom-webhook";
 // import { logZoomMetadata } from "@/lib/actions/zoom.server.actions";
 // import { getActiveSessionFromMeetingID } from "@/lib/actions/session/session.server.actions";
 
@@ -24,19 +24,15 @@ export async function POST(req: NextRequest) {
 
   //  Handle Zoom's URL validation challenge
   if (body.event === "endpoint.url_validation") {
-    const hashForValidate = crypto
-      .createHmac("sha256", validationSecret)
-      .update(body.payload.plainToken)
-      .digest("hex");
-
-    return NextResponse.json({
-      plainToken: body.payload.plainToken,
-      encryptedToken: hashForValidate,
-    });
+    const validation = answerZoomUrlValidation(body.payload?.plainToken, validationSecret);
+    if (!validation) {
+      return NextResponse.json({ error: "Missing or invalid plainToken" }, { status: 400 });
+    }
+    return NextResponse.json(validation);
   }
   // Verify authorization header from Zoom
   const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${validationSecret}`) {
+  if (!authHeader || !safeEqual(authHeader, `Bearer ${validationSecret}`)) {
     await logUnauthorizedAccess(req, "zoom");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

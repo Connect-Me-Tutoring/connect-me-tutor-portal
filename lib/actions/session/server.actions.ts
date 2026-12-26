@@ -32,14 +32,19 @@ import {
   sendTutorSessionCancellationEmail,
   updateScheduledEmailBeforeSessions,
 } from "../email/server.actions";
-import { logError, logEvent } from "@/lib/posthog";
-import { isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import { logDestructiveActivity, logError, logEvent } from "@/lib/posthog";
+import {
+  buildSessionDeletionSnapshot,
+  SESSION_DELETION_AUDIT_SELECT,
+} from "@/lib/audit/deletion-audit";
 
 import { startOfWeek, endOfWeek, subDays, parseISO, format, addDays } from "date-fns"; // Only use date-fns
 
 import * as DateFNS from "date-fns-tz";
 import { ZoomSessionResolution } from "./actions";
+import { addSessionsForCron } from "./generate-sessions.server";
 import { assertRoomFreeForSession } from "../meeting/room-conflicts.server";
+import { getErrorMessage } from "@/lib/utils/error";
 const { fromZonedTime } = DateFNS;
 
 async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
@@ -62,201 +67,14 @@ async function isSessioninPastWeek(enrollmentId: string, midWeek: Date) {
   return Object.keys(data).length > 0;
 }
 
-/**
- * Add sessions for enrollments within the specified week range
- * @param weekStartString - ISO string (UTC instant) of the Eastern-time week start,
- *   e.g. from `getEasternWeekBounds()` — must already be a correct absolute instant.
- * @param weekEndString - ISO string (UTC instant) of the Eastern-time week end
- * @param enrollments - List of enrollments to create sessions for
- * @param sessions - Existing sessions to avoid duplicates
- * @returns Newly created sessions
- */
-export async function addSessionsForCron(
-  weekStartString: string,
-  weekEndString: string,
-  enrollments: Enrollment[],
-  sessions: Session[],
-) {
-  try {
-    // Cron context has no user session; callers must gate with isCronRequestAuthorized.
-    const supabase = await createAdminClient();
-    const now = new Date();
-    const weekStart = parseISO(weekStartString);
-    const weekEnd = parseISO(weekEndString);
-
-    if (Number.isNaN(weekStart.getTime()) || Number.isNaN(weekEnd.getTime())) {
-      throw new Error(
-        `Invalid week range: weekStartString=${weekStartString}, weekEndString=${weekEndString}`,
-      );
-    }
-
-    const scheduledSessions: Set<string> = new Set();
-    sessions.forEach((session) => {
-      if (session.date) {
-        const sessionDate = new Date(session.date);
-        const key = `${session.student?.id}-${session.tutor?.id}-${format(
-          sessionDate,
-          "yyyy-MM-dd-HH:mm",
-        )}`;
-        scheduledSessions.add(key);
-      }
-    });
-
-    const enrollmentsWithSessions: Set<string> = new Set(
-      sessions.filter((s) => s.enrollmentId).map((s) => s.enrollmentId as string),
-    );
-
-    const sessionsToCreate: any[] = [];
-
-    for (const enrollment of enrollments) {
-      const {
-        id,
-        student,
-        tutor,
-        day,
-        startTime,
-        endTime,
-        meetingId,
-        summary,
-        startDate,
-        duration,
-      } = enrollment;
-
-      if (enrollment.paused) {
-        continue;
-      }
-
-      if (enrollmentsWithSessions.has(id)) {
-        continue;
-      }
-
-      if (!student?.id || !tutor?.id || !day) {
-        continue;
-      }
-
-      if (!startTime || !endTime) {
-        console.error(`Invalid time format in schedule:`, {
-          day,
-          startTime,
-          endTime,
-        });
-        await logError(
-          new Error("Invalid time format in availability"),
-          {
-            day: day,
-            startTime: startTime,
-            endTime: endTime,
-          },
-          "session_error",
-        );
-        continue;
-      }
-
-      const startDate_asDate = new Date(startDate);
-      let currentDate = new Date(weekStart);
-      const dayLower = day.toLowerCase();
-
-      while (currentDate <= weekEnd) {
-        const currentDay = format(currentDate, "EEEE").toLowerCase();
-
-        if (currentDay !== dayLower) {
-          currentDate = addDays(currentDate, 1);
-          continue;
-        }
-
-        if (currentDate < weekStart) {
-          currentDate = addDays(currentDate, 7);
-        }
-
-        if (currentDate > weekEnd) {
-          currentDate = addDays(currentDate, -7);
-        }
-
-        try {
-          const [startHour, startMinute] = startTime.split(":").map(Number);
-          const [endHour, endMinute] = endTime.split(":").map(Number);
-
-          if (isNaN(startHour) || isNaN(startMinute) || isNaN(endHour) || isNaN(endMinute)) {
-            throw new Error(`Invalid time format: start=${startTime}, end=${endTime}`);
-          }
-
-          if (!isEnrollmentSessionDate(enrollment, format(currentDate, "yyyy-MM-dd"))) {
-            currentDate = addDays(currentDate, 1);
-            continue;
-          }
-
-          const dateString = `${format(currentDate, "yyyy-MM-dd")}T${startTime}:00`;
-          const sessionStartTime = fromZonedTime(dateString, "America/New_York");
-
-          // Never backfill: a session created after its slot has passed is flipped to
-          // Unconfirmed by markUnconfirmedSEFCron and counts as a missed exit form.
-          if (sessionStartTime < now) {
-            currentDate = addDays(currentDate, 1);
-            continue;
-          }
-
-          if (sessionStartTime < startDate_asDate) {
-            throw new Error("Session occurs before start date");
-          }
-
-          const sessionKey = `${student.id}-${tutor.id}-${format(
-            sessionStartTime,
-            "yyyy-MM-dd-HH:mm",
-          )}`;
-
-          if (!scheduledSessions.has(sessionKey)) {
-            sessionsToCreate.push({
-              enrollment_id: id,
-              date: sessionStartTime.toISOString(),
-              student_id: student.id,
-              tutor_id: tutor.id,
-              status: "Active",
-              summary: summary || "",
-              meeting_id: meetingId || null,
-              duration: duration,
-            });
-
-            scheduledSessions.add(sessionKey);
-          }
-        } catch (err) {
-          console.error("Error processing time for %s %s-%s:", day, startTime, endTime, err);
-          await logError(err, { enrollment_id: id, day, startTime, endTime }, "session_error");
-        }
-
-        currentDate = addDays(currentDate, 1);
-      }
-    }
-
-    if (sessionsToCreate.length > 0) {
-      // A single slot that already has a row (unique_sessions: tutor_id, student_id, date)
-      // used to fail the whole batch with a 409, so the week got no sessions at all (seen on
-      // the 2026-11-01 run). Skip existing slots instead; only new rows are returned.
-      const { data, error } = await supabase.from(Table.Sessions).upsert(sessionsToCreate, {
-        onConflict: "tutor_id,student_id,date",
-        ignoreDuplicates: true,
-      }).select(`
-          *,
-          student:Profiles!student_id(*),
-          tutor:Profiles!tutor_id(*),
-          meeting:Meetings!meeting_id(*)
-          `);
-
-      if (error) throw error;
-
-      if (data) {
-        const createdSessions: Session[] = data.map((session: any) =>
-          tableToInterfaceSessions(session),
-        );
-        return createdSessions;
-      }
-    }
-
-    return [];
-  } catch (error) {
-    console.error("Error creating sessions:", error);
-    await logError(error, { weekStartString, weekEndString }, "session_error");
-    throw error;
-  }
+export async function generateSessionsForAdmin(weekStart: string, weekEnd: string) {
+  await requireAdmin();
+  const { getAllActiveEnrollmentsForCron } = await import("../enrollment/server.actions");
+  const [enrollments, sessions] = await Promise.all([
+    getAllActiveEnrollmentsForCron(weekEnd),
+    getAllSessionsForCron(weekStart, weekEnd, "date", true),
+  ]);
+  return addSessionsForCron(weekStart, weekEnd, enrollments, sessions);
 }
 
 /**
@@ -442,7 +260,7 @@ export async function cancelSession(session: Session, actor: "tutor" | "student"
 }
 
 export async function removeSessionServer(sessionId: string, updateEmail: boolean = true) {
-  await requireAdmin();
+  const auth = await requireAdmin();
   const supabase = await createAdminClient();
 
   const { error: notificationError } = await supabase
@@ -459,9 +277,32 @@ export async function removeSessionServer(sessionId: string, updateEmail: boolea
 
   if (participantEventError) throw participantEventError;
 
-  const { error: sessionError } = await supabase.from(Table.Sessions).delete().eq("id", sessionId);
+  const { data: deletedSession, error: sessionError } = await supabase
+    .from(Table.Sessions)
+    .delete()
+    .eq("id", sessionId)
+    .select(SESSION_DELETION_AUDIT_SELECT)
+    .maybeSingle();
 
   if (sessionError) throw sessionError;
+
+  // Already deleted (e.g. another admin got there first): nothing new to audit, but the
+  // scheduled reminder cleanup below is still safe to run.
+  if (deletedSession) {
+    await logDestructiveActivity({
+      actor: {
+        type: "user",
+        userId: auth.user.id,
+        profileId: auth.profile.id,
+        role: auth.profile.role,
+      },
+      source: "removeSessionServer",
+      reason: "manual_session_deletion",
+      resourceType: "session",
+      resourceId: sessionId,
+      deletedObject: buildSessionDeletionSnapshot(deletedSession),
+    });
+  }
 
   if (updateEmail) {
     await deleteScheduledEmailBeforeSessions(sessionId);
@@ -1189,7 +1030,7 @@ export async function getTutorSessions(
   }
 
   const sessions: Session[] = data
-    .filter((data) => data.meeting && data.student && data.tutor)
+    .filter((data) => data.student && data.tutor)
     .map((session: any) => tableToInterfaceSessions(session));
 
   return sessions;
@@ -1249,7 +1090,7 @@ export async function getStudentSessions(
   }
 
   const sessions: Session[] = data
-    .filter((session) => session.meeting && session.tutor_id && session.student_id)
+    .filter((session) => session.tutor_id && session.student_id)
     .map((session: any) => tableToInterfaceSessions(session));
 
   return sessions;
@@ -1280,7 +1121,7 @@ export async function rescheduleSession(
       .from(Table.Sessions)
       .update({
         date: newDate,
-        meeting_id: meetingId,
+        meeting_id: roomId,
       })
       .eq("id", sessionId)
       .select(
@@ -1322,6 +1163,90 @@ export async function rescheduleSession(
     throw error;
   }
 }
+export type EditSessionResult = { ok: true; session: Session } | { ok: false; error: string };
+
+const EDIT_SESSION_FALLBACK_ERROR = "Couldn't update the session. Please try again.";
+
+/**
+ * Tutor edit of a session's date and Zoom link. Writes only those two columns: duration and
+ * participants are admin-only (guard_session_columns), so resending them from a stale client
+ * copy made tutor saves fail. Returns the outcome instead of throwing because Next.js redacts
+ * thrown server-action errors in production, which would hide e.g. the room-taken message.
+ */
+export async function editSession(
+  sessionId: string,
+  date: string,
+  meetingId: string,
+): Promise<EditSessionResult> {
+  try {
+    const requestedDate = new Date(date);
+    if (!date || Number.isNaN(requestedDate.getTime())) {
+      return { ok: false, error: "Please choose a valid date and time." };
+    }
+    if (!meetingId) {
+      return { ok: false, error: "Please choose a Zoom link." };
+    }
+
+    const supabase = await createClient();
+    const { data: existing, error: existingError } = await supabase
+      .from(Table.Sessions)
+      .select("id, tutor_id, enrollment_id, status, duration")
+      .eq("id", sessionId)
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+    if (!existing) return { ok: false, error: "Session not found." };
+
+    // Only the session's tutor (or an admin) may edit it, not its student.
+    await requireSessionAccess({ tutor_id: existing.tutor_id });
+
+    if (existing.status !== "Active") {
+      return { ok: false, error: "Only active sessions can be edited." };
+    }
+
+    await assertRoomFreeForSession(
+      { meetingId, date: requestedDate.toISOString(), durationHours: existing.duration || 1 },
+      { sessionId, enrollmentId: existing.enrollment_id },
+    );
+
+    const { data, error } = await supabase
+      .from(Table.Sessions)
+      .update({ date: requestedDate.toISOString(), meeting_id: meetingId })
+      .eq("id", sessionId)
+      // Repeat the Active check in the write: the session may have been cancelled or completed
+      // (another tab, the SEF) since it was read above.
+      .eq("status", "Active")
+      .select(
+        `*,
+        tutor:Profiles!tutor_id(*),
+        student:Profiles!student_id(*),
+        meeting:Meetings!meeting_id(*)`,
+      )
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return { ok: false, error: "Only active sessions can be edited." };
+
+    const session = tableToInterfaceSessions(data);
+
+    // The edit is saved; a reminder reschedule failure must not report it as failed.
+    try {
+      await updateScheduledEmailBeforeSessions(session.id);
+    } catch (emailError) {
+      console.error("Session edited, but reminder update failed:", emailError);
+      await logError(emailError, { session_id: sessionId }, "email_error").catch(console.error);
+    }
+
+    return { ok: true, session };
+  } catch (error) {
+    console.error("Unable to edit session:", error);
+    await logError(error, { session_id: sessionId, date, meetingId }, "session_error").catch(
+      console.error,
+    );
+    return { ok: false, error: getErrorMessage(error, EDIT_SESSION_FALLBACK_ERROR) };
+  }
+}
+
 export async function addStandaloneSession(
   session: Session,
   scheduleEmail: boolean = true,
@@ -1433,6 +1358,26 @@ export async function markUnconfirmedSEFCron() {
 export async function updateSessionsStatus(sessionIds: string[], status: SessionStatus) {
   try {
     const supabase = await createClient();
+    if (status === "Active" && sessionIds.length > 0) {
+      await requireAdmin();
+      const { data } = await supabase
+        .from(Table.Sessions)
+        .select("id, date, duration, meeting_id, enrollment_id")
+        .in("id", sessionIds)
+        .neq("status", "Active")
+        .throwOnError();
+      for (const session of data ?? []) {
+        if (!session.meeting_id || !session.date) continue;
+        await assertRoomFreeForSession(
+          {
+            meetingId: session.meeting_id,
+            date: session.date,
+            durationHours: session.duration || 1,
+          },
+          { sessionId: session.id, enrollmentId: session.enrollment_id },
+        );
+      }
+    }
     const { error } = await supabase.from(Table.Sessions).update({ status }).in("id", sessionIds);
 
     if (error) throw error;
@@ -1459,6 +1404,28 @@ export async function updateSession(updatedSession: Session, updateEmail: boolea
       isFirstSession,
     } = updatedSession;
     const supabase = await requireSessionAccessById(id);
+    if (status === "Active") {
+      const { data: current } = await supabase
+        .from(Table.Sessions)
+        .select("date, duration, meeting_id, enrollment_id, status")
+        .eq("id", id)
+        .single()
+        .throwOnError();
+      const roomId = meeting?.id ?? current?.meeting_id;
+      if (
+        roomId &&
+        (current.status !== "Active" ||
+          current.meeting_id !== roomId ||
+          +new Date(current.date ?? "") !== +new Date(date) ||
+          current.duration !== duration)
+      ) {
+        await assertRoomFreeForSession(
+          { meetingId: roomId, date, durationHours: duration || 1 },
+          { sessionId: id, enrollmentId: current.enrollment_id },
+        );
+      }
+    }
+
     const { data, error } = await supabase
       .from(Table.Sessions)
       .update({

@@ -42,3 +42,8 @@ export function useProfile(): ProfileContextValue {
   }
   return context;
 }
+
+/** Like useProfile, but returns null outside ProfileContextProvider instead of throwing. */
+export function useOptionalProfile(): Profile | null {
+  return useContext(ProfileContext)?.profile ?? null;
+}

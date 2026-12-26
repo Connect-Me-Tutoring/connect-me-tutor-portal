@@ -48,18 +48,25 @@ accurate?"_
 | `zoom_participant_events`                                                                 | Zoom display name, email, join/leave times                                                                                                                    | From Zoom webhooks                     |
 | `messages`, `conversations`, `conversation_participant`                                   | chat content and attachments                                                                                                                                  |                                        |
 | `discord_chatbot_conversations`                                                           | —                                                                                                                                                             | Table exists but is unused by the app  |
-| `emails`                                                                                  | recipient, subject, rendered content                                                                                                                          | Log of sent email                      |
+| `emails`                                                                                  | recipient, subject, rendered content (none for auth emails)                                                                                                   | Log of sent email                      |
 | `Notifications`, `Requests`, `Forms`, `Events`                                            | reschedule requests, forms, hours                                                                                                                             |                                        |
 
 ## Processors
 
 - **Supabase:** database, auth, storage
 - **Vercel:** hosting
-- **PostHog:** browser pageviews, autocapture, exceptions; server error logs. No
-  `identify` call in the browser, but server `logError` contexts can include account
-  emails.
+- **PostHog:** browser pageviews, autocapture, exceptions; server error logs; and
+  server-side deletion audit events. Deletion events include the acting account/profile
+  identifiers and a snapshot of the deleted enrollment, session, pairing, event, or
+  profile. Profile audit events retain only name and email; enrollment audit events retain
+  date, duration, and the student/tutor names and emails; pairing audit events retain only
+  the student/tutor names and emails. No `identify` call is made in the browser, but server
+  events can be linked to account identifiers and error contexts can include account
+  emails. The exact audit schema is documented in `docs/posthog-deletion-audit.md`.
 - **Zoom:** sessions and participant webhooks
-- **Resend:** transactional email
+- **Resend:** transactional email, including auth emails (login codes, invites,
+  password resets), which Supabase hands to the app through its Send Email Hook.
+  Emails carrying a login code or sign-in link are logged without their content.
 - **Google Gemini:** via Mastra, used by the tutor-only AI assistant at
   `/dashboard/ai-chatbot` (its nav link is currently commented out). Students don't
   use it.

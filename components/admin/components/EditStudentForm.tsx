@@ -278,6 +278,7 @@ const EditStudentForm = ({
                                 {`${i + 1}${getOrdinalSuffix(i + 1)}`}
                               </SelectItem>
                             ))}
+                            <SelectItem value="Graduated">Graduated</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>

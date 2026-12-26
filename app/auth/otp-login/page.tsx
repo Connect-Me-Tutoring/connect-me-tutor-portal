@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { classifyOtpSendError, otpSendErrorMessage } from "@/lib/auth/otp-send-error";
+import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
+import { sendCodeErrorMessage, sendPasswordResetCode } from "@/lib/auth/password-reset";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -83,21 +84,17 @@ function OTPLogin() {
     setEmailForOtp(values.email);
 
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: values.email,
-        options: {
-          // Accounts are created by admins only; never sign up a new email from here.
-          shouldCreateUser: false,
-          // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-
-      // Unknown emails count as sent so the page doesn't reveal which emails have accounts.
+      // Same request as forgot password: never creates an account (admins add
+      // accounts), counts unknown emails as sent so the page doesn't reveal which
+      // emails have accounts, and sends a fresh invite with a code to an invited
+      // account that was never confirmed.
       // If a code went out moments ago (e.g. the page was reloaded), that code still
       // works, so go to the code step instead of leaving them stuck on this one.
-      const outcome = classifyOtpSendError(error);
-      if (outcome.kind === "rate_limited" || outcome.kind === "failed") {
-        toast.error(otpSendErrorMessage(outcome)!);
+      let outcome: Awaited<ReturnType<typeof sendPasswordResetCode>>;
+      try {
+        outcome = await sendPasswordResetCode(supabase, values.email);
+      } catch (error) {
+        toast.error(sendCodeErrorMessage(error));
         throw error;
       }
 

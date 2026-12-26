@@ -3,6 +3,7 @@ import { Resend } from "resend";
 import { createTransport, type Transporter } from "nodemailer";
 import { render } from "@react-email/components";
 import type { ReactElement } from "react";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Table } from "@/lib/supabase/tables";
 import { logError } from "@/lib/posthog";
@@ -17,6 +18,22 @@ export type SendMailParams = {
   subject: string;
   html?: string;
   react?: ReactElement;
+  /**
+   * Log only the recipient and subject, not the body. For emails that carry a live
+   * login code or sign-in link, which no one reading the email log should be able to use.
+   */
+  omitContentFromLog?: boolean;
+  /**
+   * Write the email-log row after the response is sent (next/server `after`), so a
+   * caller on a deadline (Auth's ~5 s hook timeout) doesn't wait on the insert.
+   * Only for calls made while handling a request.
+   */
+  deferLog?: boolean;
+  /**
+   * Resend drops a second send with the same key (kept 24 h), so a retry can't
+   * deliver the email twice. Ignored by Mailpit.
+   */
+  idempotencyKey?: string;
 };
 
 export type SendMailResult = { data: { id: string } | null; error: unknown };
@@ -71,14 +88,19 @@ async function sendViaMailpit(params: SendMailParams): Promise<SendMailResult> {
 }
 
 async function sendViaResend(params: SendMailParams): Promise<SendMailResult> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { omitContentFromLog, deferLog, idempotencyKey, ...email } = params;
   // Resend's own type requires at least one of html/react, which SendMailParams
   // (deliberately looser, to share a shape with the Mailpit path) can't express.
-  return getResendClient().emails.send(params as Parameters<Resend["emails"]["send"]>[0]);
+  return getResendClient().emails.send(
+    email as Parameters<Resend["emails"]["send"]>[0],
+    idempotencyKey ? { idempotencyKey } : undefined,
+  );
 }
 
 async function recordSentEmail(params: SendMailParams): Promise<void> {
   try {
-    const html = await resolveHtml(params);
+    const html = params.omitContentFromLog ? null : await resolveHtml(params);
     const recipientEmail = Array.isArray(params.to) ? params.to.join(", ") : params.to;
 
     const supabase = await createAdminClient();
@@ -103,7 +125,11 @@ export async function sendMail(params: SendMailParams): Promise<SendMailResult> 
 
   const result = await sendViaResend(params);
   if (!result.error) {
-    await recordSentEmail(params);
+    if (params.deferLog) {
+      after(() => recordSentEmail(params));
+    } else {
+      await recordSentEmail(params);
+    }
   }
   return result;
 }

@@ -1,5 +1,6 @@
-<!-- Local-dev invite email. Prod's templates live in the Supabase dashboard; set
-     prod's "Invite user" template to the same link. Don't use {{ .ConfirmationURL }}:
+<!-- Local-dev invite email, used while the Send Email Hook is off locally (see
+     supabase/config.toml). Dev and prod send components/emails/auth/signup-invite-email.tsx
+     through app/api/auth/send-email-hook instead. Don't use {{ .ConfirmationURL }}:
      that link spends the token on the first GET, and school/work mail filters and
      antivirus tools open links before the person does, so the invite shows as
      expired. /auth/confirm only spends it when the person presses Continue. -->

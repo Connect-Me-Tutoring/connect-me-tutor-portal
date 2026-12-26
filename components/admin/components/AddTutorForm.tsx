@@ -25,6 +25,7 @@ import { X, Plus } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scrollarea";
 import { Switch } from "@/components/ui/switch";
 import TimeZoneSelector from "./TimezoneSelector";
+import { OTHER_SUBJECT, SUBJECT_OPTIONS } from "@/constants/subjects";
 
 interface AddTutorFormProps {
   newTutor: Partial<Profile>;
@@ -59,6 +60,7 @@ const AddTutorForm = ({
   >([]);
 
   const [newSubject, setNewSubject] = useState("");
+  const [otherSubject, setOtherSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [newGender, setNewGender] = useState("");
 
@@ -80,10 +82,14 @@ const AddTutorForm = ({
     setAvailability(availability.filter((_, i) => i !== index));
   };
 
+  const isOtherSubject = newSubject === OTHER_SUBJECT;
+  const subjectToAdd = (isOtherSubject ? otherSubject : newSubject).trim();
+
   const addSubject = () => {
-    if (newSubject.trim() && !subjectsOfInterest.includes(newSubject.trim())) {
-      setSubjectsOfInterest([...subjectsOfInterest, newSubject.trim()]);
+    if (subjectToAdd && !subjectsOfInterest.includes(subjectToAdd)) {
+      setSubjectsOfInterest([...subjectsOfInterest, subjectToAdd]);
       setNewSubject("");
+      setOtherSubject("");
     }
   };
 
@@ -338,14 +344,37 @@ const AddTutorForm = ({
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Subjects of Interest</h3>
                     <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        placeholder="e.g., Mathematics, Physics"
-                        value={newSubject}
-                        onChange={(e) => setNewSubject(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
-                      />
-                      <Button type="button" onClick={addSubject} size="sm">
+                      <Select value={newSubject} onValueChange={setNewSubject}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select a subject" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SUBJECT_OPTIONS.filter(
+                            (subject) =>
+                              subject === OTHER_SUBJECT || !subjectsOfInterest.includes(subject),
+                          ).map((subject) => (
+                            <SelectItem key={subject} value={subject}>
+                              {subject}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {isOtherSubject && (
+                        <Input
+                          type="text"
+                          placeholder="Enter subject"
+                          aria-label="Other subject"
+                          value={otherSubject}
+                          onChange={(e) => setOtherSubject(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
+                        />
+                      )}
+                      <Button
+                        type="button"
+                        onClick={addSubject}
+                        size="sm"
+                        disabled={!subjectToAdd || subjectsOfInterest.includes(subjectToAdd)}
+                      >
                         <Plus className="h-4 w-4" />
                       </Button>
                     </div>
@@ -370,7 +399,6 @@ const AddTutorForm = ({
                       </div>
                     )}
                   </div>
-
                   {/* Languages Section */}
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Languages Spoken</h3>

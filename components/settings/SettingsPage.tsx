@@ -268,14 +268,16 @@ export default function SettingsPage({
 
     try {
       setIsSavingEmail(true);
-      const { error } = await requestEmailChange(trimmedEmail);
-      if (error) {
-        toast.error(getErrorMessage(error, "Unable to update email address"));
+      const result = await requestEmailChange(trimmedEmail);
+      if (result.error !== null) {
+        toast.error(getErrorMessage(result.error, "Unable to update email address"));
         return;
       }
       setPendingEmail(trimmedEmail.toLowerCase());
       toast.success(
-        "Check both your old and new inboxes and click the confirmation links. Your email will update once both are confirmed.",
+        result.sentTo.includes("current")
+          ? "Check both your old and new inboxes and click the confirmation links. Your email will update once both are confirmed."
+          : "Check your new inbox and click the confirmation link to finish updating your email.",
       );
     } catch (error) {
       console.error("Error updating email:", error);

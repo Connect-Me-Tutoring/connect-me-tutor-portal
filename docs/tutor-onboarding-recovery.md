@@ -24,10 +24,8 @@ order by created_at desc;
 
 After confirmed success, the tutor disappears from All Tutors and the original email is prefilled for the normal Add Tutor workflow. Add Tutor sends a fresh invite and creates a new profile. An invitation error now preserves existing authentication accounts instead of deleting an account found by email.
 
-## Rollout and verification
+## Tests
 
-Apply `20261202000000_tutor_onboarding_deletion_guard.sql` before deploying the UI/server changes. Without the migration, the server fails before starting deletion. No production account deletion or migration application is part of automated tests.
+The database guard is `supabase/migrations/20261202000000_tutor_onboarding_deletion_guard.sql`; without it the server fails before starting a deletion.
 
 The PostgreSQL tests use PGlite with the repository's actual table/enum/foreign-key definitions and existing profile-delete audit trigger, plus representative auth/storage tables. They execute auth deletion under `supabase_auth_admin` without a caller JWT and verify rollback, rejected calls, shared accounts, legacy history, stale requests and original-email reuse. Server-action tests cover API errors and response reconciliation; provisioning tests cover reinvitation. The GoTrue HTTP service itself is mocked; the database transaction boundary is tested directly.
-
-Run `npm run typecheck`, `npm run lint`, `npm test`, and `npm run format:check`. A pre-existing `next.config.test.ts` failure on `dev` expects development `unsafe-eval`, while the returned CSP is a separate hard-coded value. This change does not modify either file.

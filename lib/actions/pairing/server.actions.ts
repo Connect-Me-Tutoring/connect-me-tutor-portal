@@ -13,9 +13,25 @@ import { PairingLogSchemaType } from "../../pairing/types";
 import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { removeFutureSessions } from "../enrollment/server.actions";
 import { formatDateAdmin, to12Hour } from "../../utils";
-import { requireAdmin, requireEnrollmentAccess, requireSelfOrAdmin } from "../auth/authz.server";
+import {
+  requireAdmin,
+  requireAuthenticatedProfile,
+  requireEnrollmentAccess,
+  requireSelfOrAdmin,
+  requireTutorProfileAccess,
+} from "../auth/authz.server";
 import { getPairingRejectionCooldown } from "../../pairing/rejection-config";
-import { logError } from "@/lib/posthog";
+import { DestructiveActivityContext, logDestructiveActivities, logError } from "@/lib/posthog";
+import {
+  buildEnrollmentDeletionSnapshot,
+  buildPairingDeletionSnapshot,
+  ENROLLMENT_DELETION_AUDIT_SELECT,
+  enrollmentDeletionProperties,
+  PAIRING_DELETION_AUDIT_SELECT,
+  pairingDeletionProperties,
+  type EnrollmentDeletionSnapshot,
+  type PairingDeletionSnapshot,
+} from "@/lib/audit/deletion-audit";
 
 export const getPairingFromEnrollmentId = async (enrollmentId: string) => {
   try {
@@ -200,59 +216,114 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
 
     const { data: pairings, error: pairingsError } = await adminSupabase
       .from("Pairings")
-      .select("id")
+      .select(PAIRING_DELETION_AUDIT_SELECT)
       .eq("tutor_id", tutorId)
       .eq("student_id", studentId);
 
     if (pairingsError) throw pairingsError;
 
     const pairingIds = (pairings || []).map((pairing: any) => pairing.id).filter(Boolean);
+    const pairingSnapshots = (pairings ?? []).map((pairing) =>
+      buildPairingDeletionSnapshot(pairing, pairing.student, pairing.tutor),
+    );
 
-    const enrollmentIds = new Set<string>();
+    const enrollmentSnapshots = new Map<string, EnrollmentDeletionSnapshot>();
 
     const { data: matchingEnrollments, error: matchingEnrollmentsError } = await adminSupabase
       .from("Enrollments")
-      .select("id")
+      .select(ENROLLMENT_DELETION_AUDIT_SELECT)
       .eq("tutor_id", tutorId)
       .eq("student_id", studentId);
 
     if (matchingEnrollmentsError) throw matchingEnrollmentsError;
     matchingEnrollments?.forEach((enrollment: any) => {
-      if (enrollment.id) enrollmentIds.add(enrollment.id);
+      if (enrollment.id) {
+        enrollmentSnapshots.set(
+          enrollment.id,
+          buildEnrollmentDeletionSnapshot(enrollment, enrollment.student, enrollment.tutor),
+        );
+      }
     });
 
     if (pairingIds.length > 0) {
       const { data: pairingEnrollments, error: pairingEnrollmentsError } = await adminSupabase
         .from("Enrollments")
-        .select("id")
+        .select(ENROLLMENT_DELETION_AUDIT_SELECT)
         .in("pairing_id", pairingIds);
 
       if (pairingEnrollmentsError) throw pairingEnrollmentsError;
       pairingEnrollments?.forEach((enrollment: any) => {
-        if (enrollment.id) enrollmentIds.add(enrollment.id);
+        if (enrollment.id) {
+          enrollmentSnapshots.set(
+            enrollment.id,
+            buildEnrollmentDeletionSnapshot(enrollment, enrollment.student, enrollment.tutor),
+          );
+        }
       });
     }
 
-    const enrollmentIdList = Array.from(enrollmentIds);
+    const enrollmentIdList = Array.from(enrollmentSnapshots.keys());
+    const auditContext: DestructiveActivityContext = {
+      actor: {
+        type: "user",
+        userId: user.id,
+        profileId: requestorProfile.id,
+        role: requestorProfile.role ?? undefined,
+      },
+      source: "deletePairingServer",
+      reason: "manual_pairing_removal",
+    };
 
     if (enrollmentIdList.length > 0) {
-      await removeFutureSessions(enrollmentIdList, adminSupabase);
+      await removeFutureSessions(enrollmentIdList, adminSupabase, auditContext);
 
-      const { error: deleteEnrollmentsError } = await adminSupabase
+      const { data: deletedEnrollments, error: deleteEnrollmentsError } = await adminSupabase
         .from("Enrollments")
         .delete()
-        .in("id", enrollmentIdList);
+        .in("id", enrollmentIdList)
+        .select("id");
 
       if (deleteEnrollmentsError) throw deleteEnrollmentsError;
+
+      const deletedEnrollmentIds = new Set(
+        (deletedEnrollments ?? []).map((enrollment) => enrollment.id),
+      );
+      const deletedEnrollmentSnapshots = Array.from(enrollmentSnapshots.values()).filter(
+        (enrollment) => deletedEnrollmentIds.has(enrollment.id),
+      );
+
+      await logDestructiveActivities({
+        ...auditContext,
+        resourceType: "enrollment",
+        deletedObjects: deletedEnrollmentSnapshots,
+        relatedResourceType: "pairing",
+        relatedResourceIds: pairingIds,
+        getResourceProperties: (deletedObject) =>
+          enrollmentDeletionProperties(deletedObject as EnrollmentDeletionSnapshot),
+      });
     }
 
-    const { error: deletePairingError } = await adminSupabase
+    const { data: deletedPairings, error: deletePairingError } = await adminSupabase
       .from("Pairings")
       .delete()
       .eq("tutor_id", tutorId)
-      .eq("student_id", studentId);
+      .eq("student_id", studentId)
+      .select("id");
 
     if (deletePairingError) throw deletePairingError;
+
+    const deletedPairingIds = new Set((deletedPairings ?? []).map((pairing) => pairing.id));
+    const deletedPairingSnapshots = pairingSnapshots.filter((pairing) =>
+      deletedPairingIds.has(pairing.id),
+    );
+
+    await logDestructiveActivities({
+      ...auditContext,
+      resourceType: "pairing",
+      deletedObjects: deletedPairingSnapshots,
+      getResourceProperties: (deletedObject) =>
+        pairingDeletionProperties(deletedObject as PairingDeletionSnapshot),
+    });
 
     return { success: true };
   } catch (error) {
@@ -264,6 +335,47 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
     );
     throw error;
   }
+};
+
+// Long enough for a slow accept to fail, short enough that an established pairing can't be undone.
+const UNDO_ACCEPTANCE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Puts a match back to pending when setting up its pairing or enrollment failed after it was
+ * accepted. Uses the service role because tutors can't reopen a decided match themselves.
+ * Refuses an established pairing, so a tutor can't use this to undo and reopen an older match.
+ */
+export const undoPairingAcceptance = async (matchId: string) => {
+  await requireAuthenticatedProfile();
+  const supabase = await createAdminClient();
+  const { data: match } = await supabase
+    .from("pairing_matches")
+    .select("tutor_id, student_id, tutor_status")
+    .eq("id", matchId)
+    .single()
+    .throwOnError();
+  if (!match.tutor_id || !match.student_id) throw new Error("Pairing match is incomplete");
+  await requireTutorProfileAccess(match.tutor_id);
+
+  const { data: pairing } = await supabase
+    .from("Pairings")
+    .select("created_at")
+    .eq("tutor_id", match.tutor_id)
+    .eq("student_id", match.student_id)
+    .maybeSingle()
+    .throwOnError();
+  const established =
+    pairing && Date.now() - +new Date(pairing.created_at) > UNDO_ACCEPTANCE_WINDOW_MS;
+  if (match.tutor_status !== "accepted" || established) {
+    throw new Error("This match was not just accepted");
+  }
+
+  if (pairing) await deletePairingServer(match.tutor_id, match.student_id);
+  await supabase
+    .from("pairing_matches")
+    .update({ tutor_status: "pending" })
+    .eq("id", matchId)
+    .throwOnError();
 };
 
 export const sendPairingAlertToWebhook = async (

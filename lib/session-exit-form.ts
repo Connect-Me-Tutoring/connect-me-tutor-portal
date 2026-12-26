@@ -14,21 +14,27 @@ export interface SessionExitFormSubmission {
 /**
  * What the form gets back. `ok: true` is only returned once the server has confirmed the
  * write (or reports the form was already submitted); everything else carries one message
- * the form shows inline while staying open.
+ * the form shows inline while staying open. `concernNotSent` means the form was saved but
+ * its question/concern didn't reach support, so the tutor needs to be told to reach out.
  */
 export type SessionExitFormOutcome =
-  { ok: true; session: Session; alreadySubmitted: boolean } | { ok: false; error: string };
+  | { ok: true; session: Session; alreadySubmitted: boolean; concernNotSent?: boolean }
+  | { ok: false; error: string };
 
 const GENERIC_SAVE_ERROR =
   "We couldn't save your Session Exit Form. Your notes are still here. Please try again.";
 
+export const CONCERN_NOT_SENT_MESSAGE =
+  "Your Session Exit Form was saved, but we couldn't send your question or concern. Please contact Connect Me support directly so we can help.";
+
 /**
  * Shared submit flow for the tutor and student dashboards.
  *
- * Order matters: the question/concern goes out first, so if it fails nothing has been
- * saved and a retry starts clean. The session write comes second and is the only thing
- * that decides success. Nothing here touches dashboard state; callers update it from the
- * session the server returns.
+ * The question/concern goes out first so the session write can record whether it was
+ * delivered. A failed concern never blocks the form: the session write still happens and is
+ * the only thing that decides success; the outcome then carries `concernNotSent` so the
+ * caller can tell the tutor to contact support. Nothing here touches dashboard state;
+ * callers update it from the session the server returns.
  */
 export async function submitSessionExitFormFlow({
   session,
@@ -42,6 +48,7 @@ export async function submitSessionExitFormFlow({
     return { ok: false, error: "Please select a subject." };
   }
 
+  let concernNotSent = false;
   if (isQuestionOrConcern) {
     try {
       const response = await fetch("/api/session-exit-form/questions-concerns", {
@@ -63,11 +70,10 @@ export async function submitSessionExitFormFlow({
         throw new Error(data?.error ?? `HTTP ${response.status}`);
       }
     } catch (error) {
+      // The route logs the sheet failure (sef_error); the server action logs it again with
+      // the session id once the form is saved. Either way the form itself still gets saved.
       console.error("Failed to record question or concern", error);
-      return {
-        ok: false,
-        error: "We couldn't send your question or concern, so nothing was saved. Please try again.",
-      };
+      concernNotSent = true;
     }
   }
 
@@ -79,6 +85,7 @@ export async function submitSessionExitFormFlow({
       subject,
       isQuestionOrConcern,
       isFirstSession,
+      ...(concernNotSent ? { concernDeliveryFailed: true } : {}),
     });
   } catch (error) {
     // Network failure or the server action itself blowing up.
@@ -87,7 +94,12 @@ export async function submitSessionExitFormFlow({
   }
 
   if (result.ok) {
-    return { ok: true, session: result.session, alreadySubmitted: false };
+    return {
+      ok: true,
+      session: result.session,
+      alreadySubmitted: false,
+      ...(concernNotSent ? { concernNotSent: true } : {}),
+    };
   }
 
   switch (result.reason) {

@@ -6,6 +6,9 @@ name: Supabase Migrations (dev)
 # Open the PR as a draft (or convert it back to draft) to keep a migration
 # that's still in progress off the shared dev database.
 #
+# Migrations other open PRs already applied to dev don't block this one: the
+# job adds an empty placeholder for each before it pushes.
+#
 # Applied migrations are not rolled back if the PR is closed without merging;
 # revert them on dev by hand.
 
@@ -50,6 +53,29 @@ jobs:
       - name: Link dev project
         run: supabase link --project-ref "$SUPABASE_DEV_PROJECT_ID"
 
+      # Other open PRs push their migrations to dev too, so dev can have
+      # versions this branch has never seen. The CLI refuses to list or push
+      # while any applied version has no local file, so give each of those an
+      # empty placeholder. It counts as already applied and never runs; only
+      # this branch's new migrations are pushed. Prod keeps the strict check.
+      - name: Add placeholders for migrations other PRs applied to dev
+        run: |
+          pooler_url_file=supabase/.temp/pooler-url
+          if [ ! -s "$pooler_url_file" ]; then
+            echo "::error::supabase link did not write $pooler_url_file"
+            exit 1
+          fi
+          applied=$(PGPASSWORD="$SUPABASE_DB_PASSWORD" psql "$(cat "$pooler_url_file")" \
+            --no-psqlrc --tuples-only --no-align \
+            --command "select version from supabase_migrations.schema_migrations order by version")
+          for version in $applied; do
+            if ! compgen -G "supabase/migrations/${version}_*.sql" > /dev/null; then
+              echo "-- Applied to dev by another PR; placeholder so this PR's push can run." \
+                > "supabase/migrations/${version}_applied_by_another_pr.sql"
+              echo "Added placeholder for $version (applied to dev by another PR)"
+            fi
+          done
+
       - name: Show pending migrations
         run: supabase migration list --linked
 
@@ -70,3 +96,20 @@ jobs:
             supabase migration list --linked 2>&1 | tail -n 15
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Commits types regenerated from dev to the PR branch, now that dev has its
+  # migrations, so the author doesn't need the Supabase CLI or a token.
+  types:
+    name: Update Supabase types
+    needs: apply-dev
+    # Release PRs (dev → main) also run this workflow; never commit to shared branches.
+    if: github.head_ref != 'dev' && github.head_ref != 'main'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/supabase-types.yml
+    with:
+      branch: ${{ github.head_ref }}
+    secrets:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}

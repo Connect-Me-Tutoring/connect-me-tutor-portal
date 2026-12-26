@@ -1,7 +1,12 @@
 import "server-only";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/actions/auth/authz.server";
-import { logError } from "@/lib/posthog";
+import { logDestructiveActivity, logError } from "@/lib/posthog";
+import {
+  buildProfileDeletionSnapshot,
+  DELETION_AUDIT_PROFILE_SELECT,
+  profileDeletionProperties,
+} from "@/lib/audit/deletion-audit";
 import { tutorDeletionConfirmationSchema, type TutorDeletionConfirmation } from "./tutor-deletion";
 import { z } from "zod";
 
@@ -9,7 +14,7 @@ export async function deleteOnboardingTutor(
   profileId: string,
   confirmation: TutorDeletionConfirmation,
 ) {
-  const { user } = await requireAdmin();
+  const { user, profile: actorProfile } = await requireAdmin();
   z.string().uuid().parse(profileId);
   const input = tutorDeletionConfirmationSchema.parse(confirmation);
   const client = await createClient();
@@ -42,6 +47,30 @@ export async function deleteOnboardingTutor(
   }
 
   const admin = await createAdminClient();
+  // Snapshot for the PostHog deletion audit, read before the profile is gone. Best-effort:
+  // tutor_deletion_audit is the authoritative record, so a failed read never blocks deletion.
+  const { data: profileRow } = await admin
+    .from("Profiles")
+    .select(DELETION_AUDIT_PROFILE_SELECT)
+    .eq("id", profileId)
+    .maybeSingle();
+  const logProfileDeletion = () =>
+    profileRow
+      ? logDestructiveActivity({
+          actor: {
+            type: "user",
+            userId: user.id,
+            profileId: actorProfile.id,
+            role: actorProfile.role,
+          },
+          source: "deleteUser",
+          reason: "tutor_onboarding_recovery_deletion",
+          resourceType: "profile",
+          resourceId: profileId,
+          deletedObject: buildProfileDeletionSnapshot(profileRow),
+          resourceProperties: profileDeletionProperties(buildProfileDeletionSnapshot(profileRow)),
+        })
+      : Promise.resolve();
   let deletionError: unknown;
   try {
     // Never delete Profiles separately. The auth transaction owns the guard,
@@ -58,6 +87,7 @@ export async function deleteOnboardingTutor(
     .eq("id", attempt.id)
     .single();
   if (outcome?.status === "succeeded") {
+    await logProfileDeletion();
     return { success: true as const, email: attempt.email ?? input.email };
   }
   if (outcomeError || !outcome) {
@@ -91,6 +121,7 @@ export async function deleteOnboardingTutor(
     .eq("id", attempt.id)
     .single();
   if (finalOutcome?.status === "succeeded") {
+    await logProfileDeletion();
     return { success: true as const, email: attempt.email ?? input.email };
   }
   if (auditError || finalOutcomeError || !finalOutcome || finalOutcome.status === "pending") {
