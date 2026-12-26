@@ -36,7 +36,14 @@ export interface Session {
   meeting?: Meeting | null;
   duration: number;
   status:
-    "Active" | "Complete" | "Cancelled" | "Rescheduled" | "Unconfirmed" | "Student Did Not Attend";
+    | "Active"
+    | "Complete"
+    | "Cancelled"
+    | "Rescheduled"
+    | "Unconfirmed"
+    | "Student Did Not Attend"
+    // A spot check found the exit form didn't match Zoom and removed the hour.
+    | "Hour Revoked";
   session_exit_form: string;
   subject?: string | null;
   summary: string;

@@ -18,11 +18,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Loader2, Circle, Edit, RotateCw } from "lucide-react";
-import { addHours, areIntervalsOverlapping, format, isValid, parseISO } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "@/components/ui/hover-card";
-import { fetchDaySessionsFromSchedule } from "@/lib/actions/session/client.actions";
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
@@ -53,35 +52,8 @@ export default function EditSessionForm({
     try {
       setIsChecking(true);
       setAvailabilityError(false);
-      const requestedDate = new Date(s.date);
-      const sessionsToSearch = await fetchDaySessionsFromSchedule(requestedDate);
-      const updatedAvail: { [key: string]: boolean } = {};
-      meetings.forEach((m) => (updatedAvail[m.id] = true));
-
-      const startTime = requestedDate;
-      const endTime = addHours(startTime, s.duration);
-
-      meetings.forEach((meeting) => {
-        const hasConflict = sessionsToSearch
-          ? sessionsToSearch.some((existing) => {
-              return (
-                s.id !== existing.id &&
-                existing.meeting?.id === meeting.id &&
-                areIntervalsOverlapping(
-                  { start: startTime, end: endTime },
-                  {
-                    start: existing.date ? parseISO(existing.date) : new Date(),
-                    end: existing.date
-                      ? addHours(parseISO(existing.date), existing.duration)
-                      : new Date(),
-                  },
-                )
-              );
-            })
-          : false;
-        updatedAvail[meeting.id] = !hasConflict;
-      });
-      setMeetingAvailability(updatedAvail);
+      setMeetingAvailability({});
+      setMeetingAvailability(await checkAvailableMeeting(s, meetings));
     } catch {
       setAvailabilityError(true);
       toast.error("Unable to check meeting availability.");
@@ -176,7 +148,7 @@ export default function EditSessionForm({
                     {editedSession.meeting?.id
                       ? meetingAvailability[editedSession.meeting.id]
                         ? meetings.find((m) => m.id === editedSession.meeting?.id)?.name
-                        : "Meeting unavilable, please select another"
+                        : "Meeting unavailable, please select another"
                       : "Select a meeting"}
                   </SelectValue>
                 </SelectTrigger>

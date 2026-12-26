@@ -1,28 +1,63 @@
 import { NextResponse } from "next/server";
 import { addDays } from "date-fns";
-import { addSessionsForCron, getAllSessionsForCron } from "@/lib/actions/session/server.actions";
+import { formatInTimeZone } from "date-fns-tz";
+import { addSessionsForCron } from "@/lib/actions/session/generate-sessions.server";
+import { getAllSessionsForCron } from "@/lib/actions/session/server.actions";
 import { getAllActiveEnrollmentsForCron } from "@/lib/actions/enrollment/server.actions";
 import { isCronRequestAuthorized } from "@/lib/security/cron";
 import { getEasternWeekBounds } from "@/lib/utils";
 import { logError } from "@/lib/posthog";
 import { logUnauthorizedAccess } from "@/lib/security/log-unauthorized-access";
-import type { Session } from "@/types";
+import { getEnrollmentSchedule } from "@/lib/enrollment-schedule";
+import { EASTERN_TIMEZONE } from "@/lib/utils/timezone";
+import type { Enrollment, Session } from "@/types";
 
-const POSTPONED_LOOKAHEAD_DAYS = 21;
+/** How many weeks after the coming one to search for sessions postponed out of it. */
+const LOOKAHEAD_WEEKS = 4;
 
-/**
- * Creates the week's missing sessions. Enrollments with a session in the week, or in
- * `alsoScheduled`, are skipped.
- */
-async function buildWeek(
-  { weekStart, weekEnd }: { weekStart: Date; weekEnd: Date },
-  alsoScheduled: Session[] = [],
-) {
+/** One Eastern week's sessions. Queried a week at a time to stay under the API's row limit. */
+async function loadWeek(referenceDate: Date) {
+  const { weekStart, weekEnd } = getEasternWeekBounds(referenceDate);
   const start = weekStart.toISOString();
   const end = weekEnd.toISOString();
-  const enrollments = await getAllActiveEnrollmentsForCron(end);
-  const sessions = await getAllSessionsForCron(start, end);
-  return addSessionsForCron(start, end, enrollments, [...sessions, ...alsoScheduled]);
+  return { start, end, sessions: await getAllSessionsForCron(start, end) };
+}
+type Week = Awaited<ReturnType<typeof loadWeek>>;
+
+/** Whether a week's sessions were already generated, going by most enrollments having one. */
+function isBuilt(week: Week, enrollments: Enrollment[]) {
+  const scheduled = new Set(
+    week.sessions.filter((session) => !session.isStandalone).map((session) => session.enrollmentId),
+  );
+  const count = enrollments.filter((enrollment) => scheduled.has(enrollment.id)).length;
+  return count > 0 && count * 2 >= enrollments.length;
+}
+
+function isOnRegularSlot(session: Session, enrollment: Enrollment | undefined) {
+  if (!enrollment) return false;
+  const { day, startTime } = getEnrollmentSchedule(enrollment);
+  return (
+    formatInTimeZone(session.date, EASTERN_TIMEZONE, "EEEE HH:mm").toLowerCase() ===
+    `${day} ${startTime}`.toLowerCase()
+  );
+}
+
+/**
+ * Sessions that were most likely postponed out of the coming week, so it isn't filled again.
+ * Nothing can have been postponed out of a week that isn't built yet. In a later week that is
+ * built, a session on its regular slot is that week's own; in one that isn't, it was moved there.
+ */
+function findPostponedSessions(comingWeek: Week, laterWeeks: Week[], enrollments: Enrollment[]) {
+  if (!isBuilt(comingWeek, enrollments)) return [];
+  const byId = new Map(enrollments.map((enrollment) => [enrollment.id, enrollment]));
+  return laterWeeks.flatMap((week) => {
+    const built = isBuilt(week, enrollments);
+    return week.sessions.filter(
+      (session) =>
+        !session.isStandalone &&
+        !(built && isOnRegularSlot(session, byId.get(session.enrollmentId ?? ""))),
+    );
+  });
 }
 
 export async function GET(request: Request) {
@@ -37,26 +72,32 @@ export async function GET(request: Request) {
     // with only one, a tutor whose sessions for the week are done sees nothing upcoming
     // until the next run.
     const now = new Date();
-    const comingWeek = getEasternWeekBounds(addDays(now, 1));
-    const followingWeek = getEasternWeekBounds(addDays(now, 8));
-
-    // The previous run already built the coming week, so this pass only fills in enrollments
-    // added or resumed since. The following week isn't built yet, so a generated session
-    // dated after the coming week was most likely postponed out of it: don't recreate it.
-    const laterSessions = await getAllSessionsForCron(
-      followingWeek.weekStart.toISOString(),
-      addDays(followingWeek.weekEnd, POSTPONED_LOOKAHEAD_DAYS).toISOString(),
+    const [comingWeek, ...laterWeeks] = await Promise.all(
+      Array.from({ length: 1 + LOOKAHEAD_WEEKS }, (_, i) => loadWeek(addDays(now, 1 + 7 * i))),
     );
-    const postponedSessions = laterSessions.filter((session) => !session.isStandalone);
+    const followingWeek = laterWeeks[0];
 
+    // The previous run normally built the coming week already, so this pass only fills in
+    // enrollments added or resumed since.
+    const comingEnrollments = await getAllActiveEnrollmentsForCron(comingWeek.end);
+    const postponedSessions = findPostponedSessions(comingWeek, laterWeeks, comingEnrollments);
     const createdSessions = [
-      ...(await buildWeek(comingWeek, postponedSessions)),
-      ...(await buildWeek(followingWeek)),
+      ...(await addSessionsForCron(comingWeek.start, comingWeek.end, comingEnrollments, [
+        ...comingWeek.sessions,
+        ...postponedSessions,
+      ])),
+      ...(await addSessionsForCron(
+        followingWeek.start,
+        followingWeek.end,
+        await getAllActiveEnrollmentsForCron(followingWeek.end),
+        followingWeek.sessions,
+      )),
     ];
 
     return NextResponse.json({
       success: true,
       createdCount: createdSessions.length,
+      withoutLinkCount: createdSessions.filter((session) => !session.meeting).length,
     });
   } catch (error) {
     console.error("Cron job add-sessions failed:", error);
