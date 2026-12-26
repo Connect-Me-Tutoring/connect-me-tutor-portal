@@ -135,7 +135,9 @@ export function buildAuthEmails(payload: SendEmailHookPayload, siteUrl: string):
             firstName,
             // signInWithOtp sends "signup" instead of "magiclink" to an account that
             // isn't confirmed yet (e.g. an invite never accepted), so the login and
-            // forgot-password pages can land here waiting for a code.
+            // forgot-password pages can land here waiting for a code. Only where
+            // signups are on (local): with them off Auth refuses instead, and those
+            // pages send the invite themselves (lib/actions/auth/resend-invite.ts).
             code: type === "signup" ? token : null,
           }),
         },

@@ -3,8 +3,8 @@ import Logo from "@/components/ui/logo";
 import { Button } from "@/components/ui/button";
 
 // Expired or already-used email links (invites included) land here from /auth/confirm/verify.
-// Forgot password sends a fresh 6-digit code, which also works for invited users who
-// never set a password, then continues to /set-password.
+// Forgot password sends a fresh 6-digit code (for invited users who never accepted,
+// a fresh invite that carries one), then continues to /set-password.
 export default function AuthError() {
   return (
     <>

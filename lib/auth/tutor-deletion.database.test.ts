@@ -7,6 +7,12 @@ const migration = readFileSync(
   resolve("supabase/migrations/20261202000000_tutor_onboarding_deletion_guard.sql"),
   "utf8",
 );
+// A later migration that redefines tutor_deletion_blocker; run it on top so the
+// tests cover the live definition.
+const inviteResendMigration = readFileSync(
+  resolve("supabase/migrations/20261219120000_invite_resend_slot.sql"),
+  "utf8",
+);
 const baseline = readFileSync(
   resolve("supabase/migrations/00000000000000_baseline_schema.sql"),
   "utf8",
@@ -123,6 +129,7 @@ beforeEach(async () => {
     $$;
     grant usage on schema public, private, auth to authenticated;
     ${migration}
+    ${inviteResendMigration}
   `);
   await db.query("insert into auth.users (id, email) values ($1, 'admin@example.com'), ($2, $3)", [
     adminId,
@@ -283,6 +290,21 @@ describe("onboarding tutor deletion database guard", () => {
   });
   it("blocks storage ownership", async () => {
     await db.query("insert into storage.objects(owner_id) values ($1)", [tutorUserId]);
+    expect((await prepare()).status).toBe("blocked");
+  });
+  it("ignores invite resend bookkeeping, which the login's deletion cascades away", async () => {
+    await db.query("insert into private.invite_resend_requests (user_id) values ($1)", [
+      tutorUserId,
+    ]);
+    expect((await prepare()).status).toBe("pending");
+    await deleteAuthUser();
+    expect(await count("private.invite_resend_requests")).toBe(0);
+  });
+  it("still blocks unknown private tables that reference the login", async () => {
+    await db.exec(
+      "create table private.future_history(user_id uuid references auth.users on delete cascade)",
+    );
+    await db.query("insert into private.future_history values ($1)", [tutorUserId]);
     expect((await prepare()).status).toBe("blocked");
   });
   it("blocks unknown future cascade tables", async () => {

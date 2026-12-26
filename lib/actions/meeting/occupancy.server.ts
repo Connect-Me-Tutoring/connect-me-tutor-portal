@@ -1,12 +1,12 @@
 import "server-only";
-import { addHours, areIntervalsOverlapping } from "date-fns";
+import { addHours, areIntervalsOverlapping, format } from "date-fns";
 import { Table } from "@/lib/supabase/tables";
-import { getEnrollmentSchedule } from "@/lib/enrollment-schedule";
+import { getEnrollmentSchedule, isEnrollmentSessionDate } from "@/lib/enrollment-schedule";
+import { fromZonedTime, toZonedTime } from "date-fns-tz";
+import { DAY_NAME_TO_INDEX, EASTERN_TIMEZONE } from "@/lib/utils/timezone";
 
-// Single source of truth for which bookings occupy a Zoom room. The room dropdowns read
-// these through occupancy.server.actions and the server-side guards in room-conflicts
-// call them directly, so the UI and the server can never disagree about a room.
-// Callers pass a service-role client: RLS hides other tutors' bookings.
+// Shared booking rules for the room guards, dropdowns, and audit.
+// Query callers use a service-role client because RLS hides other tutors' bookings.
 
 export interface EnrollmentMeetingSlotRow {
   id: string;
@@ -15,6 +15,7 @@ export interface EnrollmentMeetingSlotRow {
   startTime: string | null;
   endTime: string | null;
   startDate: string | null;
+  endDate: string | null;
   frequency: string;
   paused: boolean;
 }
@@ -33,12 +34,12 @@ export interface WeeklySlot {
   endTime: string | null;
 }
 
-// Sessions are at most a few hours long, so a 12h look-back catches every overlap.
-export const SESSION_LOOKBACK_HOURS = 12;
+// The room guard accepts sessions up to 24 hours long.
+export const SESSION_LOOKBACK_HOURS = 24;
 
 /**
- * Enrollments that hold a weekly slot in a room as of `at`: everything not past its end
- * date. Paused enrollments keep their slot so it is still free when they resume.
+ * Recurring room assignments with occurrences potentially overlapping the requested window.
+ * Includes paused enrollments: callers decide whether a paused slot counts.
  */
 export async function queryEnrollmentMeetingSlots(
   supabase: any,
@@ -47,7 +48,7 @@ export async function queryEnrollmentMeetingSlots(
   const at = (options.at ?? new Date()).toISOString();
   let query = supabase
     .from(Table.Enrollments)
-    .select("id, meetingId, day, start_time, end_time, start_date, frequency, paused")
+    .select("id, meetingId, day, start_time, end_time, start_date, end_date, frequency, paused")
     .not("meetingId", "is", null)
     .or(`end_date.is.null,end_date.gte.${at}`);
   if (options.meetingId) query = query.eq("meetingId", options.meetingId);
@@ -60,6 +61,7 @@ export async function queryEnrollmentMeetingSlots(
     startTime: row.start_time,
     endTime: row.end_time,
     startDate: row.start_date,
+    endDate: row.end_date,
     frequency: row.frequency,
     paused: row.paused,
   }));
@@ -84,8 +86,18 @@ export async function querySessionMeetingSlots(
   if (range.to) query = query.lte("date", range.to.toISOString());
   if (meetingId) query = query.eq("meeting_id", meetingId);
 
-  const { data } = await query.throwOnError();
-  return (data ?? [])
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data } = await query
+      .order("date")
+      .order("id")
+      .range(offset, offset + pageSize - 1)
+      .throwOnError();
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return rows
     .filter((row: any) => row.date && (row.enrollment_id !== null || row.is_standalone))
     .map((row: any) => ({
       id: row.id,
@@ -108,16 +120,90 @@ export function sessionsOverlap(
   return areIntervalsOverlapping(interval(a), interval(b));
 }
 
-/** Strict overlap of two weekly day/time slots (times as "HH:MM", Eastern). */
+const MINUTES_PER_DAY = 1440;
+const DAYS_PER_WEEK = 7;
+const MS_PER_DAY = 86_400_000;
+
+function slotMinutes(slot: WeeklySlot) {
+  const { day, startTime, endTime } = getEnrollmentSchedule(slot);
+  const weekday = DAY_NAME_TO_INDEX[day.toLowerCase()];
+  if (weekday === undefined || !startTime || !endTime) return;
+  const minutes = (time: string) => {
+    const [hour, minute] = time.split(":").map(Number);
+    return hour * 60 + minute;
+  };
+  const start = minutes(startTime);
+  const end = minutes(endTime);
+  if (!Number.isFinite(start + end) || start === end) return;
+  return { weekday, start, end: end < start ? end + MINUTES_PER_DAY : end };
+}
+
+/** Strict overlap of two weekly Eastern wall-clock slots, including Saturday into Sunday. */
 export function weeklySlotsOverlap(a: WeeklySlot, b: WeeklySlot) {
-  const x = getEnrollmentSchedule(a);
-  const y = getEnrollmentSchedule(b);
-  if (!x.day || !y.day || !x.startTime || !x.endTime || !y.startTime || !y.endTime) {
-    return false;
-  }
+  const x = slotMinutes(a);
+  const y = slotMinutes(b);
+  if (!x || !y) return false;
+  return [-DAYS_PER_WEEK, 0, DAYS_PER_WEEK].some((offset) => {
+    const shift = (y.weekday + offset - x.weekday) * MINUTES_PER_DAY;
+    return x.start < y.end + shift && y.start + shift < x.end;
+  });
+}
+
+export type RecurringSlot = WeeklySlot & {
+  startDate?: string | null;
+  endDate?: string | null;
+  frequency?: string | null;
+};
+
+export function easternCalendarDay(date: Date) {
   return (
-    x.day.toLowerCase() === y.day.toLowerCase() &&
-    x.startTime < y.endTime &&
-    x.endTime > y.startTime
+    Date.parse(format(toZonedTime(date, EASTERN_TIMEZONE), "yyyy-MM-dd") + "T00:00:00Z") /
+    MS_PER_DAY
   );
+}
+
+export function occurrenceOnDay(slot: RecurringSlot, day: number) {
+  const times = slotMinutes(slot);
+  if (!times || new Date(day * MS_PER_DAY).getUTCDay() !== times.weekday) return;
+  const date = new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+  if (!isEnrollmentSessionDate(slot, date)) return;
+  const start = fromZonedTime(
+    `${date}T${getEnrollmentSchedule(slot).startTime}:00`,
+    EASTERN_TIMEZONE,
+  );
+  if (slot.startDate && start < new Date(slot.startDate)) return;
+  if (slot.endDate && start > new Date(slot.endDate)) return;
+  return { date: start, duration: (times.end - times.start) / 60 };
+}
+
+export function recurringSlotOverlap(a: RecurringSlot, b: RecurringSlot, from: Date) {
+  if (!weeklySlotsOverlap(a, b)) return false;
+  const firstDay = Math.max(
+    easternCalendarDay(from) - 1,
+    a.startDate ? easternCalendarDay(new Date(a.startDate)) - 1 : -Infinity,
+    b.startDate ? easternCalendarDay(new Date(b.startDate)) - 1 : -Infinity,
+  );
+  // Include the two boundary days and a full biweekly cycle.
+  for (let day = firstDay; day < firstDay + 17; day++) {
+    const x = occurrenceOnDay(a, day);
+    if (!x || addHours(x.date, x.duration) <= from) continue;
+    for (const offset of [-1, 0, 1]) {
+      const y = occurrenceOnDay(b, day + offset);
+      if (y && addHours(y.date, y.duration) > from && sessionsOverlap(x, y)) return true;
+    }
+  }
+  return false;
+}
+
+export function overlappingOccurrences(
+  recurring: RecurringSlot,
+  requested: { date: Date; duration: number },
+) {
+  const lastDay = easternCalendarDay(addHours(requested.date, requested.duration));
+  const matches = [];
+  for (let day = easternCalendarDay(requested.date) - 1; day <= lastDay; day++) {
+    const occurrence = occurrenceOnDay(recurring, day);
+    if (occurrence && sessionsOverlap(occurrence, requested)) matches.push(occurrence.date);
+  }
+  return matches;
 }

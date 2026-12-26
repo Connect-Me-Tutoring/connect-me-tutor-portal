@@ -235,26 +235,6 @@ export const resendEmailConfirmation = async (email: string) => {
 };
 
 /* SESSIONS */
-export async function createSession(sessionData: any) {
-  const { data, error } = await supabase.from(Table.Sessions).insert(sessionData).single();
-
-  if (error) throw error;
-  return data;
-}
-
-export async function rescheduleSession(sessionId: string, newDate: string) {
-  const { data, error } = await supabase
-    .from(Table.Sessions)
-    .update({
-      date: newDate,
-    })
-    .eq("id", sessionId)
-    .single();
-
-  if (error) throw error;
-  return data;
-}
-
 export async function getSessionKeys(data?: Session[]) {
   const sessionKeys: Set<string> = new Set();
 

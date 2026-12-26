@@ -45,16 +45,19 @@ vi.mock("../email/server.actions", () => ({
 }));
 
 const assertRoomFreeForSession = vi.fn().mockResolvedValue(undefined);
-vi.mock("../meeting/room-conflicts.server", () => ({
+const loadRoomBookings = vi.fn();
+vi.mock("../meeting/room-conflicts.server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../meeting/room-conflicts.server")>()),
   assertRoomFreeForSession: (...args: unknown[]) => assertRoomFreeForSession(...args),
+  loadRoomBookings: (...args: unknown[]) => loadRoomBookings(...args),
 }));
 
+const { addSessionsForCron } = await import("../session/generate-sessions.server");
 const {
   getCompletedSessionsCount,
   markUnconfirmedSEFCron,
   updateSession,
   editSession,
-  addSessionsForCron,
   removeSessionServer,
 } = await import("../session/server.actions");
 
@@ -342,6 +345,11 @@ describe("addSessionsForCron", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    loadRoomBookings.mockImplementation(async () => ({
+      sessions: [],
+      schedules: [],
+      shareableRoomIds: new Set(),
+    }));
   });
 
   afterEach(() => {
@@ -442,6 +450,103 @@ describe("addSessionsForCron", () => {
     } finally {
       process.env.TZ = originalTZ;
     }
+  });
+
+  it("skips ended enrollments even if they were active earlier in that week", async () => {
+    vi.setSystemTime(new Date("2026-10-25T00:00:00.000Z"));
+    captureInsert();
+    await addSessionsForCron(
+      WEEK_START,
+      WEEK_END,
+      [enrollment({ endDate: "2026-10-26T04:00:00.000Z" })],
+      [],
+    );
+    expect(mockUpsert).not.toHaveBeenCalled();
+  });
+
+  describe("when the room is already booked", () => {
+    const savedRows = () =>
+      mockUpsert.mock.calls.map(([rows]) =>
+        rows.map((r: { enrollment_id: string; meeting_id: string | null }) => [
+          r.enrollment_id,
+          r.meeting_id,
+        ]),
+      );
+
+    beforeEach(() => vi.setSystemTime(new Date("2026-10-25T00:00:00.000Z")));
+
+    it("gives overlapping enrollments a session each, and the oldest keeps the link", async () => {
+      captureInsert();
+      await addSessionsForCron(
+        WEEK_START,
+        WEEK_END,
+        [
+          enrollment({ id: "newer", createdAt: "2026-10-02", student: { id: "student-2" } }),
+          enrollment({ id: "older", createdAt: "2026-09-01" }),
+          enrollment({ id: "tuesday", createdAt: "2026-10-03", day: "Tuesday" }),
+        ],
+        [],
+      );
+      expect(savedRows()).toEqual([
+        [
+          ["older", "m1"],
+          ["newer", null],
+          ["tuesday", "m1"],
+        ],
+      ]);
+    });
+
+    it("drops the link for a one-off session or weekly meeting, but not in the shared room", async () => {
+      const oneOff = {
+        id: "s",
+        meetingId: "m1",
+        date: "2026-10-26T20:30:00.000Z",
+        duration: 1,
+        enrollmentId: null,
+      };
+      const weekly = {
+        id: "w",
+        meetingId: "m1",
+        day: "Monday",
+        startTime: "16:30:00",
+        endTime: "17:30:00",
+      };
+      captureInsert();
+      for (const bookings of [
+        { sessions: [oneOff], schedules: [], shareableRoomIds: new Set() },
+        { sessions: [], schedules: [weekly], shareableRoomIds: new Set() },
+        { sessions: [oneOff], schedules: [weekly], shareableRoomIds: new Set(["m1"]) },
+      ]) {
+        loadRoomBookings.mockResolvedValueOnce(bookings);
+        await addSessionsForCron(WEEK_START, WEEK_END, [enrollment({})], []);
+      }
+      expect(savedRows()).toEqual([[["e1", null]], [["e1", null]], [["e1", "m1"]]]);
+      expect(loadRoomBookings).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps every session when a room is taken before the batch commits", async () => {
+      const conflict = { data: null, error: { code: "23P01", message: "Room taken" } };
+      const saved = { data: [], error: null };
+      for (const result of [conflict, saved, conflict, saved, saved]) {
+        mockUpsert.mockReturnValueOnce({ select: vi.fn().mockResolvedValue(result) });
+      }
+      await addSessionsForCron(
+        WEEK_START,
+        WEEK_END,
+        [
+          enrollment({ id: "taken" }),
+          enrollment({ id: "no-link", student: { id: "student-2" } }),
+          enrollment({ id: "unrelated", day: "Tuesday" }),
+        ],
+        [],
+      );
+      expect(savedRows().slice(1)).toEqual([
+        [["no-link", null]], // saved first, so its weekly slot stops blocking the shared room
+        [["taken", "m1"]],
+        [["taken", null]],
+        [["unrelated", "m1"]],
+      ]);
+    });
   });
 
   it("inserts nothing when every slot in the week has passed", async () => {
