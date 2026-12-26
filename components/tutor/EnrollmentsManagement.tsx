@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
-import { getMeetings, pauseEnrollmentOverSummer } from "@/lib/actions/admin.actions";
+import { getMeetings } from "@/lib/actions/admin.actions";
 import {
   removeEnrollment,
   updateEnrollment,
@@ -33,11 +33,10 @@ import { getEnrollments } from "@/lib/actions/enrollment/client.actions";
 import { getEnrollmentAvailability, getEnrollmentScheduleFields } from "@/lib/enrollment-schedule";
 import { Enrollment, Profile, Event, Meeting, Availability } from "@/types";
 import toast from "react-hot-toast";
+import { getErrorMessage } from "@/lib/utils/error";
 import AvailabilityFormat from "@/components/student/AvailabilityFormat";
 import { useRouter } from "next/navigation";
-import { checkAvailableMeetingForEnrollments } from "@/lib/actions/meeting/client.actions";
-import { getEnrollmentMeetingSlots } from "@/lib/actions/meeting/occupancy.server.actions";
-import { getWeeklyMeetingSchedules } from "@/lib/actions/meeting-schedule/client.actions";
+import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
 import EnrollmentFormDialog from "@/components/shared/enrollment/EnrollmentFormDialog";
 import DeleteEnrollmentDialog from "@/components/shared/enrollment/DeleteEnrollmentDialog";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
@@ -190,23 +189,21 @@ const EnrollmentList = ({
     enrollment: Omit<Enrollment, "id" | "createdAt"> & { id?: string },
   ) => {
     setIsCheckingMeetingAvailability(true);
+    setMeetingAvailability({});
     try {
-      // RLS hides other tutors' enrollments, so read occupancy via a server action
-      const [slots, weeklySchedules] = await Promise.all([
-        getEnrollmentMeetingSlots(),
-        getWeeklyMeetingSchedules(),
-      ]);
-      const updatedMeetingAvailability = await checkAvailableMeetingForEnrollments(
-        enrollment,
-        slots.filter((slot) => slot.id !== enrollment.id),
-        meetings,
-        weeklySchedules,
+      const { id, day, startTime, endTime, startDate, endDate, frequency } = enrollment;
+      setMeetingAvailability(
+        await getAvailableEnrollmentRooms(
+          { day, startTime, endTime, startDate, endDate, frequency },
+          meetings.map((meeting) => meeting.id),
+          { enrollmentId: id || undefined },
+        ),
       );
-      setMeetingAvailability(updatedMeetingAvailability);
-      setIsCheckingMeetingAvailability(false);
     } catch (error) {
       console.error("Failed to check meeting availability:", error);
       toast.error("Unable to check meeting link availability");
+    } finally {
+      setIsCheckingMeetingAvailability(false);
     }
   };
 
@@ -327,7 +324,7 @@ const EnrollmentList = ({
       }
     } catch (error) {
       console.error("Error adding enrollment:", error);
-      toast.error("Failed to add enrollment");
+      toast.error(getErrorMessage(error, "Failed to add enrollment. Please try again."));
     }
   };
 
@@ -348,7 +345,7 @@ const EnrollmentList = ({
         fetchEnrollments(); // reload Enrollments
       } catch (error) {
         console.error("Error updating enrollment:", error);
-        toast.error("Failed to update enrollment");
+        toast.error(getErrorMessage(error, "Failed to update enrollment. Please try again."));
       }
     }
   };
@@ -383,21 +380,6 @@ const EnrollmentList = ({
       duration: 1,
       frequency: "weekly",
     });
-  };
-
-  const handlePausePairingOverSummer = async (updatedEnrollment: Enrollment) => {
-    try {
-      setEnrollments((prev) =>
-        prev.map((enrollment) =>
-          enrollment.id === updatedEnrollment.id ? updatedEnrollment : enrollment,
-        ),
-      );
-
-      await pauseEnrollmentOverSummer(updatedEnrollment);
-      toast.success("Enrollment summer plan changed");
-    } catch (error) {
-      console.error("Unable to pause pairing over summer", error);
-    }
   };
 
   const handleCopyMeetingLink = (meetingId: string) => {

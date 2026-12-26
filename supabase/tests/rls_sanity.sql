@@ -37,7 +37,11 @@ begin
     --     application code reads it.
     --   pairing_length_snapshots: every access path is a security definer
     --     function (20260928000000_pairing_length_history_and_admin_guards).
-    and c.relname not in ('discord_chatbot_conversations', 'pairing_length_snapshots')
+    --   student_grade_promotions: written only by promote_student_grades(), with
+    --     no client access (20261206120000_student_grade_promotion).
+    and c.relname not in (
+      'discord_chatbot_conversations', 'pairing_length_snapshots', 'student_grade_promotions'
+    )
   group by c.relname
   having count(p.policyname) = 0;
 

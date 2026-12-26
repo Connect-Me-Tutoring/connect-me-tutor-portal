@@ -697,7 +697,7 @@ select pg_temp.expect_error('signup metadata cannot assign Admin',
   $q$insert into auth.users (id, email, raw_user_meta_data)
      values ('66666666-6666-6666-6666-666666666666', 'evil@test.local',
              '{"role":"Admin","first_name":"E","last_name":"V"}')$q$,
-  'cannot assign the Admin role');
+  'Admin profiles cannot be created at signup');
 
 select pg_temp.expect_rows_changed('an ordinary signup still works',
   $q$insert into auth.users (id, email, raw_user_meta_data)

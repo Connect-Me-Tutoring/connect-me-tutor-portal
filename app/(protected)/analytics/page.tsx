@@ -5,8 +5,6 @@ import AnalyticsCard from "@/components/analytics/AnalyticsCard";
 import UserGrowthChart from "@/components/analytics/UserGrowthChart";
 
 export default async function AnalyticsPage() {
-  // This page sits outside the (admin) route group, which carries no role
-  // guard of its own, and its charts are built from every profile's record.
   try {
     await requireAdmin();
   } catch {

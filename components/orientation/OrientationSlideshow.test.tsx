@@ -13,12 +13,12 @@ import {
 } from "./OrientationSlideshow";
 
 describe("OrientationSlideshow", () => {
-  it("uses the 21 protected orientation slides", () => {
-    expect(ORIENTATION_SLIDES).toHaveLength(21);
-    expect(ORIENTATION_SLIDES[0]).toBe("/api/orientation/slides/slide-01.webp");
+  it("uses the 20 protected orientation slides", () => {
+    expect(ORIENTATION_SLIDES).toHaveLength(20);
+    expect(ORIENTATION_SLIDES[0]).toBe("/api/orientation/slides/slide-01.webp?v=3");
     expect(
       ORIENTATION_SLIDES.every((slide) =>
-        /^\/api\/orientation\/slides\/slide-(0[1-9]|1\d|2[01])\.webp(?:\?v=\d+)?$/.test(slide),
+        /^\/api\/orientation\/slides\/slide-(0[1-9]|1\d|20)\.webp\?v=\d+$/.test(slide),
       ),
     ).toBe(true);
   });
@@ -26,9 +26,9 @@ describe("OrientationSlideshow", () => {
   it("renders the exact first slide as the primary portal component", () => {
     const markup = renderToStaticMarkup(<OrientationSlideshow />);
 
-    expect(markup).toContain("/api/orientation/slides/slide-01.webp");
-    expect(markup).toContain('alt="Connect Me tutor orientation slide 1 of 21"');
-    expect(markup).toContain("1 / 21");
+    expect(markup).toContain("/api/orientation/slides/slide-01.webp?v=3");
+    expect(markup).toContain('alt="Connect Me tutor orientation slide 1 of 20"');
+    expect(markup).toContain("1 / 20");
     expect(markup).not.toContain("transcript");
   });
 

@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
+import { sendCodeErrorMessage, sendPasswordResetCode } from "@/lib/auth/password-reset";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -21,6 +23,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { getErrorMessage } from "@/lib/utils/error";
 
 // Define your Zod schema for OTP login
 const emailSchema = z.object({
@@ -81,24 +84,25 @@ function OTPLogin() {
     setEmailForOtp(values.email);
 
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: values.email,
-        options: {
-          // Accounts are created by admins only; never sign up a new email from here.
-          shouldCreateUser: false,
-          // emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-
-      // An unknown email is rejected (otp_disabled, or signup_disabled when signups are
-      // off project-wide). Treat it like a success so the page doesn't reveal which
-      // emails have accounts.
-      if (error && error.code !== "otp_disabled" && error.code !== "signup_disabled") {
-        toast.error("We couldn't send a code right now. Please try again in a minute.");
+      // Same request as forgot password: never creates an account (admins add
+      // accounts), counts unknown emails as sent so the page doesn't reveal which
+      // emails have accounts, and sends a fresh invite with a code to an invited
+      // account that was never confirmed.
+      // If a code went out moments ago (e.g. the page was reloaded), that code still
+      // works, so go to the code step instead of leaving them stuck on this one.
+      let outcome: Awaited<ReturnType<typeof sendPasswordResetCode>>;
+      try {
+        outcome = await sendPasswordResetCode(supabase, values.email);
+      } catch (error) {
+        toast.error(sendCodeErrorMessage(error));
         throw error;
       }
 
-      toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      if (outcome.kind === "recently_sent") {
+        toast(otpSendErrorMessage(outcome)!);
+      } else {
+        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+      }
       setOtpSent(true);
       emailForm.reset();
 
@@ -127,8 +131,8 @@ function OTPLogin() {
       });
 
       if (error) {
-        toast.error(error.message);
-        throw error;
+        toast.error(getErrorMessage(error, "Invalid code. Please check and try again."));
+        return;
       }
 
       if (session) {

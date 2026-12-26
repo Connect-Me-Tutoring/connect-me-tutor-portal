@@ -185,6 +185,26 @@ async function collect(spec: AnalysisSpec, outputDir: string, stdout: string) {
   return sections;
 }
 
+/**
+ * Keeps only the totals of a script that also prints a row per person. Applied
+ * to what the service returns as well, so an out-of-date deployment cannot
+ * send those rows on.
+ */
+export function aggregatesOnly(spec: AnalysisSpec, sections: AnalysisSection[]): AnalysisSection[] {
+  const marker = spec.aggregatesEndAt;
+  if (!marker) return sections;
+
+  return sections.flatMap((section) => {
+    // The marker is a line of text, so a table could not be checked for it.
+    if (section.kind !== "text") return [];
+    const end = section.body.indexOf(marker);
+    // Without the marker there is no telling where the per-person rows start.
+    if (end === -1) return [];
+    const body = section.body.slice(0, end).trim();
+    return body ? [{ ...section, body }] : [];
+  });
+}
+
 async function runRemote(spec: AnalysisSpec, url: string, key: string): Promise<AnalysisResult> {
   const started = Date.now();
   try {
@@ -204,7 +224,7 @@ async function runRemote(spec: AnalysisSpec, url: string, key: string): Promise<
       rowsRead?: Record<string, number>;
       sections?: AnalysisSection[];
     };
-    const sections = payload.sections ?? [];
+    const sections = aggregatesOnly(spec, payload.sections ?? []);
     if (sections.length === 0) {
       return { ok: false, id: spec.id, error: "The analysis produced no output to show." };
     }
@@ -293,7 +313,7 @@ export async function runAnalysis(id: string): Promise<AnalysisResult> {
       return { ok: false, id, error: "The analysis did not finish." };
     }
 
-    const sections = await collect(spec, outputDir, result.stdout);
+    const sections = aggregatesOnly(spec, await collect(spec, outputDir, result.stdout));
     if (sections.length === 0) {
       return { ok: false, id, error: "The analysis produced no output to show." };
     }

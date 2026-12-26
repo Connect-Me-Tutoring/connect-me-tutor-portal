@@ -3,8 +3,16 @@
 import { requireAuthenticatedProfile } from "@/lib/actions/auth/authz.server";
 
 import { policyQuizQuestions } from "@/constants/policy-quiz";
-import { appendOrientationQuestionToSheet } from "@/lib/google-sheet";
+import {
+  appendOrientationQuestionToSheet,
+  getOrientationQuestionAssignees,
+} from "@/lib/google-sheet";
 import { hasTutorOrientationAccess } from "@/lib/orientation/config.server";
+import {
+  parseOperationsRoster,
+  pickNextOperationsMember,
+  type OperationsMember,
+} from "@/lib/orientation/question-rotation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { Table } from "@/lib/supabase/tables";
 import { revalidatePath } from "next/cache";
@@ -31,7 +39,9 @@ type SubmitQuizPayload = z.infer<typeof submitQuizPayloadSchema>;
 
 /**
  * Persists a quiz completion and sends the tutor's questions to the
- * Operations sheet and a Discord channel via webhook.
+ * Operations sheet and a Discord channel via webhook. Each question is
+ * assigned to the next Operations member in the rotation, who is recorded in
+ * the sheet and pinged in Discord.
  */
 export async function submitQuizCompletion(payload: SubmitQuizPayload) {
   const parsedPayload = submitQuizPayloadSchema.parse(payload);
@@ -74,6 +84,8 @@ export async function submitQuizCompletion(payload: SubmitQuizPayload) {
 
   const questionsText = parsedPayload.questionsText?.trim();
   if (questionsText) {
+    const assignee = await pickQuestionAssignee();
+
     // Both helpers log their own failures; run them together so neither delays the other.
     await Promise.allSettled([
       appendOrientationQuestionToSheet({
@@ -90,15 +102,56 @@ export async function submitQuizCompletion(payload: SubmitQuizPayload) {
           retries: parsedPayload.retries,
         },
         status: "New",
+        operationMember: assignee?.name,
       }),
-      sendDiscordWebhook(tutorName, questionsText, parsedPayload),
+      sendDiscordWebhook(tutorName, questionsText, parsedPayload, assignee),
     ]);
   }
 
   return { success: true };
 }
 
-async function sendDiscordWebhook(tutorName: string, question: string, stats: SubmitQuizPayload) {
+const ASSIGNEE_LOOKUP_TIMEOUT_MS = 5_000;
+
+/**
+ * The sheet's "Operation Member" column is the rotation's memory: the next
+ * assignee is whoever follows the most recent name there. If the sheet can't
+ * be read, the question still goes out, just without an assignee or ping.
+ */
+async function pickQuestionAssignee(): Promise<OperationsMember | null> {
+  const roster = parseOperationsRoster(process.env.ORIENTATION_QUESTION_ROTATION);
+  if (roster.length === 0) {
+    console.warn("ORIENTATION_QUESTION_ROTATION not set — posting without an assignee");
+    return null;
+  }
+
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Don't let a slow Sheets API stall the tutor's submit; fall back to unassigned.
+    const history = await Promise.race([
+      getOrientationQuestionAssignees(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("Timed out reading orientation question rotation")),
+          ASSIGNEE_LOOKUP_TIMEOUT_MS,
+        );
+      }),
+    ]);
+    return pickNextOperationsMember(history, roster);
+  } catch (err) {
+    console.error("Failed to read orientation question rotation from sheet:", err);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function sendDiscordWebhook(
+  tutorName: string,
+  question: string,
+  stats: SubmitQuizPayload,
+  assignee: OperationsMember | null,
+) {
   const webhookUrl = process.env.ORIENTATION_QUESTION_WEBHOOK;
   if (!webhookUrl) {
     console.warn("ORIENTATION_QUESTION_WEBHOOK not set — skipping Discord notification");
@@ -110,7 +163,10 @@ async function sendDiscordWebhook(tutorName: string, question: string, stats: Su
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        content: null,
+        // Mentions only notify from `content`, not from inside an embed.
+        content: assignee ? `<@${assignee.discordId}>` : null,
+        // Never let tutor-written text trigger @everyone/@here or role pings.
+        allowed_mentions: { parse: [], users: assignee ? [assignee.discordId] : [] },
         embeds: [
           {
             title: "New Orientation Quiz Question",
@@ -134,6 +190,11 @@ async function sendDiscordWebhook(tutorName: string, question: string, stats: Su
                   dateStyle: "medium",
                   timeStyle: "short",
                 }),
+                inline: true,
+              },
+              {
+                name: "Assigned To",
+                value: assignee?.name ?? "Unassigned",
                 inline: true,
               },
             ],

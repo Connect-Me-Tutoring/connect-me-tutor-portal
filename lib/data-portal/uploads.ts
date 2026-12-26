@@ -5,7 +5,7 @@ import { z } from "zod/v4";
  * Turning an uploaded CSV into rows for an uploads.<name> table.
  *
  * The other half of this contract is
- * supabase/migrations/20261104000000_add_data_portal_uploads.sql, which checks
+ * supabase/migrations/20261226000200_add_data_portal_uploads.sql, which checks
  * every name and row again. The limits here match the ones there, so a file
  * that would be refused is refused before anything is sent.
  */

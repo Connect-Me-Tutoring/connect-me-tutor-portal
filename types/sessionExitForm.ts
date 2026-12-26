@@ -15,9 +15,12 @@ export interface SessionExitFormPayload {
 
 export interface SubmitSessionExitFormInput {
   sessionId: string;
+  subject: string;
   notes: string;
   isQuestionOrConcern: boolean;
   isFirstSession: boolean;
+  /** The question/concern couldn't be sent to support; logged with the session once saved. */
+  concernDeliveryFailed?: boolean;
 }
 
 /**
@@ -29,3 +32,12 @@ export type SubmitSessionExitFormResult =
   | { ok: true; session: Session }
   | { ok: false; reason: "already_submitted"; session: Session }
   | { ok: false; reason: "not_active" | "invalid" | "error" };
+
+/**
+ * Outcome of undoing an SEF. A failure is returned, not thrown, because Next.js hides the
+ * message of an error thrown from a server action in production.
+ */
+export type UndoSessionExitFormResult =
+  | { ok: true; session: Session }
+  // A spot check removed the session's hour; only operations can give it back.
+  | { ok: false; reason: "hour_revoked" };

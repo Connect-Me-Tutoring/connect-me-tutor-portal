@@ -10,7 +10,6 @@ import { requireAdmin } from "./authz.server";
 const getUser = cachedGetUser as unknown as ReturnType<typeof vi.fn>;
 const makeClient = createClient as unknown as ReturnType<typeof vi.fn>;
 
-// The active profile as the user_settings -> Profiles embed returns it.
 function activeProfileIs(profile: Record<string, unknown> | null) {
   const single = vi.fn().mockResolvedValue({ data: { profile }, error: null });
   const eq = vi.fn().mockReturnValue({ single });
@@ -33,17 +32,17 @@ describe("requireAdmin", () => {
     getUser.mockResolvedValue({ id: "user-1" });
   });
 
-  it("lets an Active Admin through when the active profile is their own", async () => {
+  it("allows an Active Admin using their own profile", async () => {
     activeProfileIs(adminProfile("user-1"));
     await expect(requireAdmin()).resolves.toMatchObject({ user: { id: "user-1" } });
   });
 
-  it("refuses when the active profile pointer lands on someone else's Admin profile", async () => {
+  it("requires the active profile to belong to the signed-in user", async () => {
     activeProfileIs(adminProfile("someone-else"));
     await expect(requireAdmin()).rejects.toThrow("Profile not found");
   });
 
-  it("refuses an Admin profile that is not Active", async () => {
+  it("requires the Admin profile to be Active", async () => {
     activeProfileIs(adminProfile("user-1", "Inactive"));
     await expect(requireAdmin()).rejects.toThrow("Admin access required");
   });

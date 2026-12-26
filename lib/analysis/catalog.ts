@@ -26,6 +26,12 @@ export type AnalysisSpec = {
   /** Flags to pass, built from the run's input and output directories. */
   args: (io: { inputDir: string; outputDir: string }) => string[];
   outputs: AnalysisOutput[];
+  /**
+   * Text output is dropped from this line on, wherever the script ran. For a
+   * script that prints totals and then a row per person: only the totals may
+   * leave the runner.
+   */
+  aggregatesEndAt?: string;
   /** What the numbers cannot support. Rendered with the result, never dropped. */
   limitations: string[];
 };
@@ -52,10 +58,11 @@ export const ANALYSES: AnalysisSpec[] = [
   },
   {
     id: "session_span_forgotten_pairs",
-    title: "How long pairings last, and which went quiet",
-    question: "How long do pairings run, and which have stopped meeting?",
+    title: "How long pairings last, and how many went quiet",
+    question: "How long do pairings run, and how many have stopped meeting?",
     args: ({ inputDir }) => ["--csv", `${inputDir}/Sessions_rows.csv`],
-    outputs: [{ kind: "stdout", title: "Per tutor" }],
+    outputs: [{ kind: "stdout", title: "All pairings" }],
+    aggregatesEndAt: "Per tutor_id:",
     limitations: [
       "Quiet means no completed session inside the window printed at the top of the result. A different window gives a different count, so the two are only meaningful together.",
       "A pairing that started recently has a short span by definition. Span is not a quality measure.",

@@ -44,6 +44,7 @@ import { format, parseISO, isAfter } from "date-fns";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
 import { MobileCard } from "@/components/ui/mobile-card";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 interface SessionsTableProps {
   paginatedSessions: Session[];
@@ -71,6 +72,7 @@ const CompletedSessionsTable = ({
   handlePageChange,
   handleRowsPerPageChange,
 }: any) => {
+  const timeZone = useSessionTimeZone();
   const [isMeetingNotesOpen, setIsMeetingNotesOpen] = useState(false);
   const SC = useDashboardContext();
 
@@ -93,7 +95,7 @@ const CompletedSessionsTable = ({
                 <TableCell>
                   <SessionStatusBadge status={session.status} />
                 </TableCell>
-                <TableCell>{formatSessionDate(session.date)}</TableCell>
+                <TableCell>{formatSessionDate(session.date, timeZone)}</TableCell>
                 <TableCell className="font-medium">
                   Tutoring Session with {session.tutor?.firstName} {session.tutor?.lastName}
                 </TableCell>
@@ -118,6 +120,9 @@ const CompletedSessionsTable = ({
                       <DialogHeader>
                         <DialogTitle>Meeting Notes</DialogTitle>
                       </DialogHeader>
+                      {SC.selectedSession?.subject && (
+                        <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                      )}
                       <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
                     </DialogContent>
                   </Dialog>
@@ -193,7 +198,9 @@ const CompletedSessionsTable = ({
               </div>
               <SessionStatusBadge status={session.status} className="whitespace-nowrap" />
             </div>
-            <div className="text-sm text-muted-foreground">{formatSessionDate(session.date)}</div>
+            <div className="text-sm text-muted-foreground">
+              {formatSessionDate(session.date, timeZone)}
+            </div>
             <Dialog open={isMeetingNotesOpen} onOpenChange={setIsMeetingNotesOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -211,6 +218,9 @@ const CompletedSessionsTable = ({
                 <DialogHeader>
                   <DialogTitle>Meeting Notes</DialogTitle>
                 </DialogHeader>
+                {SC.selectedSession?.subject && (
+                  <p className="text-sm">Subject: {SC.selectedSession.subject}</p>
+                )}
                 <Textarea>{SC.selectedSession?.session_exit_form}</Textarea>
               </DialogContent>
             </Dialog>

@@ -26,8 +26,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // This route authenticates with a bearer token, not a user session, so
-    // it has no session to read through.
+    // Authenticated with a bearer token rather than a user session.
     const supabase = await createAdminClient();
 
     const data = await request.json();
@@ -86,9 +85,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Look the recipient up with the same admin client. getProfileByEmail()
-    // in user/client.actions uses the browser client, which on the server
-    // has no session and runs as anon, and anon cannot read Profiles.
+    // Look the recipient up with the same server-side client.
     const { data: recipientSettings, error: recipientError } = await supabase
       .from("user_settings")
       .select("profile:Profiles!last_active_profile_id(*)")
@@ -132,10 +129,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Error sending email:", error);
     await logError(error, {}, "email_send_reminder_error");
-    return NextResponse.json({
-      status: 500,
-      error: error,
-      message: "Unable to send email or fetch email settings",
-    });
+    // A real 500 lets QStash retry the delivery and shows the failure in its logs.
+    return NextResponse.json(
+      { message: "Unable to send email or fetch email settings" },
+      { status: 500 },
+    );
   }
 }

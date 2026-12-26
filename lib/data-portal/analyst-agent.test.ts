@@ -173,6 +173,32 @@ describe("streamAnswer", () => {
     expect(JSON.stringify(toolResult.content)).toContain("Three sessions.");
   });
 
+  it("tells the model when an analysis's output was cut off", async () => {
+    const analysisId = ANALYSES[0].id;
+    runAnalysisMock.mockResolvedValue({
+      ok: true,
+      id: analysisId,
+      title: ANALYSES[0].title,
+      ranAt: "2026-10-15T00:00:00Z",
+      durationMs: 10,
+      rowsRead: {},
+      sections: [{ kind: "text", title: "Summary", body: "x".repeat(20_000) }],
+      limitations: ["A test limitation."],
+    });
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => toolCall("toolu_1", analysisId))
+      .mockImplementationOnce(async () => answer("Done."));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await readAll(streamAnswer(QUESTION));
+
+    const sent = JSON.stringify(requestBody(fetchMock, 1).messages);
+    expect(sent).toContain("A test limitation.");
+    expect(sent).toContain("its end was cut off");
+    expect(sent).not.toContain("x".repeat(12_001));
+  });
+
   it("stops at the call limit and says so", async () => {
     const analysisId = ANALYSES[0].id;
     runAnalysisMock.mockResolvedValue({ ok: false, id: analysisId, error: "Not now." });

@@ -28,6 +28,7 @@ import {
   getProfileUncached,
   requestEmailChange,
 } from "@/lib/actions/profile/server.actions";
+import { getErrorMessage } from "@/lib/utils/error";
 import { useProfile } from "@/lib/contexts/profileContext";
 import type { Database } from "@/types/database.types";
 import { getUserProfiles } from "@/lib/actions/profile/server.actions";
@@ -267,18 +268,20 @@ export default function SettingsPage({
 
     try {
       setIsSavingEmail(true);
-      const { error } = await requestEmailChange(trimmedEmail);
-      if (error) {
-        toast.error(error);
+      const result = await requestEmailChange(trimmedEmail);
+      if (result.error !== null) {
+        toast.error(getErrorMessage(result.error, "Unable to update email address"));
         return;
       }
       setPendingEmail(trimmedEmail.toLowerCase());
       toast.success(
-        "Check both your old and new inboxes and click the confirmation links. Your email will update once both are confirmed.",
+        result.sentTo.includes("current")
+          ? "Check both your old and new inboxes and click the confirmation links. Your email will update once both are confirmed."
+          : "Check your new inbox and click the confirmation link to finish updating your email.",
       );
     } catch (error) {
       console.error("Error updating email:", error);
-      toast.error("Unable to update email address");
+      toast.error(getErrorMessage(error, "Unable to update email address"));
     } finally {
       setIsSavingEmail(false);
     }

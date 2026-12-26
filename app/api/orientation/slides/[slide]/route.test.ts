@@ -69,7 +69,7 @@ describe("orientation slide route", () => {
   it("returns 404 when storage cannot sign the slide", async () => {
     mocks.createAssetUrl.mockResolvedValue(null);
 
-    const response = await get("slide-21.webp");
+    const response = await get("slide-20.webp");
 
     expect(response.status).toBe(404);
   });

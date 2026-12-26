@@ -50,9 +50,7 @@ async function fetchActiveProfile(userId: string): Promise<Profile | null> {
     return null;
   }
 
-  // last_active_profile_id is only a pointer, and every signed-in user can
-  // read Admin profiles, so the profile it lands on has to be the caller's
-  // own. The database enforces this on write too (user_settings_own).
+  // The active profile must belong to the signed-in user.
   if ((data.profile as { user_id?: string | null }).user_id !== userId) {
     return null;
   }
@@ -81,12 +79,10 @@ export async function requireAuthenticatedProfile(): Promise<{
 }
 
 /**
- * The one definition of "admin" in this app: an Active Admin profile.
+ * The single definition of "admin" in this app: an Active Admin profile.
  *
- * Deactivating an admin has to remove their access everywhere, not just from
- * the pages that happened to check status, so every elevated branch below
- * goes through this. It mirrors private.is_admin() in the database, which is
- * the authoritative gate for anything RLS covers. Change both together.
+ * Every admin branch below goes through this so the rule lives in one place.
+ * It mirrors private.is_admin() in the database; change both together.
  */
 export function isActiveAdmin(profile: Pick<Profile, "role" | "status">): boolean {
   return profile.role === "Admin" && profile.status === "Active";

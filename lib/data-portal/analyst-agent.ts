@@ -38,6 +38,9 @@ export const PER_QUESTION_LIMITS = {
   effort: "low",
 } as const;
 
+/** Characters of one analysis's output the model is given. */
+const MAX_ANALYSIS_CHARS = 12_000;
+
 const INSTRUCTIONS = `
 You help a Connect Me administrator read the Data Portal's figures.
 
@@ -129,20 +132,27 @@ function analysisTool(say: (text: string) => void) {
         const result = await runAnalysis(analysisId);
         if (!result.ok) return JSON.stringify({ ok: false, error: result.error });
 
+        // Flattened to text: the model reads it, it is not rendered from here.
+        const output = result.sections
+          .map((section) =>
+            section.kind === "text"
+              ? `${section.title}:\n${section.body}`
+              : `${section.title}:\n${[section.columns.join("\t"), ...section.rows.map((row) => row.join("\t"))].join("\n")}`,
+          )
+          .join("\n\n");
+        const truncated = output.length > MAX_ANALYSIS_CHARS;
+
         return JSON.stringify({
           ok: true,
           title: result.title,
           rowsRead: result.rowsRead,
-          // Flattened to text: the model reads it, it is not rendered from here.
-          output: result.sections
-            .map((section) =>
-              section.kind === "text"
-                ? `${section.title}:\n${section.body}`
-                : `${section.title}:\n${[section.columns.join("\t"), ...section.rows.map((row) => row.join("\t"))].join("\n")}`,
-            )
-            .join("\n\n")
-            .slice(0, 12000),
-          limitations: result.limitations,
+          output: output.slice(0, MAX_ANALYSIS_CHARS),
+          limitations: truncated
+            ? [
+                ...result.limitations,
+                "The output was too long and its end was cut off, so it is incomplete. Do not count or total its rows.",
+              ]
+            : result.limitations,
         });
       },
     }),
