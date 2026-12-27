@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // In-memory tables for the Restore hour / Remove strike actions.
 type Row = Record<string, unknown>;
 let db: Record<string, Row[]>;
+/** Updates that set this column fail the way Supabase reports errors. */
+let failUpdateOf: string | null = null;
 
 function query(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
@@ -10,6 +12,9 @@ function query(table: string) {
   let single = false;
   const run = () => {
     const matched = (db[table] ?? []).filter((r) => filters.every((f) => f(r)));
+    if (patch && failUpdateOf && failUpdateOf in patch) {
+      return { data: null, error: { message: "down" } };
+    }
     if (patch) {
       matched.forEach((r) => Object.assign(r, patch));
       return { data: matched.map((r) => ({ id: r.id })), error: null };
@@ -51,6 +56,7 @@ const ROW = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
+  failUpdateOf = null;
   db = {
     Sessions: [{ id: "s1", status: "Hour Revoked" }],
     spot_checks: [
@@ -119,6 +125,21 @@ describe("removeSpotCheckStrike", () => {
     await removeSpotCheckStrike(ROW);
     expect(db.spot_checks[0].strike_removed_at).toEqual(expect.any(String));
     expect(db.spot_checks.every((r) => r.locked)).toBe(true);
+  });
+
+  it("refuses a dry-run strike, without locking the session out of the real run", async () => {
+    db.spot_checks[0].dry_run = true;
+    await expect(removeSpotCheckStrike(ROW)).rejects.toThrow("no strike");
+    expect(db.spot_checks.some((r) => r.locked)).toBe(false);
+  });
+
+  it("keeps the strike when the session can't be locked, so trying again works", async () => {
+    failUpdateOf = "locked";
+    await expect(removeSpotCheckStrike(ROW)).rejects.toThrow("Unable to lock the session");
+    expect(db.spot_checks[0].strike_removed_at).toBeNull();
+    failUpdateOf = null;
+    await removeSpotCheckStrike(ROW);
+    expect(db.spot_checks[0].strike_removed_at).toEqual(expect.any(String));
   });
 
   it("refuses when there's no strike, or it was already removed", async () => {

@@ -141,7 +141,7 @@ describe("SpotCheckTab", () => {
     render(<SpotCheckTab />);
     fireEvent.click(await screen.findByText("Strike tally"));
     await screen.findByText("Tutors");
-    const flagged = document.querySelectorAll("td.bg-red-100");
+    const flagged = document.querySelectorAll('td[class~="bg-destructive/10"]');
     expect(flagged.length).toBe(1);
     expect(flagged[0].textContent).toBe("3");
     expect(flagged[0].closest("tr")!.textContent).toContain("Dana Cruz");

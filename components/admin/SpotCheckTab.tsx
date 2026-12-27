@@ -45,13 +45,31 @@ import {
   type TutorTallyRow,
 } from "@/lib/actions/spot-check/server.actions";
 import { SPOT_CHECK_TIME_ZONE } from "@/lib/spot-check/email-content";
-import { SPOT_CHECK_OUTCOME_STYLES, spotCheckOutcomeLabel } from "@/lib/spot-check/labels";
+import { spotCheckOutcomeLabel } from "@/lib/spot-check/labels";
 import { SPOT_CHECK_RULES } from "@/lib/spot-check/rules";
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const ALL = "all";
 const ONGOING = "ongoing";
+
+const STRIKE_OR_REVOKE = "bg-destructive/10 text-destructive hover:bg-destructive/10";
+const EMAIL = "bg-secondary text-secondary-foreground hover:bg-secondary";
+const OPERATIONS = "bg-connect-me-blue-1 text-connect-me-blue-5 hover:bg-connect-me-blue-1";
+
+/** Badge colors by outcome. Kept here because Tailwind doesn't scan lib/ for classes. */
+const OUTCOME_STYLES: Record<string, string> = {
+  did_not_happen: EMAIL,
+  too_short: EMAIL,
+  revoke_marked_complete: STRIKE_OR_REVOKE,
+  revoke_no_wait: STRIKE_OR_REVOKE,
+  tutor_no_show: STRIKE_OR_REVOKE,
+  late_cancel_warning: EMAIL,
+  late_cancel_strike: STRIKE_OR_REVOKE,
+  emergency: EMAIL,
+  emergency_ticket: OPERATIONS,
+  ops_review: OPERATIONS,
+};
 
 const etDay = (iso: string | null) =>
   iso ? formatInTimeZone(iso, SPOT_CHECK_TIME_ZONE, "EEEE") : "";
@@ -302,10 +320,7 @@ export default function SpotCheckTab() {
                         <TableCell>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge
-                              className={cn(
-                                "lg:whitespace-nowrap",
-                                SPOT_CHECK_OUTCOME_STYLES[item.outcome],
-                              )}
+                              className={cn("lg:whitespace-nowrap", OUTCOME_STYLES[item.outcome])}
                             >
                               {spotCheckOutcomeLabel(item.outcome)}
                             </Badge>
@@ -413,10 +428,10 @@ function SpotCheckDetails({
               Remove strike
             </Button>
           )}
-          {item.hourRestoredAt && <span className="text-green-700">Hour restored.</span>}
-          {item.strikeRemovedAt && <span className="text-green-700">Strike removed.</span>}
+          {item.hourRestoredAt && <span className="text-connect-me-blue-3">Hour restored.</span>}
+          {item.strikeRemovedAt && <span className="text-connect-me-blue-3">Strike removed.</span>}
           {item.locked && (
-            <span className="text-green-700">
+            <span className="text-connect-me-blue-3">
               Locked: the system won&apos;t check this session again.
             </span>
           )}
@@ -448,7 +463,7 @@ function SpotCheckDetails({
         </div>
       ) : (
         <p className="text-muted-foreground">
-          {item.checkpoint === "revoke"
+          {item.checkpoint === "revoke" && item.outcome !== "ops_review"
             ? "The exit form came in after the first check. No new email: the first one already told the tutor this session doesn't earn an hour."
             : "No email goes out for this one; it needs a person to check."}
         </p>
@@ -524,7 +539,7 @@ const num = (v: number, limit?: number) => (
       cell,
       "text-right tabular-nums",
       v === 0 && "text-muted-foreground",
-      limit !== undefined && v >= limit && "bg-red-100 font-semibold text-red-800",
+      limit !== undefined && v >= limit && "bg-destructive/10 font-semibold text-destructive",
     )}
   >
     {v}

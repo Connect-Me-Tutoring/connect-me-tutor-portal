@@ -290,14 +290,17 @@ async function lockSession(supabase: SupabaseClient, sessionId: string) {
     .from("spot_checks")
     .update({ locked: true })
     .eq("session_id", sessionId);
-  if (error) throw error;
+  if (error) {
+    await logError(error, { sessionId }, "spot_check_error");
+    throw new Error("Unable to lock the session");
+  }
 }
 
 async function loadSpotCheck(supabase: SupabaseClient, id: string) {
   const { data, error } = await supabase
     .from("spot_checks")
     .select(
-      "id, session_id, prior_status, hour_revoked, hour_restored_at, strike_given, strike_removed_at, locked",
+      "id, session_id, prior_status, hour_revoked, hour_restored_at, strike_given, strike_removed_at, locked, dry_run",
     )
     .eq("id", z.string().uuid().parse(id))
     .single();
@@ -311,6 +314,7 @@ async function loadSpotCheck(supabase: SupabaseClient, id: string) {
     strike_given: boolean;
     strike_removed_at: string | null;
     locked: boolean;
+    dry_run: boolean;
   };
 }
 
@@ -360,9 +364,12 @@ export async function removeSpotCheckStrike(id: string): Promise<void> {
   const { profile } = await requireAdmin();
   const supabase = (await createAdminClient()) as unknown as SupabaseClient;
   const row = await loadSpotCheck(supabase, id);
-  if (!row.strike_given || row.strike_removed_at) {
+  // A dry-run strike was never given, and locking its session would skip the real check.
+  if (!row.strike_given || row.strike_removed_at || row.dry_run) {
     throw new Error("This spot check has no strike to remove");
   }
+  // Locked first: if removing the strike then fails, trying again still works.
+  await lockSession(supabase, row.session_id);
   const now = new Date().toISOString();
   const { error } = await supabase
     .from("spot_checks")
@@ -377,7 +384,6 @@ export async function removeSpotCheckStrike(id: string): Promise<void> {
     await logError(error, { spotCheckId: row.id }, "spot_check_error");
     throw new Error("Unable to remove the strike");
   }
-  await lockSession(supabase, row.session_id);
 }
 
 export type TutorTallyRow = {
