@@ -158,6 +158,16 @@ describe("decideZoom: one test per row of the Zoom tree", () => {
     expect(d.outcome).toBe("did_not_happen");
   });
 
+  it.each(["Complete", "Student Did Not Attend"] as const)(
+    "a %s hour goes to operations when the student waited and left before a late tutor joined",
+    (status) => {
+      const d = decideZoom(
+        zoom({ status, studentMinutes: 20, tutorMinutes: 35, tutorJoined: true }),
+      );
+      expect(d).toMatchObject({ outcome: "ops_review", revokeHour: false, email: null });
+    },
+  );
+
   it("row 6: a student no-show with the tutor waiting 15+ minutes keeps the hour", () => {
     const d = decideZoom(
       zoom({ status: "Student Did Not Attend", tutorMinutes: 15, tutorJoined: true }),

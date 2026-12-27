@@ -169,6 +169,15 @@ export function decideZoom(input: ZoomCheckInput): Decision<ZoomOutcome> {
     };
   }
 
+  // Both were there, but not together: likely a late tutor whose student had waited and left.
+  // The student did come, so neither "no-show" nor "the student never joined" would be true.
+  if (claimsHour && zoom.tutorJoined && zoom.studentMinutes >= RULES.waitMinutes) {
+    return none(
+      "ops_review",
+      `The student was there ${zoom.studentMinutes} minutes, but barely overlapped with the tutor.`,
+    );
+  }
+
   if (status === "Student Did Not Attend" && zoom.tutorMinutes >= RULES.waitMinutes) {
     return none("valid_no_show", `Student no-show; the tutor waited ${zoom.tutorMinutes} minutes.`);
   }
