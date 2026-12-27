@@ -168,6 +168,15 @@ describe("decideZoom: one test per row of the Zoom tree", () => {
     },
   );
 
+  it.each(["Complete", "Student Did Not Attend"] as const)(
+    "a %s hour never counts as a student no-show when the student was there briefly",
+    (status) => {
+      const base = { status, studentMinutes: 10, togetherMinutes: 2, tutorJoined: true };
+      expect(decideZoom(zoom({ ...base, tutorMinutes: 52 })).outcome).toBe("ops_review");
+      expect(decideZoom(zoom({ ...base, tutorMinutes: 8 })).outcome).toBe("revoke_no_wait");
+    },
+  );
+
   it("row 6: a student no-show with the tutor waiting 15+ minutes keeps the hour", () => {
     const d = decideZoom(
       zoom({ status: "Student Did Not Attend", tutorMinutes: 15, tutorJoined: true }),
