@@ -22,6 +22,7 @@ import {
   sendSpotCheckPreviewEmails,
   updateSpotCheckCcSettings,
 } from "@/lib/actions/spot-check/server.actions";
+import { MAX_CC_EMAILS_PER_DAY } from "@/lib/spot-check/rules";
 
 /** Monday first, as operations assigns days; values are spot_check_cc weekdays (0 = Sunday). */
 const DAYS = [
@@ -44,6 +45,9 @@ const emailList = z
   .string()
   .refine((value) => splitEmails(value).every((e) => z.string().email().safeParse(e).success), {
     message: "Use full email addresses, separated by commas.",
+  })
+  .refine((value) => splitEmails(value).length <= MAX_CC_EMAILS_PER_DAY, {
+    message: `Up to ${MAX_CC_EMAILS_PER_DAY} emails per day.`,
   });
 
 const schema = z.object({ days: z.array(emailList).length(7) });
@@ -86,10 +90,11 @@ export default function SpotCheckCcSettings() {
   const sendPreviews = async () => {
     setSendingPreview(true);
     try {
-      const { sent, to } = await sendSpotCheckPreviewEmails();
-      toast.success(`Sent ${sent} preview emails to ${to}`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't send the previews.");
+      const { sent, to, error } = await sendSpotCheckPreviewEmails();
+      if (error) toast.error(error);
+      else toast.success(`Sent ${sent} preview emails to ${to}`);
+    } catch {
+      toast.error("Couldn't send the previews.");
     } finally {
       setSendingPreview(false);
     }

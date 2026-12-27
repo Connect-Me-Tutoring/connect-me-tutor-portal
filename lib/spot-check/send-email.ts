@@ -2,6 +2,7 @@ import "server-only";
 import React from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendMail } from "@/lib/email/mailer";
+import { logError } from "@/lib/posthog";
 import SpotCheckEmail, {
   type SpotCheckEmailProps,
 } from "@/components/emails/spot-check/spot-check-email";
@@ -14,14 +15,17 @@ const clean = (emails: (string | null | undefined)[]) => [
   ...new Set(emails.map((e) => e?.trim().toLowerCase()).filter((e): e is string => Boolean(e))),
 ];
 
-/** Operations plus whoever is set for the session's weekday on the CC settings page. */
+/**
+ * Operations plus whoever is set for the session's weekday on the CC settings page. If that
+ * list can't be read, operations alone: a missing CC must not stop the tutor's email.
+ */
 export async function spotCheckCc(supabase: SupabaseClient, sessionStart: Date): Promise<string[]> {
   const { data, error } = await supabase
     .from("spot_check_cc")
     .select("emails")
     .eq("weekday", sessionWeekday(sessionStart))
     .maybeSingle();
-  if (error) throw error;
+  if (error) await logError(error, {}, "spot_check_error");
   return clean([process.env.OPERATIONS_EMAIL, ...((data?.emails as string[] | null) ?? [])]);
 }
 
@@ -70,6 +74,8 @@ export async function sendSpotCheckEmail(params: {
   to: (string | null | undefined)[];
   sessionStart: Date;
   content: Omit<SpotCheckEmailProps, "type" | "isPreview">;
+  /** Resend drops a repeat with the same key, so a retry can't deliver twice. */
+  idempotencyKey?: string;
   /** Test hook: how long to wait before retrying a rate-limited send. */
   retryDelayMs?: number;
 }): Promise<SpotCheckSendResult> {
@@ -89,6 +95,7 @@ export async function sendSpotCheckEmail(params: {
         cc: cc.length ? cc : undefined,
         replyTo: process.env.OPERATIONS_EMAIL || undefined,
         subject,
+        idempotencyKey: params.idempotencyKey,
         react: React.createElement(SpotCheckEmail, { type: params.type, ...params.content }),
       },
       params.retryDelayMs,

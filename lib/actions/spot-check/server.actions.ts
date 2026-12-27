@@ -8,6 +8,7 @@ import { logError } from "@/lib/posthog";
 import SpotCheckEmail from "@/components/emails/spot-check/spot-check-email";
 import type { SpotCheckEmailType } from "@/lib/spot-check/decide";
 import { spotCheckSubject } from "@/lib/spot-check/email-content";
+import { MAX_CC_EMAILS_PER_DAY } from "@/lib/spot-check/rules";
 import { SPOT_CHECK_FROM, sendMailWithRetry } from "@/lib/spot-check/send-email";
 
 export type SpotCheckCcRow = { weekday: number; emails: string[] };
@@ -31,7 +32,7 @@ const ccSettingsSchema = z
   .array(
     z.object({
       weekday: z.number().int().min(0).max(6),
-      emails: z.array(z.string().trim().toLowerCase().email()).max(10),
+      emails: z.array(z.string().trim().toLowerCase().email()).max(MAX_CC_EMAILS_PER_DAY),
     }),
   )
   .length(7);
@@ -68,12 +69,17 @@ const PREVIEW_TYPES: SpotCheckEmailType[] = [
 
 /**
  * Sends one sample of every spot-check email to the signed-in admin, with sample names and
- * no CC, so the wording can be reviewed in a real inbox before go-live.
+ * no CC, so the wording can be reviewed in a real inbox before go-live. Failures come back
+ * in `error`: production hides the message of an error thrown from a server action.
  */
-export async function sendSpotCheckPreviewEmails(): Promise<{ sent: number; to: string }> {
+export async function sendSpotCheckPreviewEmails(): Promise<{
+  sent: number;
+  to: string;
+  error?: string;
+}> {
   const { profile } = await requireAdmin();
   const to = profile.email?.trim();
-  if (!to) throw new Error("Your profile has no email address");
+  if (!to) return { sent: 0, to: "", error: "Your profile has no email address." };
 
   const sessionStart = new Date("2026-12-01T21:00:00.000Z");
   let sent = 0;
@@ -96,7 +102,11 @@ export async function sendSpotCheckPreviewEmails(): Promise<{ sent: number; to: 
     });
     if (error) {
       await logError(error, { type }, "spot_check_error");
-      throw new Error(`Couldn't send the ${type.replaceAll("_", " ")} preview`);
+      return {
+        sent,
+        to,
+        error: `Couldn't send the ${type.replaceAll("_", " ")} preview (${sent} of ${PREVIEW_TYPES.length} sent).`,
+      };
     }
     sent += 1;
   }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const sendMail = vi.fn();
+vi.mock("@/lib/posthog", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/email/mailer", () => ({ sendMail: (...a: unknown[]) => sendMail(...a) }));
 
 const { sendSpotCheckEmail, spotCheckCc } = await import("./send-email");
@@ -81,6 +82,26 @@ describe("spot-check email sending", () => {
       "tuesday.checker@connectmego.org",
     ]);
     expect(asked).toEqual([2]);
+  });
+
+  it("still emails, CC'ing operations alone, when the CC list can't be read", async () => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({ data: null, error: { message: "spot_check_cc down" } }),
+    };
+    const result = await sendSpotCheckEmail({
+      supabase: { from: () => query } as unknown as SupabaseClient,
+      type: "too_short",
+      to: ["sam@x.org"],
+      sessionStart: start,
+      content,
+    });
+    expect(result).toMatchObject({
+      cc: ["operations@connectmego.org"],
+      messageId: "msg-1",
+      error: null,
+    });
   });
 
   it("sends with the subject, CC and reply-to operations", async () => {
