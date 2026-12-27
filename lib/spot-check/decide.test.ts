@@ -88,6 +88,17 @@ describe("decideZoom: one test per row of the Zoom tree", () => {
     expect(decideZoom(zoom({ hasZoomData: false })).outcome).toBe("did_not_happen");
   });
 
+  it.each(["Complete", "Student Did Not Attend"] as const)(
+    "no Zoom data never takes the hour from a %s session",
+    (status) =>
+      expect(decideZoom(zoom({ hasZoomData: false, status }))).toMatchObject({
+        outcome: "ops_review",
+        email: null,
+        revokeHour: false,
+        strike: false,
+      }),
+  );
+
   it("row 3: 30+ minutes together is held", () => {
     const d = decideZoom(
       zoom({
@@ -193,6 +204,23 @@ describe("decideZoom: one test per row of the Zoom tree", () => {
       email: null,
     });
   });
+
+  it.each([1, 10])(
+    "goes to operations when the tutor drops after %i minutes and may have rejoined unnamed",
+    (minutes) => {
+      const d = decideZoom(
+        zoom({
+          status: "Complete",
+          tutorMinutes: minutes,
+          studentMinutes: 45,
+          togetherMinutes: minutes,
+          tutorJoined: true,
+          unknownPresent: true,
+        }),
+      );
+      expect(d).toMatchObject({ outcome: "ops_review", revokeHour: false, email: null });
+    },
+  );
 
   it("an unidentified extra person doesn't matter when the session was held", () => {
     const d = decideZoom(

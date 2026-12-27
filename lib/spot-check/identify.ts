@@ -29,7 +29,8 @@ const lower = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
  * are candidates, so a name only has to tell them apart, never search the whole portal.
  *
  * Order: a Zoom email already linked to one of them (`knownIdentities`), then their portal
- * email, then their name. Device names ("iPhone (7)") and names that fit both or neither
+ * email, then their name. When the Zoom email is linked to someone else (a sibling sharing
+ * the family account), only a first and last name match counts. Device names ("iPhone (7)") and names that fit both or neither
  * are "unknown"; the decision rules never punish anyone because of an unknown participant.
  */
 export function identifyParticipants(
@@ -43,9 +44,9 @@ export function identifyParticipants(
 
   return participants.map((participant): ParticipantMatch => {
     const email = lower(participant.email);
+    const linked = email ? knownIdentities.get(email) : undefined;
 
     if (email) {
-      const linked = knownIdentities.get(email);
       if (linked === tutor.profileId)
         return { id: participant.id, role: "tutor", matchedBy: "identity" };
       if (linked === student.profileId) {
@@ -67,6 +68,9 @@ export function identifyParticipants(
     const studentMatch = matchName(participant.name, student);
     const tutorRank = nameMatchRank(tutorMatch);
     const studentRank = nameMatchRank(studentMatch);
+    if (linked && Math.max(tutorRank, studentRank) < nameMatchRank("first_last")) {
+      return { id: participant.id, role: "unknown", matchedBy: null };
+    }
     if (tutorRank > studentRank) {
       return { id: participant.id, role: "tutor", matchedBy: `name_${tutorMatch!}` };
     }

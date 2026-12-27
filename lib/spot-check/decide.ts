@@ -117,20 +117,27 @@ export function decideZoom(input: ZoomCheckInput): Decision<ZoomOutcome> {
     );
   }
 
-  // No data while Zoom was working counts as nobody joining.
+  const claimsHour = HOUR_STATUSES.includes(status);
+  // Zoom events only attach to a session while it's active and inside its scheduled time, so
+  // a session held at another time has none. That isn't proof enough to take an hour away.
+  if (!input.hasZoomData && claimsHour) {
+    return none("ops_review", "The exit form claims the hour, but there's no Zoom data to check.");
+  }
+
+  // With no exit form either, no data while Zoom was working counts as nobody joining.
   const zoom = input.hasZoomData
     ? input
     : { ...input, tutorMinutes: 0, studentMinutes: 0, togetherMinutes: 0, tutorJoined: false };
-  const claimsHour = HOUR_STATUSES.includes(status);
   const heldMinutes = heldMinutesFor(input.scheduledMinutes ?? 60);
 
   if (zoom.togetherMinutes >= heldMinutes) {
     return none("held", `Together ${zoom.togetherMinutes} minutes.`);
   }
 
-  // Someone unidentified was there and the tutor or student looks absent: it may be them
-  // under another name, so a person checks instead of the rules punishing anyone.
-  if (zoom.unknownPresent && (zoom.tutorMinutes === 0 || zoom.studentMinutes === 0)) {
+  // Someone unidentified was there: it may be the tutor or student under another name (for
+  // example, rejoining from a phone), which makes every count below too low. A person checks
+  // instead of the rules punishing anyone.
+  if (zoom.unknownPresent) {
     return none(
       "ops_review",
       "Someone in the meeting couldn't be matched to the tutor or student.",

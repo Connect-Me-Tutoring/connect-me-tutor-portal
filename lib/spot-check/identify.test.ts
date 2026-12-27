@@ -54,6 +54,13 @@ describe("identifyParticipants", () => {
     ]);
   });
 
+  it("needs a first and last name match when the Zoom email is linked to someone else", () => {
+    const known = new Map([["family@gmail.com", "sibling-1"]]);
+    const as = (name: string) => roles([{ id: "a", name, email: "family@gmail.com" }], known);
+    expect(as("Dinesh")).toEqual([["a", "unknown", null]]);
+    expect(as("Dinesh Nagarathanam")).toEqual([["a", "student", "name_first_last"]]);
+  });
+
   it("never matches device names", () => {
     expect(roles([{ id: "a", name: "iPhone (7)", email: "" }])).toEqual([["a", "unknown", null]]);
   });
