@@ -163,16 +163,18 @@ export default function SpotCheckTab() {
   const act = async (item: SpotCheckItem, action: "restore" | "unstrike") => {
     setBusyId(item.id);
     try {
-      if (action === "restore") {
-        await restoreSpotCheckHour(item.id);
-        toast.success("Hour restored. This session won't be checked again.");
-      } else {
-        await removeSpotCheckStrike(item.id);
-        toast.success("Strike removed. This session won't be checked again.");
+      const { error } =
+        action === "restore"
+          ? await restoreSpotCheckHour(item.id)
+          : await removeSpotCheckStrike(item.id);
+      if (error) toast.error(error);
+      else {
+        const done = action === "restore" ? "Hour restored" : "Strike removed";
+        toast.success(`${done}. This session won't be checked again.`);
       }
       await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "That didn't work. Please try again.");
+    } catch {
+      toast.error("That didn't work. Please try again.");
     } finally {
       setBusyId(null);
     }

@@ -45,7 +45,7 @@ const items = [
   }),
 ];
 
-const restore = vi.fn(async () => undefined);
+const restore = vi.fn(async () => ({}));
 vi.mock("@/lib/actions/spot-check/server.actions", () => ({
   getSpotCheckItems: vi.fn(async () => items),
   getSpotCheckTally: vi.fn(async () => ({
@@ -83,7 +83,7 @@ vi.mock("@/lib/actions/spot-check/server.actions", () => ({
     ],
   })),
   restoreSpotCheckHour: (...a: unknown[]) => restore(...(a as [])),
-  removeSpotCheckStrike: vi.fn(),
+  removeSpotCheckStrike: vi.fn(async () => ({})),
   updateSpotCheckReviewStatus: vi.fn(),
   getSpotCheckCcSettings: vi.fn(async () => []),
   updateSpotCheckCcSettings: vi.fn(),

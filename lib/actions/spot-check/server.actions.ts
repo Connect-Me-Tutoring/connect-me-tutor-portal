@@ -284,6 +284,22 @@ export async function updateSpotCheckReviewStatus(
   }
 }
 
+export type SpotCheckActionResult = { error?: string };
+
+/** A failure whose message is written for the admin who clicked the button. */
+class SpotCheckActionError extends Error {}
+
+/** Returns those failures: production hides the message of an error a server action throws. */
+async function asResult(action: () => Promise<void>): Promise<SpotCheckActionResult> {
+  try {
+    await action();
+    return {};
+  } catch (error) {
+    if (error instanceof SpotCheckActionError) return { error: error.message };
+    throw error;
+  }
+}
+
 /** Locks every spot-check row for the session so the daily job never acts on it again. */
 async function lockSession(supabase: SupabaseClient, sessionId: string) {
   const { error } = await supabase
@@ -292,7 +308,7 @@ async function lockSession(supabase: SupabaseClient, sessionId: string) {
     .eq("session_id", sessionId);
   if (error) {
     await logError(error, { sessionId }, "spot_check_error");
-    throw new Error("Unable to lock the session");
+    throw new SpotCheckActionError("Unable to lock the session");
   }
 }
 
@@ -304,7 +320,7 @@ async function loadSpotCheck(supabase: SupabaseClient, id: string) {
     )
     .eq("id", z.string().uuid().parse(id))
     .single();
-  if (error || !data) throw new Error("Spot check not found");
+  if (error || !data) throw new SpotCheckActionError("Spot check not found");
   return data as {
     id: string;
     session_id: string;
@@ -323,12 +339,16 @@ async function loadSpotCheck(supabase: SupabaseClient, id: string) {
  * form gave it, and the session is locked so the job never revokes it again. Works on a
  * session that's already locked (its strike was removed first). Admin only.
  */
-export async function restoreSpotCheckHour(id: string): Promise<void> {
+export async function restoreSpotCheckHour(id: string): Promise<SpotCheckActionResult> {
   const { profile } = await requireAdmin();
+  return asResult(() => restoreHour(id, profile.id));
+}
+
+async function restoreHour(id: string, adminId: string): Promise<void> {
   const supabase = (await createAdminClient()) as unknown as SupabaseClient;
   const row = await loadSpotCheck(supabase, id);
   if (!row.hour_revoked || !row.prior_status || row.hour_restored_at) {
-    throw new Error("This spot check has no revoked hour to restore");
+    throw new SpotCheckActionError("This spot check has no revoked hour to restore");
   }
 
   const { data: restored, error } = await supabase
@@ -339,10 +359,12 @@ export async function restoreSpotCheckHour(id: string): Promise<void> {
     .select("id");
   if (error) {
     await logError(error, { spotCheckId: row.id }, "spot_check_error");
-    throw new Error("Unable to restore the hour");
+    throw new SpotCheckActionError("Unable to restore the hour");
   }
   if ((restored ?? []).length === 0) {
-    throw new Error("The session's status has changed since. Check it on the Schedule page.");
+    throw new SpotCheckActionError(
+      "The session's status has changed since. Check it on the Schedule page.",
+    );
   }
 
   await lockSession(supabase, row.session_id);
@@ -352,7 +374,7 @@ export async function restoreSpotCheckHour(id: string): Promise<void> {
     .update({
       hour_restored_at: now,
       review_status: "resolved",
-      resolved_by: profile.id,
+      resolved_by: adminId,
       resolved_at: now,
     })
     .eq("id", row.id);
@@ -360,13 +382,17 @@ export async function restoreSpotCheckHour(id: string): Promise<void> {
 }
 
 /** Takes a strike back off a tutor's tally and locks the session. Admin only. */
-export async function removeSpotCheckStrike(id: string): Promise<void> {
+export async function removeSpotCheckStrike(id: string): Promise<SpotCheckActionResult> {
   const { profile } = await requireAdmin();
+  return asResult(() => removeStrike(id, profile.id));
+}
+
+async function removeStrike(id: string, adminId: string): Promise<void> {
   const supabase = (await createAdminClient()) as unknown as SupabaseClient;
   const row = await loadSpotCheck(supabase, id);
   // A dry-run strike was never given, and locking its session would skip the real check.
   if (!row.strike_given || row.strike_removed_at || row.dry_run) {
-    throw new Error("This spot check has no strike to remove");
+    throw new SpotCheckActionError("This spot check has no strike to remove");
   }
   // Locked first: if removing the strike then fails, trying again still works.
   await lockSession(supabase, row.session_id);
@@ -376,13 +402,13 @@ export async function removeSpotCheckStrike(id: string): Promise<void> {
     .update({
       strike_removed_at: now,
       review_status: "resolved",
-      resolved_by: profile.id,
+      resolved_by: adminId,
       resolved_at: now,
     })
     .eq("id", row.id);
   if (error) {
     await logError(error, { spotCheckId: row.id }, "spot_check_error");
-    throw new Error("Unable to remove the strike");
+    throw new SpotCheckActionError("Unable to remove the strike");
   }
 }
 

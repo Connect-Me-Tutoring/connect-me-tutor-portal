@@ -98,19 +98,19 @@ describe("restoreSpotCheckHour", () => {
 
   it("refuses when the session's status changed since the revoke", async () => {
     db.Sessions[0].status = "Cancelled";
-    await expect(restoreSpotCheckHour(ROW)).rejects.toThrow("status has changed");
+    expect((await restoreSpotCheckHour(ROW)).error).toContain("status has changed");
     expect(db.Sessions[0].status).toBe("Cancelled");
     expect(db.spot_checks[0].locked).toBe(false);
   });
 
   it("refuses a check that never revoked an hour", async () => {
     db.spot_checks[0].hour_revoked = false;
-    await expect(restoreSpotCheckHour(ROW)).rejects.toThrow("no revoked hour");
+    expect((await restoreSpotCheckHour(ROW)).error).toContain("no revoked hour");
   });
 
   it("refuses an hour that was already restored", async () => {
     db.spot_checks[0].hour_restored_at = "2026-12-05T00:00:00.000Z";
-    await expect(restoreSpotCheckHour(ROW)).rejects.toThrow("no revoked hour");
+    expect((await restoreSpotCheckHour(ROW)).error).toContain("no revoked hour");
   });
 
   it("is admin-only", async () => {
@@ -129,13 +129,13 @@ describe("removeSpotCheckStrike", () => {
 
   it("refuses a dry-run strike, without locking the session out of the real run", async () => {
     db.spot_checks[0].dry_run = true;
-    await expect(removeSpotCheckStrike(ROW)).rejects.toThrow("no strike");
+    expect((await removeSpotCheckStrike(ROW)).error).toContain("no strike");
     expect(db.spot_checks.some((r) => r.locked)).toBe(false);
   });
 
   it("keeps the strike when the session can't be locked, so trying again works", async () => {
     failUpdateOf = "locked";
-    await expect(removeSpotCheckStrike(ROW)).rejects.toThrow("Unable to lock the session");
+    expect((await removeSpotCheckStrike(ROW)).error).toContain("Unable to lock the session");
     expect(db.spot_checks[0].strike_removed_at).toBeNull();
     failUpdateOf = null;
     await removeSpotCheckStrike(ROW);
@@ -144,6 +144,6 @@ describe("removeSpotCheckStrike", () => {
 
   it("refuses when there's no strike, or it was already removed", async () => {
     db.spot_checks[0].strike_removed_at = "2026-12-01T00:00:00.000Z";
-    await expect(removeSpotCheckStrike(ROW)).rejects.toThrow("no strike");
+    expect((await removeSpotCheckStrike(ROW)).error).toContain("no strike");
   });
 });
