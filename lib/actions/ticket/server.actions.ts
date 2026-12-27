@@ -23,7 +23,7 @@ export type SubmitTicketResult = { ok: true; ticketId: string } | { ok: false; e
 
 /**
  * Stores a support ticket from the in-app "Get Help" form and notifies
- * the submitter with operations cc'd. The ticket is saved even if the email fails.
+ * the submitter with the tech team cc'd. The ticket is saved even if the email fails.
  */
 export async function submitTicket(input: TicketFormValues): Promise<SubmitTicketResult> {
   const parsed = ticketFormSchema.safeParse(input);
@@ -64,15 +64,18 @@ export async function submitTicket(input: TicketFormValues): Promise<SubmitTicke
     role: profile.role,
   });
 
+  // Until TECH_EMAIL is set, tickets keep going to operations so none are missed.
+  const teamEmail = process.env.TECH_EMAIL || process.env.OPERATIONS_EMAIL!;
+
   try {
     await withRetry(
       async () => {
         const result = await sendMail({
           from: "Connect Me Portal <notifications@connectmego.app>",
-          // The submitter gets a receipt with operations cc'd.
-          // Without a contact email, fall back to notifying operations alone.
-          to: contactEmail || process.env.OPERATIONS_EMAIL!,
-          cc: contactEmail ? [process.env.OPERATIONS_EMAIL!] : undefined,
+          // The submitter gets a receipt with the tech team cc'd.
+          // Without a contact email, fall back to notifying the tech team alone.
+          to: contactEmail || teamEmail,
+          cc: contactEmail ? [teamEmail] : undefined,
           subject: `[Ticket][${values.urgency.toUpperCase()}] ${values.subject}`,
           react: React.createElement(NewTicketNotificationEmail, {
             ticketId: data.id,

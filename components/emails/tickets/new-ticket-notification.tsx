@@ -47,8 +47,8 @@ export default function NewTicketNotificationEmail({
       <EmailHeading>{subject}</EmailHeading>
 
       <EmailText style={{ marginBottom: "24px" }}>
-        Thanks for reaching out. The Connect Me operations team has your ticket and will follow up
-        by email.
+        Thanks for reaching out. The Connect Me tech team has your ticket and will follow up by
+        email.
       </EmailText>
 
       <EmailDetails
