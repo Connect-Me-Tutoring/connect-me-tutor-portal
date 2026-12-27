@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { tutorManualSectionIds, type TutorManualSection } from "@/constants/tutor-manual";
 import { cn } from "@/lib/utils";
 
@@ -138,26 +138,36 @@ function SectionNav({
 export default function TutorManualView({ sections }: { sections: TutorManualSection[] }) {
   const ids = useMemo(() => tutorManualSectionIds(sections), [sections]);
   const currentId = useCurrentSection(ids);
+  const currentIndex = Math.max(ids.indexOf(currentId), 0);
 
   return (
     <div>
       <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:p-0">
         <SectionNav sections={sections} ids={ids} currentId={currentId} />
-        <Select
-          value={currentId}
-          onValueChange={(id) => document.getElementById(id)?.scrollIntoView()}
-        >
-          <SelectTrigger aria-label="Jump to a section" className="lg:hidden">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {sections.map((section, index) => (
-              <SelectItem key={ids[index]} value={ids[index]}>
-                {index + 1}. {section.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* A menu rather than a Select, which ignores picking the section you're already in. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="w-full justify-between px-3 font-normal lg:hidden">
+              <span className="truncate">
+                <span className="sr-only">Jump to a section, current: </span>
+                {currentIndex + 1}. {sections[currentIndex]?.title}
+              </span>
+              <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">
+            <DropdownMenuRadioGroup
+              value={currentId}
+              onValueChange={(id) => document.getElementById(id)?.scrollIntoView()}
+            >
+              {sections.map((section, index) => (
+                <DropdownMenuRadioItem key={ids[index]} value={ids[index]}>
+                  {index + 1}. {section.title}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="divide-y divide-border">

@@ -39,15 +39,15 @@ export default function TutorManualPage({
     >
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-3xl font-bold">Tutor Portal Manual</h1>
+          <h1 className="text-3xl font-bold text-connect-me-blue-4">Tutor Portal Manual</h1>
           {manual.updatedAt ? (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-connect-me-gray-2">
               Last updated {formatUpdatedAt(manual.updatedAt)}
               {canEdit && manual.updatedByName ? ` by ${manual.updatedByName}` : ""}
             </p>
           ) : (
             canEdit && (
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-connect-me-gray-2">
                 Showing the built-in default. Your first save becomes the live version.
               </p>
             )

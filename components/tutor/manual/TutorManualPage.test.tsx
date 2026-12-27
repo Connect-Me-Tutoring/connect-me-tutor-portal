@@ -76,6 +76,22 @@ describe("TutorManualPage", () => {
     expect(current()).toEqual(["#quick-reference"]);
   });
 
+  it("jumps back to the top of the current section from the mobile menu", async () => {
+    render(<TutorManualPage initialManual={manual} canEdit={false} />);
+
+    document.getElementById("quick-reference")!.getBoundingClientRect = () =>
+      ({ top: 600 }) as DOMRect;
+    fireEvent.scroll(document.body);
+
+    fireEvent.keyDown(screen.getByRole("button", { name: /Jump to a section/ }), { key: "Enter" });
+    const current = await screen.findByRole("menuitemradio", { name: "1. Getting help" });
+    expect(current.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(current);
+
+    const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+    expect(scrolled).toContain(document.getElementById("getting-help"));
+  });
+
   it("lets admins edit, preview, and save a new version", async () => {
     const saved: TutorManual = {
       sections: [{ ...manual.sections[0], title: "Help!" }, manual.sections[1]],
