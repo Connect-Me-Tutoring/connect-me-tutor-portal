@@ -108,6 +108,7 @@ function query(table: string) {
     delete: () => ((op = "delete"), b),
     eq: (col: string, v: unknown) => (filters.push((r) => r[col] === v), b),
     in: (col: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[col])), b),
+    not: (col: string, _is: "is", v: null) => (filters.push((r) => (r[col] ?? null) !== v), b),
     gte: (col: string, v: string) => (filters.push((r) => String(r[col]) >= v), b),
     lte: (col: string, v: string) => (filters.push((r) => String(r[col]) <= v), b),
     single: () => ((single = true), b),
@@ -561,5 +562,90 @@ describe("runSpotChecks", () => {
     expect(rowFor("third")).toMatchObject({ outcome: "tutor_no_show" });
     expect(rowFor("third")?.ticket_id).toBeUndefined();
     expect(db.tickets).toEqual([]);
+  });
+
+  it("sends a claimed hour with no Zoom data to operations, not a revoke", async () => {
+    seed([session("no-data", { status: "Complete" })]);
+    await runSpotChecks({ dryRun: false, now: NOW });
+    expect(rowFor("no-data")).toMatchObject({ outcome: "ops_review", hour_revoked: false });
+    expect(statusOf("no-data")).toBe("Complete");
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  describe("when an email fails", () => {
+    const failed = { data: null, error: { name: "application_error", message: "Resend down" } };
+    const run = () => runSpotChecks({ dryRun: false, now: NOW });
+
+    it("sends the same email on the next run, once, and records it", async () => {
+      seed([session("complete", { status: "Complete" })], zoom("complete", "tutor", 0, 25));
+      sendMail.mockResolvedValueOnce(failed);
+      await run();
+      expect(rowFor("complete")).toMatchObject({
+        hour_revoked: true,
+        email_type: expect.any(String),
+      });
+      expect(String(rowFor("complete")?.email_error)).toContain("Resend down");
+
+      await run();
+      await run();
+      expect(sendMail).toHaveBeenCalledTimes(2);
+      const [first, second] = sendMail.mock.calls.map((c) => c[0]);
+      expect(second).toEqual(first);
+      expect(first.idempotencyKey).toBe(`spot-check/${rowFor("complete")?.id}`);
+      expect(rowFor("complete")).toMatchObject({
+        email_error: null,
+        email_message_id: "msg",
+        email_sent_at: expect.any(String),
+      });
+    });
+
+    it("gives up after three attempts", async () => {
+      seed([session("missed")]);
+      sendMail.mockResolvedValue(failed);
+      for (let i = 0; i < 5; i++) await run();
+      expect(sendMail).toHaveBeenCalledTimes(3);
+      expect(String(rowFor("missed")?.email_error)).toContain("Resend down");
+    });
+
+    it("doesn't resend once operations lock the session or its status changes", async () => {
+      seed([session("locked"), session("changed")]);
+      sendMail.mockResolvedValue(failed);
+      await run();
+      expect(sendMail).toHaveBeenCalledTimes(2);
+      rowFor("locked")!.locked = true;
+      db.Sessions.find((s) => s.id === "changed")!.status = "Rescheduled";
+      await run();
+      expect(sendMail).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("keeps counting emergencies when their ticket can't be opened, and retries on the next", async () => {
+    const emergency = (id: string, date: string) =>
+      session(id, {
+        date,
+        status: "Cancelled",
+        session_exit_form: "Last Minute Emergency",
+        cancelled_at: at(date, -60),
+      });
+    seed([
+      emergency("e1", "2026-11-24T21:00:00.000Z"),
+      emergency("e2", "2026-11-25T21:00:00.000Z"),
+      emergency("e3", "2026-11-26T21:00:00.000Z"),
+    ]);
+    failInsertInto = "tickets";
+    try {
+      await runSpotChecks({ dryRun: false, now: NOW });
+    } finally {
+      failInsertInto = null;
+    }
+    expect(rowFor("e3", "cancel")).toMatchObject({
+      outcome: "emergency",
+      details: expect.objectContaining({ ticketError: "tickets down" }),
+    });
+
+    db.Sessions.push(emergency("e4", TUE));
+    await runSpotChecks({ dryRun: false, now: NOW });
+    expect(rowFor("e4", "cancel")).toMatchObject({ outcome: "emergency_ticket" });
+    expect(db.tickets).toHaveLength(1);
   });
 });

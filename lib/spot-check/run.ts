@@ -17,6 +17,7 @@ import {
   heldMinutesFor,
   HOUR_STATUSES,
   type Decision,
+  type SpotCheckEmailType,
   type ZoomCheckInput,
 } from "./decide";
 import { sessionDayLabel, sessionTimeLabel, SPOT_CHECK_TIME_ZONE } from "./email-content";
@@ -24,6 +25,7 @@ import { identifyParticipants, type ExpectedPerson, type ParticipantRole } from 
 import { computeZoomMinutes } from "./overlap";
 import { SPOT_CHECK_RULES as RULES } from "./rules";
 import { sendSpotCheckEmail } from "./send-email";
+import type { SpotCheckEmailProps } from "@/components/emails/spot-check/spot-check-email";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
 type Checkpoint = "zoom" | "revoke" | "cancel";
@@ -38,6 +40,8 @@ const ZOOM_CHECK_DELAY_HOURS = 24;
 const RECHECKED_OUTCOMES = new Set(["too_short", "did_not_happen", "tutor_no_show"]);
 /** Caps one run's emails; the rest go out the next day. */
 const DEFAULT_MAX_EMAILS = 40;
+/** Times one email is tried, across daily runs, before it's left as failed in the tab. */
+const MAX_EMAIL_ATTEMPTS = 3;
 /**
  * Stops starting new sessions after this long, so the function is never killed partway
  * through a session (after its row is claimed but before its email goes out). What's left
@@ -84,7 +88,29 @@ type SpotCheckRow = {
   strike_removed_at: string | null;
   locked: boolean;
   dry_run: boolean;
+  email_type: SpotCheckEmailType | null;
+  email_error: string | null;
+  email_sent_at: string | null;
 };
+
+const SPOT_CHECK_COLUMNS =
+  "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run, email_type, email_error, email_sent_at";
+
+/** Saved in a row's details when its email fails, so a later run can send it again. */
+type EmailRetry = {
+  attempts: number;
+  recipients: Decision<string>["recipients"];
+  content: Omit<SpotCheckEmailProps, "type" | "isPreview" | "logoUrl">;
+};
+
+const recipientsOf = (
+  tutor: ProfileRow,
+  student: ProfileRow,
+  recipients: Decision<string>["recipients"],
+) =>
+  recipients === "tutor_and_student"
+    ? [tutor.email, student.email || student.parent_email]
+    : [tutor.email];
 
 type ZoomEventRow = RawZoomParticipantEvent & { session_id: string };
 
@@ -250,7 +276,7 @@ export async function runSpotChecks(options: {
   const existing = await selectIn<SpotCheckRow>(
     supabase,
     "spot_checks",
-    "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
+    SPOT_CHECK_COLUMNS,
     "session_id",
     sessionIds,
     { orderBy: "id" },
@@ -290,7 +316,7 @@ export async function runSpotChecks(options: {
     await selectIn<SpotCheckRow>(
       supabase,
       "spot_checks",
-      "id, created_at, session_id, tutor_id, checkpoint, outcome, details, hour_revoked, strike_given, strike_removed_at, locked, dry_run",
+      SPOT_CHECK_COLUMNS,
       "tutor_id",
       tutorIds,
       {
@@ -407,6 +433,80 @@ export async function runSpotChecks(options: {
     }
   }
 
+  /** Sends one email and returns what to record on its row. */
+  async function sendEmail(params: {
+    rowId: string;
+    type: SpotCheckEmailType;
+    session: SessionRow;
+    tutor: ProfileRow;
+    student: ProfileRow;
+    retry: EmailRetry;
+  }): Promise<Record<string, unknown>> {
+    const result = await sendSpotCheckEmail({
+      supabase,
+      type: params.type,
+      to: recipientsOf(params.tutor, params.student, params.retry.recipients),
+      sessionStart: new Date(params.session.date),
+      content: params.retry.content,
+      idempotencyKey: `spot-check/${params.rowId}`,
+    });
+    const sent = { email_to: result.to, email_cc: result.cc, email_subject: result.subject };
+    if (result.error) {
+      summary.emailErrors += 1;
+      const message =
+        result.error instanceof Error ? result.error.message : JSON.stringify(result.error);
+      return { ...sent, email_error: message || "Unknown error" };
+    }
+    summary.emailsSent += 1;
+    return {
+      ...sent,
+      email_error: null,
+      email_message_id: result.messageId,
+      email_sent_at: new Date().toISOString(),
+    };
+  }
+
+  /** Sends a row's failed email again, unless the session has changed since the decision. */
+  async function retryEmail(
+    row: SpotCheckRow,
+    session: SessionRow,
+    tutor: ProfileRow,
+    student: ProfileRow,
+  ) {
+    const previous = row.details?.emailRetry as EmailRetry | undefined;
+    if (!row.email_type || !row.email_error || row.email_sent_at || !previous) return;
+    if (previous.attempts >= MAX_EMAIL_ATTEMPTS) return;
+    const decidedStatus = row.hour_revoked
+      ? "Hour Revoked"
+      : row.checkpoint === "cancel"
+        ? "Cancelled"
+        : row.details?.status;
+    if (session.status !== decidedStatus) return;
+
+    // Claim the attempt by clearing the error, so an overlapping run can't send it too.
+    const retry = { ...previous, attempts: previous.attempts + 1 };
+    const { data: claimed, error } = await supabase
+      .from("spot_checks")
+      .update({ email_error: null, details: { ...row.details, emailRetry: retry } })
+      .eq("id", row.id)
+      .not("email_error", "is", null)
+      .select("id");
+    if (error) throw error;
+    if ((claimed ?? []).length === 0) return;
+
+    const sent = await sendEmail({
+      rowId: row.id,
+      type: row.email_type,
+      session,
+      tutor,
+      student,
+      retry,
+    });
+    const { error: saveError } = await supabase.from("spot_checks").update(sent).eq("id", row.id);
+    if (saveError) await logError(saveError, { sessionId: session.id, sent }, "spot_check_error");
+  }
+
+  /** Records and carries out a decision. Returns the outcome recorded, or null if none was. */
   async function apply(params: {
     session: SessionRow;
     tutor: ProfileRow;
@@ -416,7 +516,7 @@ export async function runSpotChecks(options: {
     details: Record<string, unknown>;
     emailExtras?: { minutesTogether?: number; minutesNeeded?: number; earlierLateCancel?: string };
     learn?: { email: string; profileId: string }[];
-  }) {
+  }): Promise<string | null> {
     const { session, tutor, student, checkpoint, decision } = params;
     const start = new Date(session.date);
     const h = historyFor(tutor.id);
@@ -441,7 +541,7 @@ export async function runSpotChecks(options: {
       summary.checked += 1;
       summary.outcomes[decision.outcome] = (summary.outcomes[decision.outcome] ?? 0) + 1;
       if (quietRows.length >= QUIET_BATCH) await flushQuiet();
-      return;
+      return decision.outcome;
     }
 
     // Claim first: if another run already did this step, the unique key stops us here.
@@ -451,7 +551,7 @@ export async function runSpotChecks(options: {
       .select("id")
       .single();
     if (claimError) {
-      if ((claimError as { code?: string }).code === "23505") return;
+      if ((claimError as { code?: string }).code === "23505") return null;
       throw claimError;
     }
     const rowId = (claimed as { id: string }).id;
@@ -461,6 +561,8 @@ export async function runSpotChecks(options: {
     };
 
     const update: Record<string, unknown> = {};
+    let outcome = decision.outcome;
+    let details: Record<string, unknown> = row.details;
     if (decision.revokeHour && !dryRun) {
       // Only revoke if the exit form hasn't changed since we read it.
       const { data: revoked, error } = await supabase
@@ -474,10 +576,18 @@ export async function runSpotChecks(options: {
         // the session's new status instead of emailing about an hour that wasn't removed.
         await unclaim();
         if (error) throw error;
-        return;
+        return null;
       }
-      update.hour_revoked = true;
       summary.hoursRevoked += 1;
+      // Recorded right away, so the row is right even if a later step fails.
+      const { error: recordError } = await supabase
+        .from("spot_checks")
+        .update({ hour_revoked: true })
+        .eq("id", rowId);
+      if (recordError) {
+        await logError(recordError, { sessionId: session.id }, "spot_check_error");
+        update.hour_revoked = true;
+      }
     }
 
     summary.checked += 1;
@@ -510,26 +620,28 @@ export async function runSpotChecks(options: {
         .select("id")
         .single();
       // A missing ticket must not stop the tutor's email; the row still shows in the tab.
-      if (error) await logError(error, { sessionId: session.id }, "spot_check_error");
-      else {
+      if (error) {
+        await logError(error, { sessionId: session.id }, "spot_check_error");
+        if (outcome === "emergency_ticket") {
+          // "emergency_ticket" resets the emergency counter. Without a ticket, count this as
+          // a plain emergency, so the next one tries to open the ticket again.
+          outcome = "emergency";
+          update.outcome = outcome;
+          details = { ...details, ticketError: error.message };
+        }
+      } else {
         update.ticket_id = (ticket as { id: string }).id;
         summary.tickets += 1;
       }
     }
 
     if (decision.email) {
-      const to =
-        decision.recipients === "tutor_and_student"
-          ? [tutor.email, student.email || student.parent_email]
-          : [tutor.email];
       if (dryRun) {
-        update.email_to = to.filter(Boolean);
+        update.email_to = recipientsOf(tutor, student, decision.recipients).filter(Boolean);
       } else {
-        const result = await sendSpotCheckEmail({
-          supabase,
-          type: decision.email,
-          to,
-          sessionStart: start,
+        const retry: EmailRetry = {
+          attempts: 1,
+          recipients: decision.recipients,
           content: {
             tutorFirstName: tutor.first_name,
             studentFirstName: student.first_name,
@@ -538,27 +650,27 @@ export async function runSpotChecks(options: {
             activeStrikes: strikesAfter,
             ...params.emailExtras,
           },
+        };
+        const sent = await sendEmail({
+          rowId,
+          type: decision.email,
+          session,
+          tutor,
+          student,
+          retry,
         });
-        update.email_to = result.to;
-        update.email_cc = result.cc;
-        update.email_subject = result.subject;
-        if (result.error) {
-          update.email_error = String(
-            result.error instanceof Error ? result.error.message : JSON.stringify(result.error),
-          );
-          summary.emailErrors += 1;
-        } else {
-          update.email_message_id = result.messageId;
-          update.email_sent_at = new Date().toISOString();
-          summary.emailsSent += 1;
-        }
+        Object.assign(update, sent);
+        // Kept so a later run can send the same email again.
+        if (sent.email_error) details = { ...details, emailRetry: retry };
       }
     }
+    if (details !== row.details) update.details = details;
 
     if (Object.keys(update).length > 0) {
       const { error } = await supabase.from("spot_checks").update(update).eq("id", rowId);
       if (error) await logError(error, { sessionId: session.id, update }, "spot_check_error");
     }
+    return outcome;
   }
 
   // 5. Each session, oldest first so counters build up in order.
@@ -579,6 +691,13 @@ export async function runSpotChecks(options: {
     const h = historyFor(tutor.id);
 
     try {
+      if (!dryRun) {
+        for (const checkpoint of ["zoom", "revoke", "cancel"] as const) {
+          const row = done.get(`${session.id}:${checkpoint}`);
+          if (row) await retryEmail(row, session, tutor, student);
+        }
+      }
+
       // Cancellation check.
       if (
         session.status === "Cancelled" &&
@@ -597,7 +716,7 @@ export async function runSpotChecks(options: {
         if (decision.outcome !== "not_checked" && decision.outcome !== "cancel_on_time") {
           const earlier = h.lateCancels.filter((l) => withinCounterWindow(l.at, now)).at(-1);
           const sessionDay = sessionDayLabel(start);
-          await apply({
+          const outcome = await apply({
             session,
             tutor,
             student,
@@ -613,13 +732,13 @@ export async function runSpotChecks(options: {
               ? { earlierLateCancel: `${earlier.sessionDay} with ${earlier.studentFirstName}` }
               : undefined,
           });
-          if (decision.outcome === "late_cancel_warning") {
+          if (outcome === "late_cancel_warning") {
             h.lateCancels.push({ at: now, sessionDay, studentFirstName: student.first_name });
-          } else if (decision.outcome === "late_cancel_strike") {
+          } else if (outcome === "late_cancel_strike") {
             h.lateCancels = [];
-          } else if (decision.outcome === "emergency") {
+          } else if (outcome === "emergency") {
             h.emergencies.push(now);
-          } else if (decision.outcome === "emergency_ticket") {
+          } else if (outcome === "emergency_ticket") {
             h.emergencies = [];
           }
         }
