@@ -29,11 +29,27 @@ const manual: TutorManual = {
   updatedByName: "Ada Admin",
 };
 
+let notifyResize = () => {};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        notifyResize = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("TutorManualPage", () => {
   it("shows tutors a read-only manual with contents, portal links, and tables", () => {
@@ -74,6 +90,19 @@ describe("TutorManualPage", () => {
     top("quick-reference", 0);
     fireEvent.scroll(document.body);
     expect(current()).toEqual(["#quick-reference"]);
+  });
+
+  it("enables the contents arrows when the bar gets too narrow for its titles", () => {
+    render(<TutorManualPage initialManual={manual} canEdit={false} />);
+    const later = screen.getByRole("button", { name: "Show later sections" });
+    expect(later).toHaveProperty("disabled", true);
+
+    const row = screen.getByRole("navigation", { name: "Manual contents" }).querySelector("ol")!;
+    Object.defineProperty(row, "clientWidth", { value: 300 });
+    Object.defineProperty(row, "scrollWidth", { value: 500 });
+    act(() => notifyResize());
+
+    expect(later).toHaveProperty("disabled", false);
   });
 
   it("jumps back to the top of the current section from the mobile menu", async () => {

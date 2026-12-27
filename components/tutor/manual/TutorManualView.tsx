@@ -65,10 +65,13 @@ function SectionNav({
 
     update();
     row.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    // Collapsing the sidebar or loading a font changes these widths without a window resize.
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    for (const item of row.children) observer.observe(item);
     return () => {
       row.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      observer.disconnect();
     };
   }, [sections]);
 
