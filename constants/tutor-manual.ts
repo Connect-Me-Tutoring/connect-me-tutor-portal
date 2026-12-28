@@ -87,7 +87,7 @@ Can't find what you need? Use **Get Help** in the sidebar menu or contact a Conn
 
 1. On the login page, click **Forgot Password?**
 2. Enter the email address on your account.
-3. Enter the **6-digit code** we email you on the **Enter Verification Code** screen.
+3. Enter the **8-digit code** we email you on the **Enter Verification Code** screen.
 4. Once the code is accepted, set a new password.
 
 > If the code doesn't arrive, wait a minute and request a new one. For security, the portal shows the same message whether or not an account exists for that email.`,
