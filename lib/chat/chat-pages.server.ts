@@ -18,11 +18,7 @@ async function getActiveRole() {
   return user ? (await cachedGetProfile(user.id))?.role : undefined;
 }
 
-function backLinkFor(role: string | null | undefined) {
-  return role === "Admin"
-    ? { href: "/dashboard/admin-conversations", label: "All conversations" }
-    : { href: "/dashboard/chats", label: "All chats" };
-}
+const CHATS_LINK = { href: "/dashboard/chats", label: "All chats" };
 
 /** Title and back link for the chat between a tutor and a student. */
 export async function getPairingChatHeader(pairingId: string) {
@@ -34,7 +30,8 @@ export async function getPairingChatHeader(pairingId: string) {
 
   return {
     title: getPairingChatTitle(role, data as unknown as SharedPairing | null),
-    back: backLinkFor(role),
+    // Admins open these chats from Enrollments.
+    back: role === "Admin" ? { href: "/dashboard/enrollments", label: "Enrollments" } : CHATS_LINK,
   };
 }
 
@@ -59,7 +56,13 @@ export async function getAdminChatHeader(conversationId: string) {
         .join(", ") || title;
   }
 
-  return { title, back: backLinkFor(role) };
+  return {
+    title,
+    back:
+      role === "Admin"
+        ? { href: "/dashboard/admin-conversations", label: "All conversations" }
+        : CHATS_LINK,
+  };
 }
 
 /**
