@@ -210,7 +210,7 @@ secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
-otp_length = 6
+otp_length = 8
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
@@ -233,7 +233,7 @@ subject = "You've been invited to Connect Me"
 content_path = "./supabase/templates/invite.html"
 
 # signInWithOtp() sends magic_link to existing users and confirmation to new
-# ones; the OTP pages expect a 6-digit code, so both show {{ .Token }}.
+# ones; the OTP pages expect an 8-digit code, so both show {{ .Token }}.
 [auth.email.template.magic_link]
 subject = "Your Connect Me login code"
 content_path = "./supabase/templates/otp_code.html"

@@ -8,11 +8,13 @@ export const resetEmailSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address."),
 });
 
+// Must match "Email OTP Length" in each Supabase project (Authentication → Providers →
+// Email) and otp_length under [auth.email] in supabase/config.toml.
 export const resetCodeSchema = z.object({
   token: z
     .string()
     .transform((value) => value.replace(/\s/g, ""))
-    .pipe(z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email.")),
+    .pipe(z.string().regex(/^\d{8}$/, "Enter the 8-digit code from your email.")),
 });
 
 // Bound UI waits even if the network or the auth client's session lock stalls.
