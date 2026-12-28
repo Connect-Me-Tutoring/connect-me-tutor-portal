@@ -83,18 +83,37 @@ export async function fetchUserAdminConversation(
 
     const profileId = profile.id;
 
-    const { data, error } = await supabase
-      .rpc("get_client_admin_conversations", {
-        profile_id: profileId,
-      })
-      .limit(1)
-      .maybeSingle();
+    const { data, error } = await supabase.rpc("get_client_admin_conversations", {
+      profile_id: profileId,
+    });
     // Don't mistake a failed lookup for "no conversation yet" and create a duplicate.
     if (error) throw error;
 
-    const result = data as AdminConversation | null;
+    const conversationIds = ((data ?? []) as AdminConversation[]).map((c) => c.conversation_id);
 
-    if (result) return result.conversation_id;
+    if (conversationIds.length === 1) return conversationIds[0];
+    if (conversationIds.length > 1) {
+      // Some users have duplicates: open the one in use, or the oldest if none has messages.
+      const { data: latestMessage, error: messageError } = await supabase
+        .from("messages")
+        .select("room_id")
+        .in("room_id", conversationIds)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (messageError) throw messageError;
+      if (latestMessage) return latestMessage.room_id;
+
+      const { data: oldest, error: oldestError } = await supabase
+        .from("conversations")
+        .select("id")
+        .in("id", conversationIds)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .single();
+      if (oldestError) throw oldestError;
+      return oldest.id;
+    }
     if (createIfNull) return (await createAdminConversation(userId)) ?? null;
     return null;
   } catch (error) {

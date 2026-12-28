@@ -1,12 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ lookup: vi.fn(), insert: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  insert: vi.fn(),
+  latestMessage: vi.fn(),
+  oldest: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createAdminClient: vi.fn(),
   createClient: vi.fn(async () => ({
-    rpc: () => ({ limit: () => ({ maybeSingle: mocks.lookup }) }),
-    from: (table: string) => ({ insert: (rows: unknown) => mocks.insert(table, rows) }),
+    rpc: mocks.lookup,
+    from: (table: string) => ({
+      insert: (rows: unknown) => mocks.insert(table, rows),
+      select: () => ({
+        in: () => ({
+          order: () => ({
+            limit: () => ({ maybeSingle: mocks.latestMessage, single: mocks.oldest }),
+          }),
+        }),
+      }),
+    }),
   })),
 }));
 vi.mock("@/lib/actions/profile/server.actions", () => ({
@@ -27,12 +41,33 @@ describe("fetchUserAdminConversation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    mocks.lookup.mockResolvedValue({ data: null, error: null });
+    mocks.lookup.mockResolvedValue({ data: [], error: null });
     mocks.insert.mockResolvedValue({ error: null });
   });
 
   it("returns the existing conversation", async () => {
-    mocks.lookup.mockResolvedValue({ data: { conversation_id: "c1" }, error: null });
+    mocks.lookup.mockResolvedValue({ data: [{ conversation_id: "c1" }], error: null });
+    await expect(fetchUserAdminConversation("user-1")).resolves.toBe("c1");
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("opens the duplicate with the latest message", async () => {
+    mocks.lookup.mockResolvedValue({
+      data: [{ conversation_id: "c1" }, { conversation_id: "c2" }],
+      error: null,
+    });
+    mocks.latestMessage.mockResolvedValue({ data: { room_id: "c2" }, error: null });
+    await expect(fetchUserAdminConversation("user-1")).resolves.toBe("c2");
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("opens the oldest duplicate when none has messages", async () => {
+    mocks.lookup.mockResolvedValue({
+      data: [{ conversation_id: "c1" }, { conversation_id: "c2" }],
+      error: null,
+    });
+    mocks.latestMessage.mockResolvedValue({ data: null, error: null });
+    mocks.oldest.mockResolvedValue({ data: { id: "c1" }, error: null });
     await expect(fetchUserAdminConversation("user-1")).resolves.toBe("c1");
     expect(mocks.insert).not.toHaveBeenCalled();
   });
