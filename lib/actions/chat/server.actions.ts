@@ -23,7 +23,6 @@ import { logError } from "@/lib/posthog";
 
 export const createAdminConversation = async (user_id: string) => {
   await requireSelfOrAdmin(user_id);
-  const supabase = await createClient();
 
   const createdConversationID = await fetchUserAdminConversation(user_id, false);
 
@@ -33,8 +32,11 @@ export const createAdminConversation = async (user_id: string) => {
 
   if (createdConversationID) return createdConversationID;
 
+  // The conversation_participant insert policy queries its own table, which Postgres rejects as
+  // infinite recursion for non-admins. The caller is already authorized above.
+  const admin = await createAdminClient();
   const conversationID = crypto.randomUUID();
-  const result = await supabase.from("conversations").insert([
+  const result = await admin.from("conversations").insert([
     {
       id: conversationID,
       admin_conversation: true,
@@ -51,7 +53,7 @@ export const createAdminConversation = async (user_id: string) => {
     return;
   }
 
-  const createdParticipantResult = await supabase.from("conversation_participant").insert([
+  const createdParticipantResult = await admin.from("conversation_participant").insert([
     {
       conversation_id: conversationID,
       profile_id,
@@ -60,6 +62,8 @@ export const createAdminConversation = async (user_id: string) => {
 
   if (createdParticipantResult.error) {
     console.error(createdParticipantResult.error);
+    // Don't leave behind a conversation nobody is in.
+    await admin.from("conversations").delete().eq("id", conversationID);
     await logError(
       createdParticipantResult.error,
       { action: "createAdminConversation", userId: user_id },

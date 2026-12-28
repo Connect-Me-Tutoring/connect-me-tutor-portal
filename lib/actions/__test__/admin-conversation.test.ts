@@ -3,16 +3,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   lookup: vi.fn(),
   insert: vi.fn(),
+  remove: vi.fn(),
   latestMessage: vi.fn(),
   oldest: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createAdminClient: vi.fn(),
-  createClient: vi.fn(async () => ({
-    rpc: mocks.lookup,
+  // Only the admin client may create conversations; RLS rejects it for tutors and students.
+  createAdminClient: vi.fn(async () => ({
     from: (table: string) => ({
       insert: (rows: unknown) => mocks.insert(table, rows),
+      delete: () => ({ eq: (column: string, id: string) => mocks.remove(table, column, id) }),
+    }),
+  })),
+  createClient: vi.fn(async () => ({
+    rpc: mocks.lookup,
+    from: () => ({
       select: () => ({
         in: () => ({
           order: () => ({
@@ -87,10 +93,12 @@ describe("fetchUserAdminConversation", () => {
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
-  it("returns null when the user can't be added to the new conversation", async () => {
+  it("returns null and removes the new conversation when the user can't be added", async () => {
     mocks.insert.mockImplementation(async (table: string) => ({
       error: table === "conversation_participant" ? new Error("denied") : null,
     }));
     await expect(fetchUserAdminConversation("user-1")).resolves.toBeNull();
+    const [{ id }] = mocks.insert.mock.calls[0][1];
+    expect(mocks.remove).toHaveBeenCalledWith("conversations", "id", id);
   });
 });
