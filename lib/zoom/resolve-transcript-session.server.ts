@@ -10,12 +10,15 @@ import {
 const SESSION_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
 /** `93034287023` → `930 3428 7023`, how `Meetings.meeting_id` is stored */
-const storedMeetingNumber = (value: string) => {
+export const storedMeetingNumber = (value: string) => {
   const digits = value.replace(/\D+/g, "");
-  return digits.length === 11
-    ? `${digits.slice(0, 3)} ${digits.slice(3, 7)} ${digits.slice(7)}`
-    : digits;
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 7) return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  return `${digits.slice(0, 3)} ${digits.slice(3, 7)} ${digits.slice(7)}`;
 };
+
+/** `unknown_room`: not one of our tutoring rooms, so its recording isn't kept */
+export type TranscriptResolution = TranscriptSessionMatch | { status: "unknown_room" };
 
 /**
  * Find the session for one transcript file. Query errors throw, so the caller can retry
@@ -25,11 +28,7 @@ export async function resolveTranscriptSession(
   zoomMeetingNumber: string,
   recordingStart: string,
   recordingEnd: string,
-): Promise<TranscriptSessionMatch> {
-  const startMs = Date.parse(recordingStart);
-  const endMs = Date.parse(recordingEnd);
-  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return { status: "unmatched" };
-
+): Promise<TranscriptResolution> {
   const supabase = await createAdminClient();
   const { data: meeting, error: meetingError } = await supabase
     .from(Table.Meetings)
@@ -37,7 +36,11 @@ export async function resolveTranscriptSession(
     .eq("meeting_id", storedMeetingNumber(zoomMeetingNumber))
     .maybeSingle();
   if (meetingError) throw meetingError;
-  if (!meeting) return { status: "unmatched" };
+  if (!meeting) return { status: "unknown_room" };
+
+  const startMs = Date.parse(recordingStart);
+  const endMs = Date.parse(recordingEnd);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return { status: "unmatched" };
 
   // Not just "Active": the tutor has usually completed the session by now.
   const { data: sessions, error: sessionError } = await supabase

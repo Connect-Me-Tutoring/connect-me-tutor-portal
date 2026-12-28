@@ -296,6 +296,11 @@ export default function DashboardLayout({
           icon: <Book className="h-5 w-5" />,
         },
         { title: "Tickets", href: "/dashboard/tickets", icon: <Ticket className="h-5 w-5" /> },
+        {
+          title: "Transcripts",
+          href: "/dashboard/transcripts",
+          icon: <BookOpenText className="h-5 w-5" />,
+        },
       ],
     },
     {

@@ -7,6 +7,10 @@
   },
   "crons": [
     {
+      "path": "/api/cron/process-transcripts",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/cron/send-session-reminders",
       "schedule": "*/5 * * * *"
     },

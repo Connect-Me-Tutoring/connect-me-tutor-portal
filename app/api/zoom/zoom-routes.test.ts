@@ -3,7 +3,16 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const SECRET = "test-zoom-webhook-secret";
-const { logZoomMetadata } = vi.hoisted(() => ({ logZoomMetadata: vi.fn() }));
+const { logZoomMetadata, recordZoomTranscripts } = vi.hoisted(() => ({
+  logZoomMetadata: vi.fn(),
+  recordZoomTranscripts: vi.fn(),
+}));
+
+vi.mock("next/server", async (load) => ({ ...(await load<object>()), after: vi.fn() }));
+vi.mock("@/lib/zoom/session-transcripts.server", () => ({
+  recordZoomTranscripts,
+  processPendingTranscripts: vi.fn(),
+}));
 
 vi.mock("@/config", () => ({
   config: { zoom: { ZOOM_WEBHOOK_SECRET: "test-zoom-webhook-secret" } },
@@ -99,6 +108,34 @@ describe("/api/zoom/webhooks authorization", () => {
     expect(logZoomMetadata).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalled();
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain(SECRET.slice(0, 10));
+  });
+});
+
+describe("/api/zoom/webhooks transcripts", () => {
+  const body = JSON.stringify({
+    event: "recording.transcript_completed",
+    payload: { object: { id: "123", uuid: "uuid" } },
+  });
+  const signed = () =>
+    request(body, {
+      "x-zm-request-timestamp": timestamp,
+      "x-zm-signature": `v0=${hmac(`v0:${timestamp}:${body}`)}`,
+    });
+
+  it("saves a signed notification", async () => {
+    recordZoomTranscripts.mockResolvedValue(1);
+    expect((await webhooksPost(signed())).status).toBe(200);
+    expect(recordZoomTranscripts).toHaveBeenCalledOnce();
+  });
+
+  it("asks Zoom to retry when it can't be saved", async () => {
+    recordZoomTranscripts.mockRejectedValue(new Error("timeout"));
+    expect((await webhooksPost(signed())).status).toBe(500);
+  });
+
+  it("ignores an unsigned notification", async () => {
+    expect((await webhooksPost(request(body))).status).toBe(401);
+    expect(recordZoomTranscripts).not.toHaveBeenCalled();
   });
 });
 

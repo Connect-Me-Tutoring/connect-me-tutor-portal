@@ -154,6 +154,22 @@ After setting up webhooks, verify that participant data is being tracked:
    - Participant summaries with total duration
    - Activity timeline
 
+## Session transcripts
+
+Don't turn this on until the code is deployed and families have been told about recording and
+transcription.
+
+1. Confirm the Zoom account's plan includes cloud recording.
+2. In the account settings, turn on automatic cloud recording and "Create audio transcript", and
+   set how long Zoom keeps recordings.
+3. In the webhook app, subscribe to `recording.transcript_completed` (with the recording scope
+   Zoom asks for). It uses the same endpoint and secret as the meeting events.
+
+Set `CRON_SECRET`; `/api/cron/process-transcripts` retries downloads every 15 minutes while Zoom's
+one-day link works. `TRANSCRIPT_RETENTION_DAYS` deletes stored transcripts after that many days
+(unset keeps them). This does not delete Zoom's own copy. Admins review transcripts under
+**Transcripts** in the portal.
+
 ## Troubleshooting
 
 ### Webhook Not Received

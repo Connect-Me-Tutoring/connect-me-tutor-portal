@@ -44,9 +44,9 @@ describe("resolveTranscriptSession", () => {
     expect(calls).toContainEqual(["Sessions", "in", "status", ["Active", "Complete"]]);
   });
 
-  it("is unmatched for an unknown room", async () => {
+  it("reports a room that isn't a tutoring room", async () => {
     results.Meetings = { data: null, error: null };
-    expect(await resolve()).toEqual({ status: "unmatched" });
+    expect(await resolve()).toEqual({ status: "unknown_room" });
   });
 
   it.each(["Meetings", "Sessions"])("throws when the %s query fails", async (table) => {
