@@ -58,10 +58,23 @@ export const createAdminConversation = async (user_id: string) => {
     },
   ]);
 
+  if (createdParticipantResult.error) {
+    console.error(createdParticipantResult.error);
+    await logError(
+      createdParticipantResult.error,
+      { action: "createAdminConversation", userId: user_id },
+      "chat_error",
+    );
+    return;
+  }
+
   return conversationID;
 };
 
-export async function fetchUserAdminConversation(userId: string, createIfNull: boolean = true) {
+export async function fetchUserAdminConversation(
+  userId: string,
+  createIfNull: boolean = true,
+): Promise<string | null> {
   await requireSelfOrAdmin(userId);
   const supabase = await createClient();
   try {
@@ -74,12 +87,15 @@ export async function fetchUserAdminConversation(userId: string, createIfNull: b
       .rpc("get_client_admin_conversations", {
         profile_id: profileId,
       })
-      .single();
+      .limit(1)
+      .maybeSingle();
+    // Don't mistake a failed lookup for "no conversation yet" and create a duplicate.
+    if (error) throw error;
 
-    const result = data as AdminConversation;
+    const result = data as AdminConversation | null;
 
     if (result) return result.conversation_id;
-    if (createIfNull) await createAdminConversation(userId);
+    if (createIfNull) return (await createAdminConversation(userId)) ?? null;
     return null;
   } catch (error) {
     console.error("Unable to fetch user admin conversations", error);

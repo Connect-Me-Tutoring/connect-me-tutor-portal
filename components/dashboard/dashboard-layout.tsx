@@ -110,6 +110,8 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const isSettingsPage = pathname === "/dashboard/settings";
   const orientationNavigationRestricted = isTutorNavigationRestricted(orientationEnabled, profile);
+  // The manual is written for tutors, and stays locked until a new tutor finishes orientation.
+  const showManual = !!profile && profile.role !== "Student" && !orientationNavigationRestricted;
 
   useEffect(() => {
     if (!profile && !isSettingsPage) {
@@ -676,8 +678,7 @@ export default function DashboardLayout({
                       <DropdownMenuSeparator />
                     </>
                   )}
-                  {/* The manual is written for tutors; students shouldn't see it. */}
-                  {profile && profile.role !== "Student" && (
+                  {showManual && (
                     <DropdownMenuItem asChild>
                       <Link href="/dashboard/manual">
                         <HelpCircleIcon className="mr-2 h-4 w-4" />
@@ -754,6 +755,20 @@ export default function DashboardLayout({
                     <span>Settings</span>
                   </Link>
                 )}
+                {showManual &&
+                  renderMobileNavItem({
+                    title: "Tutor Portal Manual",
+                    href: "/dashboard/manual",
+                    icon: <HelpCircleIcon className="h-5 w-5" />,
+                  })}
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark"
+                >
+                  <LogOut className="h-5 w-5" />
+                  <span>Logout</span>
+                </button>
               </nav>
             </div>
           </div>
