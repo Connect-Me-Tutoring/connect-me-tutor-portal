@@ -16,7 +16,8 @@ const originalHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
 process.env.NEXT_PUBLIC_POSTHOG_KEY = "test-key";
 process.env.NEXT_PUBLIC_POSTHOG_HOST = "https://posthog.example.com";
 
-const { logDestructiveActivities, logDestructiveActivity, logEvent } = await import("./posthog");
+const { logDestructiveActivities, logDestructiveActivity, logEvent, serializeForPosthog } =
+  await import("./posthog");
 
 describe("destructive activity logging", () => {
   beforeEach(() => {
@@ -121,5 +122,30 @@ describe("destructive activity logging", () => {
       "enrollment-2",
     ]);
     expect(flush).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Zoom recording payload redaction", () => {
+  it("removes recording links, tokens and passcodes at any depth", () => {
+    const file = {
+      id: "file-1",
+      download_url: "https://zoom.example/download",
+      play_url: "https://zoom.example/play",
+    };
+    const json = serializeForPosthog({
+      download_token: "download-jwt",
+      object: {
+        uuid: "meeting-uuid",
+        share_url: "https://zoom.example/share",
+        password: "meeting-password",
+        recording_play_passcode: "play-passcode",
+        recording_files: [file],
+        participant_audio_files: [file],
+      },
+    });
+
+    expect(json).not.toMatch(/zoom\.example|download-jwt|meeting-password|play-passcode/);
+    expect(json).toContain("meeting-uuid");
+    expect(json).toContain("file-1");
   });
 });

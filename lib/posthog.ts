@@ -9,8 +9,16 @@ const MAX_JSON_STRING_LENGTH = 24_000;
 const SENSITIVE_KEY_PATTERN =
   /^(plainToken|encryptedToken|authorization|password|secret|token|apikey|api_key|access_token|refresh_token)$/i;
 
+/** Zoom recording links, and the tokens and passcodes that open them */
+const RECORDING_ACCESS_KEY_PATTERN =
+  /^(download_url|play_url|share_url|download_token|download_access_token|recording_play_passcode)$/i;
+
 function isSensitiveKey(key: string): boolean {
-  return SENSITIVE_KEY_PATTERN.test(key) || key.toLowerCase().includes("secret");
+  return (
+    SENSITIVE_KEY_PATTERN.test(key) ||
+    RECORDING_ACCESS_KEY_PATTERN.test(key) ||
+    key.toLowerCase().includes("secret")
+  );
 }
 
 /**
