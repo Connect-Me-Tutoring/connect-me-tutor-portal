@@ -1,3 +1,5 @@
+import { ChatPageHeader } from "@/components/chat/chat-page-header";
+import { getPairingChatHeader } from "@/lib/chat/chat-pages.server";
 import { ChatRoom, type Message } from "@/components/chat/chat-room";
 import { config } from "@/config";
 import { getPairingFromEnrollmentId } from "@/lib/actions/pairing/server.actions";
@@ -17,13 +19,14 @@ export default async function ChatRoomPage(props: Props) {
   if (!isUuidString(pairingId)) {
     notFound();
   }
+  const header = await getPairingChatHeader(pairingId);
 
   // In a real app, these would come from your environment variables
   const { supabase: supabaseConfig } = config;
 
   return (
     <main className="container mx-auto p-4">
-      <h1 className="text-2xl font-bold mb-6">Tutoring Session</h1>
+      <ChatPageHeader {...header} />
 
       <ChatRoom
         roomId={pairingId}

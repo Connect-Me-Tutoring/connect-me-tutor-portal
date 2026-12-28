@@ -8,6 +8,7 @@ import { cachedGetProfile } from "@/lib/actions/cache";
 import { redirect } from "next/navigation";
 import { fetchUserAdminConversation } from "@/lib/actions/chat/server.actions";
 import Link from "next/link";
+import { getLatestMessages } from "@/lib/chat/chat-pages.server";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 
 export default async function ChatPage() {
@@ -25,8 +26,8 @@ export default async function ChatPage() {
     redirect("/dashboard");
   }
 
-  const pairings = getAccountPairings(userId);
-  const profilePromise = cachedGetProfile(userId);
+  const pairings = (await getAccountPairings(userId)) ?? [];
+  const latestMessages = await getLatestMessages(pairings.map((pairing) => pairing.id));
 
   return (
     <div className="flex flex-col h-screen">
@@ -74,7 +75,11 @@ export default async function ChatPage() {
           </Card>
         </div>
       </div>
-      <ChatList pairingsPromise={pairings} profilePromise={profilePromise} />
+      <ChatList
+        pairings={pairings}
+        profile={{ id: profile.id, role: profile.role }}
+        latestMessages={latestMessages}
+      />
     </div>
   );
 }
