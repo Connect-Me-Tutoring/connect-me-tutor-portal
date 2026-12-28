@@ -42,8 +42,8 @@ describe("password reset codes", () => {
     expect(resetEmailSchema.parse({ email: " tutor@example.com " }).email).toBe(
       "tutor@example.com",
     );
-    expect(resetCodeSchema.parse({ token: " 012 345\n" }).token).toBe("012345");
-    for (const token of ["12345", "1234567", "abcdef", "12-345"]) {
+    expect(resetCodeSchema.parse({ token: " 0123 4567\n" }).token).toBe("01234567");
+    for (const token of ["123456", "1234567", "123456789", "abcdefgh", "1234-567"]) {
       expect(resetCodeSchema.safeParse({ token }).success).toBe(false);
     }
   });

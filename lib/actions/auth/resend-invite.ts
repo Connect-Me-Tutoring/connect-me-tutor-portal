@@ -37,7 +37,7 @@ export type ResendInviteOutcome =
  * people whose link expired had no way in. Those pages call this when Auth
  * refuses that way.
  *
- * The invite email carries the link and a 6-digit code. The code works on the
+ * The invite email carries the link and an 8-digit code. The code works on the
  * page that asked for it: verifyOtp with type "email" checks the confirmation
  * token that generateLink sets.
  *
