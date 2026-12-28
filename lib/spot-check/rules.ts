@@ -27,3 +27,6 @@ export const SPOT_CHECK_RULES = {
   /** Months a strike stays active. */
   strikeMonths: 3,
 } as const;
+
+/** Most people who can be CC'd on one weekday's spot-check emails, besides operations. */
+export const MAX_CC_EMAILS_PER_DAY = 10;
