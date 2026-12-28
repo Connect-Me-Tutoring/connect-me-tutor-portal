@@ -299,7 +299,7 @@ export function TutorPortalSandbox() {
       dismissKeyAction: false,
       overlayClickAction: false,
       overlayColor: "rgba(0, 0, 0, 0.58)",
-      primaryColor: "#171717",
+      primaryColor: "hsl(var(--primary))",
       showProgress: true,
       skipBeacon: true,
       skipScroll: true,
@@ -502,7 +502,7 @@ function PortalSidebar({
               className={cn(
                 "w-full justify-start",
                 isActive
-                  ? "bg-blue-400/10 text-blue-500 hover:bg-blue-400/10 hover:text-blue-500"
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   : "text-primary-dark hover:bg-muted hover:text-foreground",
               )}
               data-tour={"nav-" + key}

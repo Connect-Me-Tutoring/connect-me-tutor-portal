@@ -335,7 +335,7 @@ export default function DashboardLayout({
       onClick={() => setMobileOpen(false)}
       className={cn(
         "flex items-center gap-3 p-2 rounded-md hover:bg-muted",
-        pathname === item.href && "bg-blue-400/10 text-blue-500",
+        pathname === item.href && "bg-sidebar-accent text-sidebar-accent-foreground",
       )}
     >
       {item.icon}
@@ -352,7 +352,7 @@ export default function DashboardLayout({
           className={cn(
             "w-full justify-start",
             pathname === item.href
-              ? "bg-blue-400/10 text-blue-500"
+              ? "bg-sidebar-accent text-sidebar-accent-foreground"
               : "text-primary-dark hover:bg-muted hover:text-foreground",
             !isOpen && "justify-center px-2",
           )}
@@ -502,7 +502,7 @@ export default function DashboardLayout({
                             className={cn(
                               "w-full justify-start",
                               pathname === item.href
-                                ? "bg-blue-400/10 text-blue-500"
+                                ? "bg-sidebar-accent text-sidebar-accent-foreground"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",
                             )}
@@ -539,7 +539,7 @@ export default function DashboardLayout({
                             className={cn(
                               "w-full justify-start",
                               pathname === item.href
-                                ? "bg-blue-400/10 text-blue-500"
+                                ? "bg-sidebar-accent text-sidebar-accent-foreground"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",
                             )}
@@ -572,7 +572,7 @@ export default function DashboardLayout({
                             className={cn(
                               "w-full justify-start",
                               pathname === item.href
-                                ? "bg-blue-400/10 text-blue-500"
+                                ? "bg-sidebar-accent text-sidebar-accent-foreground"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",
                             )}
@@ -641,7 +641,7 @@ export default function DashboardLayout({
                     )}
                     aria-label="Account menu"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-400/10 text-sm font-semibold text-blue-500">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-sm font-semibold text-sidebar-accent-foreground">
                       {profile?.firstName?.[0]?.toUpperCase() ?? <User className="h-4 w-4" />}
                     </span>
                     {isOpen && (
@@ -747,7 +747,8 @@ export default function DashboardLayout({
                     onClick={() => setMobileOpen(false)}
                     className={cn(
                       "flex items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark",
-                      pathname === "/dashboard/settings" && "bg-blue-400/10 text-blue-500",
+                      pathname === "/dashboard/settings" &&
+                        "bg-sidebar-accent text-sidebar-accent-foreground",
                     )}
                   >
                     <Settings className="h-5 w-5" />
