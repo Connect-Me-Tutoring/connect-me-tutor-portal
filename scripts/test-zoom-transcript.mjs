@@ -6,7 +6,8 @@
  *   node scripts/test-zoom-transcript.mjs --review   # one that should need review
  *   node scripts/test-zoom-transcript.mjs --clean    # remove the test transcripts
  *
- * Add a session id to use that session, and APP_URL to target another deployment. Reads
+ * Add a session id to use that session, and APP_URL to target another deployment. If there
+ * is no session with a Zoom room, it makes a test one, which --clean removes. Reads
  * .env.local and only runs against the dev or a local Supabase.
  */
 import crypto from "node:crypto";
@@ -20,6 +21,7 @@ const BUCKET = "session-transcripts";
 const TABLE = "session_transcripts";
 const PREFIX = "test-";
 const HOUR = 60 * 60 * 1000;
+const TEST_ROOM = { name: "Transcript test room", meeting_id: "999 0001 1122" };
 
 const {
   NEXT_PUBLIC_SUPABASE_URL: url,
@@ -29,19 +31,22 @@ const {
 } = process.env;
 
 function fail(message) {
-  console.error(message);
-  process.exit(1);
+  throw new Error(message);
 }
 
-if (!url || !key || !secret) {
-  fail("Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and ZOOM_WEBHOOK_SECRET.");
-}
-const { hostname } = new URL(url);
-if (![`${DEV_PROJECT_REF}.supabase.co`, "localhost", "127.0.0.1"].includes(hostname)) {
-  fail(`Refusing to write test data to ${hostname}. Point .env.local at dev.`);
+let supabase;
+
+function connect() {
+  if (!url || !key || !secret) {
+    fail("Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and ZOOM_WEBHOOK_SECRET.");
+  }
+  const { hostname } = new URL(url);
+  if (![`${DEV_PROJECT_REF}.supabase.co`, "localhost", "127.0.0.1"].includes(hostname)) {
+    fail(`Refusing to write test data to ${hostname}. Point .env.local at dev.`);
+  }
+  supabase = createClient(url, key, { auth: { persistSession: false } });
 }
 
-const supabase = createClient(url, key, { auth: { persistSession: false } });
 const must = ({ data, error }) => (error ? fail(error.message) : data);
 
 async function clean() {
@@ -49,6 +54,13 @@ async function clean() {
   if (rows.length) {
     must(await supabase.storage.from(BUCKET).remove(rows.map(({ id }) => `${id}.vtt`)));
     must(await supabase.from(TABLE).delete().like("zoom_file_id", `${PREFIX}%`));
+  }
+  const rooms = must(
+    await supabase.from("Meetings").select("id").eq("meeting_id", TEST_ROOM.meeting_id),
+  );
+  for (const { id } of rooms.length ? rooms : []) {
+    must(await supabase.from("Sessions").delete().eq("meeting_id", id));
+    must(await supabase.from("Meetings").delete().eq("id", id).eq("name", TEST_ROOM.name));
   }
   console.log(`Removed ${rows.length} test transcript(s).`);
 }
@@ -64,10 +76,37 @@ async function findSession(sessionId) {
     ? query.eq("id", sessionId)
     : query.lte("date", new Date().toISOString()).order("date", { ascending: false });
   const [session] = must(await query.limit(1));
-  if (!session?.meeting?.meeting_id) {
-    fail("No Active or Complete session with a Zoom room was found. Book one in the portal.");
-  }
-  return session;
+  if (session?.meeting?.meeting_id) return session;
+  if (sessionId) fail("That session isn't Active or Complete, or it has no Zoom room.");
+  return createTestSession();
+}
+
+/** A finished session yesterday, in a made-up room, with no tutor or student. */
+async function createTestSession() {
+  let [room] = must(
+    await supabase.from("Meetings").select("id").eq("meeting_id", TEST_ROOM.meeting_id).limit(1),
+  );
+  room ??= must(
+    await supabase
+      .from("Meetings")
+      .insert({ ...TEST_ROOM, link: "https://zoom.us/j/99900011122" })
+      .select("id")
+      .single(),
+  );
+  const session = must(
+    await supabase
+      .from("Sessions")
+      .insert({
+        meeting_id: room.id,
+        date: new Date(Date.now() - 24 * HOUR).toISOString(),
+        duration: 1,
+        status: "Complete",
+      })
+      .select("id, date, duration")
+      .single(),
+  );
+  console.log("No session with a Zoom room was found, so a test one was created.");
+  return { ...session, meeting: { meeting_id: TEST_ROOM.meeting_id } };
 }
 
 async function send(session, review) {
@@ -168,13 +207,18 @@ Test Student: Nobody was recorded.
   return row.match_status;
 }
 
-const args = process.argv.slice(2);
-if (args.includes("--clean")) {
-  await clean();
-} else {
+async function main() {
+  connect();
+  const args = process.argv.slice(2);
+  if (args.includes("--clean")) return clean();
   const session = await findSession(args.find((arg) => !arg.startsWith("--")));
   console.log(`Using session ${session.id} (${session.date})`);
   const fileId = await send(session, args.includes("--review"));
   const match = await addSample(fileId);
   console.log(`Saved as "${match}". Open ${new URL("/dashboard/transcripts", APP_URL)}`);
 }
+
+await main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
