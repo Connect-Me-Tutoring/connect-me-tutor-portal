@@ -133,11 +133,11 @@ export default function DashboardLayout({
       href: "/dashboard",
       icon: <LayoutDashboardIcon className="h-5 w-5" />,
     },
-    {
-      title: "Announcements",
-      href: "/dashboard/announcements",
-      icon: <BellPlus className="h-5 w-5" />,
-    },
+    // {
+    //   title: "Announcements",
+    //   href: "/dashboard/announcements",
+    //   icon: <BellPlus className="h-5 w-5" />,
+    // },
     {
       title: "Chats",
       href: "/dashboard/chats",
@@ -169,11 +169,11 @@ export default function DashboardLayout({
           href: "/dashboard",
           icon: <LayoutDashboardIcon className="h-5 w-5" />,
         },
-        {
-          title: "Announcements",
-          href: "/dashboard/announcements",
-          icon: <BellPlus className="h-5 w-5" />,
-        },
+        // {
+        //   title: "Announcements",
+        //   href: "/dashboard/announcements",
+        //   icon: <BellPlus className="h-5 w-5" />,
+        // },
         {
           title: "My Students",
           href: "/dashboard/my-students",
