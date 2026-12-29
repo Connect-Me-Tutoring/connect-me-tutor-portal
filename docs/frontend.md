@@ -26,7 +26,14 @@ The app defines a custom Connect Me brand palette in `tailwind.config.ts` under 
 ### Semantic / theme colors
 
 In addition to the brand palette, the config maps the standard shadcn/ui semantic tokens
-(`background`, `foreground`, `primary`, `secondary`, `destructive`, `muted`, `accent`,
-`popover`, `card`, and the `sidebar-*` set) to CSS variables (`hsl(var(--...))`). These
+(`background`, `foreground`, `primary`, `secondary`, `destructive`, `success`, `warning`,
+`info`, `muted`, `accent`, `popover`, `card`, and the `sidebar-*` set) to CSS variables (`hsl(var(--...))`). These
 drive light/dark theming (`darkMode: ["class"]`) and should be preferred for general UI
 chrome, while the `connect-me-*` palette is used for brand-specific accents.
+
+- `primary` and the focus `ring` are `connect-me-blue-3` in light mode, so a default `<Button>` is
+  already brand blue. Don't add `bg-connect-me-blue-3` to it.
+- Use `success`, `warning`, `info`, and `destructive` for status. Each works solid
+  (`bg-success text-success-foreground`) or as a tint (`bg-success/10 text-success`).
+- `connect-me-blue-2` and `connect-me-gray-1` are too light for normal-size text on white, and
+  white text on `connect-me-blue-2` is too light as well. Keep them for accents.
