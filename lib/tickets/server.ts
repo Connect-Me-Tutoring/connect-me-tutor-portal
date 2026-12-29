@@ -25,6 +25,8 @@ export async function sendTicketEmail(
   values: TicketFormValues,
   profile: Profile,
   contactEmail: string,
+  /** Subject line, when the ticket's own subject holds names that shouldn't be in one. */
+  emailSubject: string = values.subject,
 ): Promise<void> {
   // Until TECH_EMAIL is set, tickets keep going to operations so none are missed.
   const teamEmail = process.env.TECH_EMAIL || process.env.OPERATIONS_EMAIL!;
@@ -38,7 +40,7 @@ export async function sendTicketEmail(
           // Without a contact email, fall back to notifying the tech team alone.
           to: contactEmail || teamEmail,
           cc: contactEmail ? [teamEmail] : undefined,
-          subject: `[Ticket][${values.urgency.toUpperCase()}] ${values.subject}`,
+          subject: `[Ticket][${values.urgency.toUpperCase()}] ${emailSubject}`,
           react: React.createElement(NewTicketNotificationEmail, {
             ticketId,
             submitterName: `${profile.firstName} ${profile.lastName}`.trim(),
@@ -96,18 +98,22 @@ export async function openSessionConcernTicket(
     description: concern.slice(0, 5000),
   };
 
+  const details = {
+    user_id: user.id,
+    profile_id: profile.id,
+    subject: values.subject,
+    description: values.description,
+    contact_email: contactEmail || null,
+  };
+
   const supabase = await createAdminClient();
   const { data: created, error } = await supabase
     .from(Table.Tickets)
     .insert({
+      ...details,
       session_id: session.id,
-      user_id: user.id,
-      profile_id: profile.id,
       category: values.category,
       urgency: values.urgency,
-      subject: values.subject,
-      description: values.description,
-      contact_email: contactEmail || null,
     })
     .select("id")
     .single();
@@ -115,16 +121,22 @@ export async function openSessionConcernTicket(
   let ticketId = created?.id;
   if (error) {
     if (error.code !== UNIQUE_VIOLATION) throw error;
-    const { data: updated, error: updateError } = await supabase
+    // Compared here, not in the query: filters go in the request URL, which is logged and
+    // limited in length.
+    const { data: existing, error: readError } = await supabase
       .from(Table.Tickets)
-      .update({ description: values.description, status: "open" })
+      .select("id, description")
       .eq("session_id", session.id)
-      .neq("description", values.description)
-      .select("id")
-      .maybeSingle();
+      .single();
+    if (readError) throw readError;
+    if (existing.description === values.description) return;
+    // Someone else may have resubmitted the form, so the submitter is replaced too.
+    const { error: updateError } = await supabase
+      .from(Table.Tickets)
+      .update({ ...details, status: "open" })
+      .eq("id", existing.id);
     if (updateError) throw updateError;
-    if (!updated) return; // The same concern already has its ticket.
-    ticketId = updated.id;
+    ticketId = existing.id;
   }
   if (!ticketId) throw new Error("Ticket insert returned no row");
 
@@ -135,5 +147,11 @@ export async function openSessionConcernTicket(
     urgency: values.urgency,
     role: profile.role,
   });
-  await sendTicketEmail(ticketId, values, profile, contactEmail);
+  await sendTicketEmail(
+    ticketId,
+    values,
+    profile,
+    contactEmail,
+    "Session Exit Form concern", // No student names in inbox previews or email logs.
+  );
 }

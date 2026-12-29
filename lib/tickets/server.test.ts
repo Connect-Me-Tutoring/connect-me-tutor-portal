@@ -3,18 +3,24 @@ import type { User } from "@supabase/supabase-js";
 import type { Profile, Session } from "@/types";
 import { openSessionConcernTicket } from "@/lib/tickets/server";
 
-const { insert, update, single, maybeSingle, neq, sendMail } = vi.hoisted(() => ({
+const { insert, update, updateEq, single, readExisting, sendMail } = vi.hoisted(() => ({
   insert: vi.fn(),
   update: vi.fn(),
+  updateEq: vi.fn(),
   single: vi.fn(),
-  maybeSingle: vi.fn(),
-  neq: vi.fn(),
+  readExisting: vi.fn(),
   sendMail: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
-  createAdminClient: async () => ({ from: () => ({ insert, update }) }),
+  createAdminClient: async () => ({
+    from: () => ({
+      insert,
+      update,
+      select: () => ({ eq: () => ({ single: readExisting }) }),
+    }),
+  }),
 }));
 vi.mock("@/lib/email/mailer", () => ({ sendMail }));
 vi.mock("@/lib/posthog", () => ({ logError: vi.fn(), logEvent: vi.fn() }));
@@ -38,10 +44,13 @@ const submitter = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("TECH_EMAIL", "tech@example.com");
-  const chain = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), neq };
-  neq.mockReturnValue({ select: () => ({ maybeSingle }) });
   insert.mockReturnValue({ select: () => ({ single }) });
-  update.mockReturnValue(chain);
+  update.mockReturnValue({ eq: updateEq });
+  updateEq.mockResolvedValue({ error: null });
+  readExisting.mockResolvedValue({
+    data: { id: "ticket-1", description: "Zoom link is broken" },
+    error: null,
+  });
   single.mockResolvedValue({ data: { id: "ticket-1" }, error: null });
   sendMail.mockResolvedValue({ error: null });
 });
@@ -59,22 +68,34 @@ describe("openSessionConcernTicket", () => {
       }),
     );
     expect(sendMail).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ to: "tina@example.com", cc: ["tech@example.com"] }),
+      expect.objectContaining({
+        to: "tina@example.com",
+        cc: ["tech@example.com"],
+        subject: "[Ticket][MEDIUM] Session Exit Form concern", // no student name
+      }),
     );
   });
 
   it("does nothing when the same concern already has its ticket", async () => {
     single.mockResolvedValue({ data: null, error: { code: "23505" } });
-    maybeSingle.mockResolvedValue({ data: null, error: null });
     await openSessionConcernTicket(session, "Zoom link is broken", submitter);
+    expect(update).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
   });
 
   it("updates and reopens the ticket when the concern was reworded", async () => {
     single.mockResolvedValue({ data: null, error: { code: "23505" } });
-    maybeSingle.mockResolvedValue({ data: { id: "ticket-1" }, error: null });
     await openSessionConcernTicket(session, "Whiteboard is broken", submitter);
-    expect(update).toHaveBeenCalledWith({ description: "Whiteboard is broken", status: "open" });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: "Whiteboard is broken",
+        status: "open",
+        user_id: "user-1",
+        profile_id: "profile-1",
+        contact_email: "tina@example.com",
+      }),
+    );
+    expect(updateEq).toHaveBeenCalledWith("id", "ticket-1");
     expect(sendMail).toHaveBeenCalledOnce();
   });
 
