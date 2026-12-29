@@ -247,6 +247,7 @@ export const getTutorStudents = async (tutorId: string) => {
     }
 
     const studentIds = pairings.map((pairing) => pairing.student_id);
+    if (studentIds.length === 0) return [];
 
     // parallel fetch - saves a round trip
     const [{ data: studentProfiles, error: profileError }, { data: enrollments }] =
@@ -254,9 +255,8 @@ export const getTutorStudents = async (tutorId: string) => {
         supabase.from(Table.Profiles).select("*").in("id", studentIds),
         supabase
           .from(Table.Enrollments)
-          .select("student_id")
-          .eq("tutor_id", tutorId)
-          .eq("paused", false), // only active enrollments matter for sorting
+          .select("student_id, paused, end_date")
+          .eq("tutor_id", tutorId),
       ]);
 
     if (profileError) {
@@ -265,33 +265,42 @@ export const getTutorStudents = async (tutorId: string) => {
       return null;
     }
 
-    // set of student ids w/ an active enrollment - used to sort below
-    const enrolledIds = new Set((enrollments ?? []).map((e: any) => e.student_id));
+    const now = Date.now();
+    const validEnrollmentRows = (enrollments ?? []).filter(
+      (e: any) => !e.end_date || new Date(e.end_date).getTime() >= now,
+    );
+    const validEnrolledIds = new Set(validEnrollmentRows.map((e: any) => e.student_id));
+    // active (non-paused) enrollments sorted first
+    const enrolledIds = new Set(
+      validEnrollmentRows.filter((e: any) => !e.paused).map((e: any) => e.student_id),
+    );
 
     // Mapping the fetched data to the Profile object
-    const userProfiles: Profile[] = studentProfiles.map((profile: any) => ({
-      id: profile.id,
-      createdAt: profile.created_at,
-      role: profile.role,
-      userId: profile.user_id,
-      firstName: profile.first_name,
-      lastName: profile.last_name,
-      dateOfBirth: profile.date_of_birth,
-      startDate: profile.start_date,
-      availability: profile.availability,
-      email: profile.email,
-      phoneNumber: profile.phone_number,
-      parentName: profile.parent_name,
-      parentPhone: profile.parent_phone,
-      parentEmail: profile.parent_email,
-      tutorIds: profile.tutor_ids,
-      timeZone: profile.timezone,
-      subjects_of_interest: profile.subjects_of_interest,
-      status: profile.status,
-      studentNumber: profile.student_number,
-      settingsId: profile.settings_id,
-      languages_spoken: profile.languages_spoken || [],
-    }));
+    const userProfiles: Profile[] = studentProfiles
+      .filter((profile: any) => profile.status === "Active" && validEnrolledIds.has(profile.id))
+      .map((profile: any) => ({
+        id: profile.id,
+        createdAt: profile.created_at,
+        role: profile.role,
+        userId: profile.user_id,
+        firstName: profile.first_name,
+        lastName: profile.last_name,
+        dateOfBirth: profile.date_of_birth,
+        startDate: profile.start_date,
+        availability: profile.availability,
+        email: profile.email,
+        phoneNumber: profile.phone_number,
+        parentName: profile.parent_name,
+        parentPhone: profile.parent_phone,
+        parentEmail: profile.parent_email,
+        tutorIds: profile.tutor_ids,
+        timeZone: profile.timezone,
+        subjects_of_interest: profile.subjects_of_interest,
+        status: profile.status,
+        studentNumber: profile.student_number,
+        settingsId: profile.settings_id,
+        languages_spoken: profile.languages_spoken || [],
+      }));
 
     // enrolled students first, rest after
     userProfiles.sort((a, b) => {

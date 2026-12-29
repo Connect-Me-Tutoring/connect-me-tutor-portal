@@ -339,20 +339,40 @@ export const removeFutureSessions = async (
   enrollmentIds: string | string[],
   supabase: any,
   auditContext: DestructiveActivityContext,
+  pairs: { tutorId: string; studentId: string }[] = [],
 ) => {
   const ids = Array.isArray(enrollmentIds) ? enrollmentIds : [enrollmentIds];
-  if (ids.length === 0) return;
+  if (ids.length === 0 && pairs.length === 0) return;
   try {
     const now: string = new Date().toISOString();
-    const { data: sessions } = await supabase
-      .from(Table.Sessions)
-      .select("id")
-      .in("enrollment_id", ids)
-      .not("status", "in", '(Complete,"Student Did Not Attend")')
-      .gte("date", now)
-      .throwOnError();
+    const sessionIdSet = new Set<string>();
 
-    const sessionIds: string[] = (sessions ?? []).map((session: { id: string }) => session.id);
+    if (ids.length > 0) {
+      const { data: sessions } = await supabase
+        .from(Table.Sessions)
+        .select("id")
+        .in("enrollment_id", ids)
+        .not("status", "in", '(Complete,"Student Did Not Attend")')
+        .gte("date", now)
+        .throwOnError();
+
+      (sessions ?? []).forEach((session: { id: string }) => sessionIdSet.add(session.id));
+    }
+
+    for (const pair of pairs) {
+      const { data: pairSessions } = await supabase
+        .from(Table.Sessions)
+        .select("id")
+        .eq("tutor_id", pair.tutorId)
+        .eq("student_id", pair.studentId)
+        .not("status", "in", '(Complete,"Student Did Not Attend")')
+        .gte("date", now)
+        .throwOnError();
+
+      (pairSessions ?? []).forEach((session: { id: string }) => sessionIdSet.add(session.id));
+    }
+
+    const sessionIds: string[] = Array.from(sessionIdSet);
     if (sessionIds.length === 0) return;
 
     // zoom_participant_events.session_id has no ON DELETE action, so an early Zoom join
@@ -389,6 +409,38 @@ export const removeFutureSessions = async (
 };
 // before, it used createClient() which respects Supabase RLS
 // now tho it uses createAdminCLient() to bypass RLS and guarentee deletion succeeds
+export const endRelationshipIfNoEnrollments = async (
+  tutorId: string,
+  studentId: string,
+  supabase: any,
+  auditContext: DestructiveActivityContext,
+) => {
+  const { data: remaining } = await supabase
+    .from(Table.Enrollments)
+    .select("id")
+    .eq("tutor_id", tutorId)
+    .eq("student_id", studentId);
+
+  if (Array.isArray(remaining) && remaining.length > 0) return;
+
+  await removeFutureSessions([], supabase, auditContext, [{ tutorId, studentId }]);
+
+  const { error } = await supabase
+    .from(Table.Pairings)
+    .delete()
+    .eq("tutor_id", tutorId)
+    .eq("student_id", studentId);
+
+  if (error) {
+    console.error("Error deleting pairing:", error);
+    await logError(
+      error,
+      { function: "endRelationshipIfNoEnrollments", tutor_id: tutorId, student_id: studentId },
+      "enrollment_error",
+    );
+  }
+};
+
 export const removeEnrollment = async (enrollmentId: string) => {
   const auth = await requireEnrollmentAccess(enrollmentId);
   const adminSupabase = await createAdminClient();
@@ -458,6 +510,15 @@ export const removeEnrollment = async (enrollmentId: string) => {
     deletedObject: enrollmentSnapshot,
     resourceProperties: enrollmentDeletionProperties(enrollmentSnapshot),
   });
+
+  if (enrollmentWithProfiles.tutor?.id && enrollmentWithProfiles.student?.id) {
+    await endRelationshipIfNoEnrollments(
+      enrollmentWithProfiles.tutor.id,
+      enrollmentWithProfiles.student.id,
+      adminSupabase,
+      auditContext,
+    );
+  }
 };
 
 const DUPLICATE_ENROLLMENT_MESSAGE =
@@ -1073,6 +1134,19 @@ export async function deleteInactiveEnrollments() {
     getResourceProperties: (deletedObject) =>
       enrollmentDeletionProperties(deletedObject as EnrollmentDeletionSnapshot),
   });
+
+  const endedPairs = new Map<string, { tutorId: string; studentId: string }>();
+  for (const enrollment of deletedEnrollmentSnapshots) {
+    if (enrollment.tutor_id && enrollment.student_id) {
+      endedPairs.set(`${enrollment.tutor_id}:${enrollment.student_id}`, {
+        tutorId: enrollment.tutor_id,
+        studentId: enrollment.student_id,
+      });
+    }
+  }
+  for (const pair of endedPairs.values()) {
+    await endRelationshipIfNoEnrollments(pair.tutorId, pair.studentId, supabase, auditContext);
+  }
 
   const tutors = new Map<string, Profile>();
   enrollments.forEach((e) => {

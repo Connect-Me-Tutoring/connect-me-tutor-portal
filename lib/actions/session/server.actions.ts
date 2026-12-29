@@ -1191,7 +1191,10 @@ export async function getTutorSessions(
     query = query.order(orderBy, { ascending });
   }
 
-  const { data, error } = await query;
+  const [{ data, error }, { data: enrollments }] = await Promise.all([
+    query,
+    supabase.from(Table.Enrollments).select("id, student_id, end_date").eq("tutor_id", profileId),
+  ]);
 
   if (error) {
     console.error("Error fetching student sessions:", error.message);
@@ -1199,8 +1202,32 @@ export async function getTutorSessions(
     throw error;
   }
 
+  const now = Date.now();
+  const validStudentIds = new Set<string>();
+  const enrollmentEndDates = new Map<string, number>();
+
+  for (const e of enrollments ?? []) {
+    const endMs = e.end_date ? new Date(e.end_date).getTime() : null;
+    if (e.student_id && (endMs === null || endMs >= now)) {
+      validStudentIds.add(e.student_id);
+    }
+    if (e.id && endMs !== null) {
+      enrollmentEndDates.set(e.id, endMs);
+    }
+  }
+
   const sessions: Session[] = data
-    .filter((data) => data.meeting && data.student && data.tutor)
+    .filter((row: any) => {
+      if (!row.student || !row.tutor) return false;
+      if (row.student.status !== "Active") return false;
+      if (!validStudentIds.has(row.student.id)) return false;
+      if (row.enrollment_id && enrollmentEndDates.has(row.enrollment_id) && row.date) {
+        if (new Date(row.date).getTime() > enrollmentEndDates.get(row.enrollment_id)!) {
+          return false;
+        }
+      }
+      return true;
+    })
     .map((session: any) => tableToInterfaceSessions(session));
 
   return sessions;
@@ -1515,7 +1542,6 @@ export async function markUnconfirmedSEFCron() {
     .from("Sessions")
     .update({ status: "Unconfirmed" })
     .eq("status", "Active")
-    .eq("is_standalone", false)
     .lt("date", fortyEightHoursAgo);
 
   if (updateError) {

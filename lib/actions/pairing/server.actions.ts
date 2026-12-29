@@ -268,9 +268,11 @@ export const deletePairingServer = async (tutorId: string, studentId: string) =>
       reason: "manual_pairing_removal",
     };
 
-    if (enrollmentIdList.length > 0) {
-      await removeFutureSessions(enrollmentIdList, adminSupabase, auditContext);
+    await removeFutureSessions(enrollmentIdList, adminSupabase, auditContext, [
+      { tutorId, studentId },
+    ]);
 
+    if (enrollmentIdList.length > 0) {
       const { data: deletedEnrollments, error: deleteEnrollmentsError } = await adminSupabase
         .from("Enrollments")
         .delete()

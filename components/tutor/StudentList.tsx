@@ -59,6 +59,10 @@ const StudentList = ({ initialStudents }: any) => {
 
   const totalPages = Math.ceil(filteredStudents.length / rowsPerPage);
 
+  const handleRemoveStudent = (studentId: string) => {
+    setStudents((prev) => prev.filter((student) => student.id !== studentId));
+  };
+
   const handlePageChange = (newPage: number) => {
     setCurrentPage(newPage);
   };
@@ -146,7 +150,9 @@ const StudentList = ({ initialStudents }: any) => {
     {
       key: "actions",
       header: "Actions",
-      cell: (student) => <DeletePairingForm student={student} tutor={profile} />,
+      cell: (student) => (
+        <DeletePairingForm student={student} tutor={profile} onRemove={handleRemoveStudent} />
+      ),
       mobileCell: null,
     },
   ];
@@ -171,7 +177,9 @@ const StudentList = ({ initialStudents }: any) => {
         tableClassName="min-w-[1100px]"
         desktopWrapperClassName="overflow-x-auto rounded-lg border"
         mobileTitle={(student) => `${student.firstName} ${student.lastName}`}
-        mobileAction={(student) => <DeletePairingForm student={student} tutor={profile} />}
+        mobileAction={(student) => (
+          <DeletePairingForm student={student} tutor={profile} onRemove={handleRemoveStudent} />
+        )}
         mobileFooter={<LoadMoreButton hasMore={hasMoreStudents} onClick={loadMoreStudents} />}
       />
       <div className="hidden md:flex justify-between mt-4">

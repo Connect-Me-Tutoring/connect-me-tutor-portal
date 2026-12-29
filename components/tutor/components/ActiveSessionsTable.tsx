@@ -145,7 +145,7 @@ const ActiveSessionsTable = ({
                       Meeting
                     </button>
                   ) : (
-                    <span className="text-sm text-muted-foreground/50">N/A</span>
+                    <span className="text-sm text-muted-foreground/50">No Zoom room</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -283,7 +283,7 @@ const ActiveSessionsTable = ({
                     Meeting
                   </button>
                 ) : (
-                  <span className="text-sm text-muted-foreground/50">No meeting link</span>
+                  <span className="text-sm text-muted-foreground/50">No Zoom room</span>
                 )}
               </div>
             </div>
