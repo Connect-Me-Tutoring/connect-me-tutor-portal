@@ -8,7 +8,11 @@ import toast, { Toaster } from "react-hot-toast";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { otpSendErrorMessage } from "@/lib/auth/otp-send-error";
-import { sendCodeErrorMessage, sendPasswordResetCode } from "@/lib/auth/password-reset";
+import {
+  resetCodeSchema,
+  sendCodeErrorMessage,
+  sendPasswordResetCode,
+} from "@/lib/auth/password-reset";
 import { startNavigationProgress } from "@/components/ui/navigation-progress";
 import { useSearchParams } from "next/navigation";
 import Logo from "@/components/ui/logo"; // Import Logo
@@ -30,9 +34,8 @@ const emailSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email." }),
 });
 
-const otpSchema = z.object({
+const otpSchema = resetCodeSchema.extend({
   email: z.string().email(), // Keep email for verification if needed
-  token: z.string().min(6, { message: "OTP must be 6 digits." }).max(6),
 });
 
 function OTPLogin() {
@@ -101,7 +104,7 @@ function OTPLogin() {
       if (outcome.kind === "recently_sent") {
         toast(otpSendErrorMessage(outcome)!);
       } else {
-        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+        toast.success("If an account exists for that email, we've sent an 8-digit code.");
       }
       setOtpSent(true);
       emailForm.reset();
@@ -221,8 +224,9 @@ function OTPLogin() {
                             <FormControl>
                               <Input
                                 type="text"
-                                placeholder="Enter your 6-digit OTP"
-                                maxLength={6}
+                                placeholder="Enter your 8-digit OTP"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
                                 {...field}
                               />
                             </FormControl>

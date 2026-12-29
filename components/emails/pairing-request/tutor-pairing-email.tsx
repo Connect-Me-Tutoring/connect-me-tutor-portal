@@ -34,7 +34,7 @@ export default function TutorPairingEmail({
   parentTitle = "Mrs.",
   sessionDay = "Monday",
   sessionDate = "April 8th",
-  sessionTime = "6 PM - 7 PM EST",
+  sessionTime = "6 PM - 7 PM ET",
   zoomLink = "https://zoom.us/j/1234567890",
   subjects = ["Math", "Science"],
 }: TutorPairingEmailProps) {

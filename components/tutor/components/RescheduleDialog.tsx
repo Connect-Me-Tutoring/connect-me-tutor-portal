@@ -5,7 +5,7 @@ import { Session, Meeting } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { fetchDaySessionsFromSchedule } from "@/lib/actions/session/client.actions";
+import { checkAvailableMeeting } from "@/lib/actions/meeting/client.actions";
 import { toast } from "react-hot-toast";
 
 import {
@@ -23,7 +23,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Circle, Loader2, CalendarDays } from "lucide-react";
-import { format, parseISO, isAfter, addHours, addWeeks, areIntervalsOverlapping } from "date-fns";
+import { isValid } from "date-fns";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 /**
  * Props interface for the RescheduleForm component
@@ -56,6 +58,7 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
   handleInputChange,
   handleReschedule,
 }) => {
+  const timeZone = useSessionTimeZone();
   /** State to track if meeting availability is being checked */
   const [isCheckingMeetingAvailability, setisCheckingMeetingAvailability] = useState(false);
   /** State to store meeting availability status for each meeting link */
@@ -82,41 +85,10 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
     try {
       setisCheckingMeetingAvailability(true);
 
-      const sessionsToSearch = await fetchDaySessionsFromSchedule(requestedDate);
-
-      const updatedMeetingAvailability: { [key: string]: boolean } = {};
-
-      meetings.forEach((meeting) => {
-        updatedMeetingAvailability[meeting.id] = true;
-      });
-
-      const requestedSessionStartTime = requestedDate;
-      const requestedSessionEndTime = addHours(requestedSessionStartTime, session.duration);
-
-      meetings.forEach((meeting) => {
-        const hasConflict = sessionsToSearch
-          ? sessionsToSearch.some((existingSession) => {
-              return (
-                session.id !== existingSession.id &&
-                existingSession.meeting?.id === meeting.id &&
-                areIntervalsOverlapping(
-                  {
-                    start: requestedSessionStartTime,
-                    end: requestedSessionEndTime,
-                  },
-                  {
-                    start: existingSession.date ? parseISO(existingSession.date) : new Date(),
-                    end: existingSession.date
-                      ? addHours(parseISO(existingSession.date), existingSession.duration)
-                      : new Date(),
-                  },
-                )
-              );
-            })
-          : false;
-        updatedMeetingAvailability[meeting.id] = !hasConflict;
-      });
-      setMeetingAvailability(updatedMeetingAvailability);
+      setMeetingAvailability({});
+      setMeetingAvailability(
+        await checkAvailableMeeting({ ...session, date: requestedDate.toISOString() }, meetings),
+      );
     } catch (error) {
       toast.error("Unable to find available meeting links");
       console.error("Unable to find available meeting links", error);
@@ -143,17 +115,22 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
           </DialogTitle>
         </DialogHeader>
         <div className="py-4 space-y-6">
+          <Label htmlFor="reschedule-date">
+            Date{selectedSession && ` (${formatInTimeZone(selectedSession.date, timeZone, "zzz")})`}
+          </Label>
           <Input
+            id="reschedule-date"
             type="datetime-local"
             disabled={isCheckingMeetingAvailability}
             defaultValue={
               selectedSession?.date
-                ? format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")
+                ? formatInTimeZone(selectedSession.date, timeZone, "yyyy-MM-dd'T'HH:mm")
                 : ""
             }
             onBlur={async (e) => {
               if (selectedSession) {
-                const rescheduledDate = new Date(e.target.value);
+                const rescheduledDate = fromZonedTime(e.target.value, timeZone);
+                if (!isValid(rescheduledDate)) return;
                 setSelectedSessionDate(rescheduledDate.toISOString());
                 await areMeetingsAvailable(selectedSession, rescheduledDate);
               }

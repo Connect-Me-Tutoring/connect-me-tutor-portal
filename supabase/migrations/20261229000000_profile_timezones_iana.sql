@@ -7,14 +7,17 @@
 
 begin;
 
--- Adds the old selector's UTC offsets, mapped to a region with that offset.
-create or replace function private.resolve_timezone(p_tz text)
+-- IANA name for a stored time zone, including the old selector's UTC offsets, mapped to a
+-- region with that offset. Blank stays null (matching treats it as Eastern) so the profile
+-- page can default to the browser's zone.
+create function private.resolve_timezone(p_tz text)
 returns text
 language sql
 stable
 set search_path = public, pg_temp
 as $$
   select case
+    when coalesce(btrim(p_tz), '') = '' then null
     when upper(btrim(p_tz)) in ('EST', 'EDT', 'ET', 'EASTERN', 'UTC-05') then 'America/New_York'
     when upper(btrim(p_tz)) in ('CST', 'CDT', 'CT', 'CENTRAL', 'UTC-06') then 'America/Chicago'
     when upper(btrim(p_tz)) in ('MST', 'MDT', 'MT', 'MOUNTAIN', 'UTC-07') then 'America/Denver'
@@ -38,6 +41,8 @@ as $$
     else 'America/New_York'
   end;
 $$;
+
+revoke all on function private.resolve_timezone(text) from public, anon, authenticated;
 
 -- No profile may be written between the backfill and the trigger that takes over from it.
 lock table public."Profiles" in share row exclusive mode;
@@ -78,7 +83,9 @@ create trigger normalize_profile_timezone
 -- can be compared. Only the position within the week means anything, not the date. Slots
 -- are moved into the week by whole weeks, and one that runs past its end is returned
 -- again at the start, so Saturday night still overlaps Sunday morning. An end
--- before the start is the next day; blank, malformed and zero-length slots are skipped.
+-- before the start is the next day, and 23:59 means midnight, as the editors can't enter
+-- 24:00. Blank, malformed and zero-length slots are skipped. Callers pass 'EST' for a
+-- profile without a zone; Postgres reads that as UTC-5 all year, so it is replaced.
 create or replace function public.availability_to_slots(availabilities jsonb[], tz text)
 returns table(day text, start_ts timestamptz, end_ts timestamptz)
 language sql
@@ -104,9 +111,10 @@ as $$
     select
       p.day,
       make_interval(days => p.day_index) + p.start_time::interval
-        + ((now() at time zone 'UTC') - (now() at time zone tz)) as start_offset,
+        + ((now() at time zone 'UTC') - (now() at time zone case tz when 'EST' then 'America/New_York' else tz end)) as start_offset,
       p.end_time - p.start_time
-        + case when p.end_time < p.start_time then interval '1 day' else interval '0' end as length
+        + case when p.end_time < p.start_time then interval '1 day' else interval '0' end
+        + case when p.end_time = '23:59' then interval '1 minute' else interval '0' end as length
     from parsed p
     where p.day_index is not null
   ),
@@ -128,6 +136,24 @@ as $$
   select p.day, p.start_ts - interval '7 days', p.start_ts + p.length - interval '7 days'
   from placed p
   where p.start_ts + p.length > timestamptz '2000-01-09 00:00+00';
+$$;
+
+-- Matches need a whole shared hour, the length of a session. Accepting one looks for that hour
+-- (findSharedHours in lib/pairing/overlap.ts), so a shorter overlap could never be accepted.
+create or replace function public.availability_overlap(slots1 jsonb, slots2 jsonb)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from jsonb_array_elements(slots1) as a
+    cross join jsonb_array_elements(slots2) as b
+    where least((a->>'end_ts')::timestamptz, (b->>'end_ts')::timestamptz)
+        - greatest((a->>'start_ts')::timestamptz, (b->>'start_ts')::timestamptz)
+        >= interval '1 hour'
+  );
 $$;
 
 -- The two RPCs that hand out other people's availability now say which zone it is in.

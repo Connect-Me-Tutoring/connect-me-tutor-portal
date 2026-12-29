@@ -2,7 +2,7 @@
 
 import { PairingLog, PairingRequest, SharedPairing } from "@/types/pairing";
 import { mapRpcPairingLog } from "@/lib/pairing/mapDisplayLogs";
-import { findSharedHour, toEasternAvailability } from "@/lib/pairing/overlap";
+import { findSharedHours, toEasternAvailability } from "@/lib/pairing/overlap";
 import { getProfile, getProfileRole } from "../user/client.actions";
 import { supabase } from "../../supabase/client";
 import { getAccountEnrollments } from "../enrollment/client.actions";
@@ -18,10 +18,18 @@ import {
   sendStudentPairingConfirmationEmail,
   sendTutorPairingConfirmationEmail,
 } from "../email/server.actions";
-import { addEnrollment, removeEnrollment } from "../enrollment/server.actions";
+import { addEnrollment, sessionTimeFromEnrollment } from "../enrollment/server.actions";
 import { getProfileWithProfileId } from "../user/client.actions";
 import { getMeeting } from "../meeting/client.actions";
-import { deletePairingServer, sendPairingAlertToWebhook } from "./server.actions";
+import { getMeetings } from "../meeting/server.actions";
+import { getAvailableEnrollmentRooms } from "../meeting/occupancy.server.actions";
+import { SHAREABLE_MEETING_NAME } from "@/constants/meetings";
+import { addDays } from "date-fns";
+import {
+  deletePairingServer,
+  sendPairingAlertToWebhook,
+  undoPairingAcceptance,
+} from "./server.actions";
 
 /** Queue requests with each profile's availability converted to Eastern, so rows compare. */
 export const getAllPairingRequests = async (profileType: "student" | "tutor") => {
@@ -241,6 +249,19 @@ export const createPairingRequest = async (
 
   if (!profile) throw new Error("failed to validate profile role");
 
+  // Awaited so the request is actually sent; a failed log must not fail the join itself.
+  const logQueueEntry = async (message: string) => {
+    const { error } = await supabase.from("pairing_logs").insert([
+      {
+        type: "pairing-que-entered",
+        message,
+        error: false,
+        metadata: { profile_id: profile.id },
+      } as PairingLogSchemaType,
+    ]);
+    if (error) console.error("Failed to write pairing log:", error);
+  };
+
   const enrollmentCount = enrollments?.length ?? 0;
   const priority = enrollmentCount < 1 ? 1 : 2;
 
@@ -275,20 +296,11 @@ export const createPairingRequest = async (
 
     if (upErr) throw upErr;
 
-    supabase.from("pairing_logs").insert([
-      {
-        type: "pairing-que-entered",
-        message: `${profile.firstName} ${profile.lastName} has rejoined the pairing queue.`,
-        error: false,
-        metadata: {
-          profile_id: profile.id,
-        },
-      } as PairingLogSchemaType,
-    ]);
+    await logQueueEntry(`${profile.firstName} ${profile.lastName} has rejoined the pairing queue.`);
     return;
   }
 
-  const result = await supabase.from(Table.PairingRequests).insert([
+  const { error: insertErr } = await supabase.from(Table.PairingRequests).insert([
     {
       user_id: profile.id,
       type: profile.role.toLowerCase(),
@@ -299,18 +311,9 @@ export const createPairingRequest = async (
     },
   ]);
 
-  if (!result.error) {
-    supabase.from("pairing_logs").insert([
-      {
-        type: "pairing-que-entered",
-        message: `${profile.firstName} ${profile.lastName} has entered the queue.`,
-        error: false,
-        metadata: {
-          profile_id: profile.id,
-        },
-      } as PairingLogSchemaType,
-    ]);
-  }
+  if (insertErr) throw insertErr;
+
+  await logQueueEntry(`${profile.firstName} ${profile.lastName} has entered the queue.`);
 };
 
 /** Archives the request (in_queue = false); row and notes are kept. */
@@ -486,81 +489,50 @@ export function timeToMinutes(timeString: string): number {
   return hours * 60 + minutes + seconds / 60;
 }
 
-export const isOverlap = (start1: number, end1: number, start2: number, end2: number) => {
-  try {
-    return start1 < end2 && start2 < end1;
-  } catch (error) {
-    throw error;
-  }
-};
-
-export const getAvailableMeetingLink = async (start: string, end: string, day: string) => {
-  try {
-    const requestedStart = timeToMinutes(start);
-    const requestedEnd = timeToMinutes(end);
-
-    if (!Number.isFinite(requestedStart) || !Number.isFinite(requestedEnd)) {
-      throw new Error(`Invalid requested meeting time: ${start}-${end}`);
-    }
-
-    const { data: allEnrollments, error } = await supabase
-      .from("Enrollments")
-      .select("meetingId, day, start_time, end_time");
-
-    if (error) throw error;
-
-    // Filter in JavaScript
-    const availableMeetings =
-      allEnrollments?.filter((enrollment) => {
-        // Not scheduled for the requested day - consider it available
-        if (!enrollment.day || enrollment.day !== day) {
-          return true;
-        }
-
-        const enrollmentStart = timeToMinutes(enrollment.start_time ?? "");
-        const enrollmentEnd = timeToMinutes(enrollment.end_time ?? "");
-
-        // An incomplete schedule cannot conflict with the requested slot.
-        if (!Number.isFinite(enrollmentStart) || !Number.isFinite(enrollmentEnd)) {
-          return true;
-        }
-
-        const hasConflict = isOverlap(enrollmentStart, enrollmentEnd, requestedStart, requestedEnd);
-
-        // Return true if NO conflict (available)
-        return !hasConflict;
-      }) || [];
-
-    return availableMeetings.length > 0 ? availableMeetings[0] : null;
-  } catch (error) {
-    console.error("Full error:", error);
-    throw error;
-  }
-};
-
-/** Weekly enrollment for the given one-hour Eastern slot, or null if no meeting link is free. */
-const getAutomaticEnrollment = async (
+/**
+ * Weekly enrollment at the first time the tutor and student share that has a free Zoom link.
+ * Links are checked with the same rules addEnrollment enforces. Throws a message for the tutor
+ * when there is no such time.
+ */
+export const getAutomaticEnrollment = async (
   tutor: Profile,
   student: Profile,
-  schedule: Availability,
-): Promise<Omit<Enrollment, "id" | "createdAt"> | null> => {
-  const meeting = await getAvailableMeetingLink(schedule.startTime, schedule.endTime, schedule.day);
-  if (!meeting?.meetingId) return null;
+): Promise<Omit<Enrollment, "id" | "createdAt"> & Availability> => {
+  const sharedHours = findSharedHours(tutor, student);
+  if (sharedHours.length === 0) {
+    throw new Error("you and the student have no available hour in common");
+  }
 
-  return {
-    student,
-    tutor,
-    day: schedule.day,
-    startTime: schedule.startTime,
-    endTime: schedule.endTime,
-    meetingId: meeting.meetingId,
-    paused: false,
-    duration: 1,
-    startDate: new Date().toISOString(),
-    endDate: null,
-    summary: "Automatically Created Enrollment",
-    frequency: "weekly",
-  };
+  const meetings = await getMeetings({ omit: [SHAREABLE_MEETING_NAME] });
+  if (!meetings) throw new Error("unable to load Zoom links. Please try again");
+  const meetingIds = meetings.map((meeting) => meeting.id);
+  const now = new Date();
+
+  for (const schedule of sharedHours) {
+    // If today's slot has already started, start tomorrow so the first session is next week.
+    const firstSession = new Date(await sessionTimeFromEnrollment(schedule, now.toISOString()));
+    const slot = {
+      ...schedule,
+      startDate: (firstSession < now ? addDays(now, 1) : now).toISOString(),
+      endDate: null,
+      frequency: "weekly" as const,
+    };
+    const rooms = await getAvailableEnrollmentRooms(slot, meetingIds);
+    const meetingId = meetingIds.find((id) => rooms[id]);
+    if (meetingId) {
+      return {
+        ...slot,
+        student,
+        tutor,
+        meetingId,
+        paused: false,
+        duration: 1,
+        summary: "Automatically Created Enrollment",
+      };
+    }
+  }
+
+  throw new Error("no Zoom link is free at the times you and the student share");
 };
 
 export const updatePairingMatchStatus = async (
@@ -569,8 +541,6 @@ export const updatePairingMatchStatus = async (
   status: "accepted" | "rejected",
   enrollment: Enrollment | null = null,
 ) => {
-  let autoEnrollment: Omit<Enrollment, "id" | "createdAt"> | null = null;
-
   const { data: pmRaw, error: pmError } = await supabase
     .rpc("get_pairing_match", {
       match_id: matchId,
@@ -592,9 +562,8 @@ export const updatePairingMatchStatus = async (
     if (!studentData) throw new Error("Unable to fetch student information");
     if (!tutorData) throw new Error("Unable to fetch tutorData");
 
-    // Checked before accepting: an accepted match can't be decided again.
-    const schedule = findSharedHour(tutorData, studentData);
-    if (!schedule) throw new Error("no one-hour time works for both the tutor and the student");
+    // Before accepting, so a match with no workable time or Zoom link stays pending.
+    const autoEnrollment = await getAutomaticEnrollment(tutorData, studentData);
 
     const acceptUpdate = await supabase
       .from("pairing_matches")
@@ -603,7 +572,7 @@ export const updatePairingMatchStatus = async (
       .eq("tutor_id", profileId);
     if (acceptUpdate.error) {
       console.error(acceptUpdate.error);
-      return;
+      throw new Error("unable to update the match");
     }
 
     // create new unique student tutor pairing
@@ -615,48 +584,41 @@ export const updatePairingMatchStatus = async (
     ]);
 
     const createdPairingError = createdPairingResult.error;
-    if (createdPairingError) {
-      if (createdPairingError?.code === "23505") {
-        throw new Error("student - tutor pairing already exists");
-      }
-      console.error(createdPairingResult.error);
-      throw new Error("failed to create pairings");
-      return;
+    if (createdPairingError?.code === "23505") {
+      throw new Error("student - tutor pairing already exists");
     }
 
-    autoEnrollment = await getAutomaticEnrollment(tutorData, studentData, schedule);
-    if (!autoEnrollment) throw new Error("Unable to find a free meeting link");
-    await addEnrollment(autoEnrollment, true);
-
-    const meetingData: Meeting | null = await getMeeting(autoEnrollment.meetingId);
-
-    if (!meetingData) throw new Error("Unable to get meeting information");
-
-    const emailData: PairingConfirmationEmailProps = {
-      student: studentData,
-      tutor: tutorData,
-      startDate: autoEnrollment.startDate,
-      availability: schedule,
-      meeting: meetingData,
-    };
-
     try {
+      if (createdPairingError) throw createdPairingError;
+      await addEnrollment(autoEnrollment, true);
+
+      const meetingData: Meeting | null = await getMeeting(autoEnrollment.meetingId);
+      if (!meetingData) throw new Error("Unable to get meeting information");
+
+      const emailData: PairingConfirmationEmailProps = {
+        student: studentData,
+        tutor: tutorData,
+        startDate: await sessionTimeFromEnrollment(autoEnrollment, autoEnrollment.startDate),
+        availability: {
+          day: autoEnrollment.day,
+          startTime: autoEnrollment.startTime,
+          endTime: autoEnrollment.endTime,
+        },
+        meeting: meetingData,
+      };
       await sendStudentPairingConfirmationEmail(emailData, studentData.email);
       await sendTutorPairingConfirmationEmail(emailData, tutorData.email);
     } catch (error) {
-      //rollback if error. removeEnrollment also removes the first session addEnrollment created.
-      const { data: createdEnrollments } = await supabase
-        .from("Enrollments")
-        .select("id")
-        .eq("tutor_id", tutor.id)
-        .eq("student_id", student.id);
-
-      await Promise.all(
-        (createdEnrollments ?? []).map((enrollment) => removeEnrollment(enrollment.id)),
-      );
-
-      await deletePairingServer(tutor.id, student.id);
+      console.error("Unable to finish accepting the pairing", error);
+      try {
+        await undoPairingAcceptance(matchId);
+      } catch (undoError) {
+        console.error("Unable to undo the pairing", undoError);
+        throw new Error("the pairing was only partly set up. Please contact an admin");
+      }
+      throw new Error("the pairing could not be set up. Please try again");
     }
+
     // Replace the fetch with:
 
     const log = await supabase.from("pairing_logs").insert([

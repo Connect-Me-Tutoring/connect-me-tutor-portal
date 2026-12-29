@@ -83,7 +83,7 @@ export default function ForgotPasswordPage() {
         if (outcome.waitSeconds) setResendAfter(Date.now() + outcome.waitSeconds * 1000);
         toast(otpSendErrorMessage(outcome)!);
       } else {
-        toast.success("If an account exists for that email, we've sent a 6-digit code.");
+        toast.success("If an account exists for that email, we've sent an 8-digit code.");
       }
     } catch (error) {
       setErrorMessage(sendCodeErrorMessage(error));
@@ -195,7 +195,7 @@ export default function ForgotPasswordPage() {
                             <FormControl>
                               <Input
                                 type="text"
-                                placeholder="Enter your 6-digit code"
+                                placeholder="Enter your 8-digit code"
                                 inputMode="numeric"
                                 autoComplete="one-time-code"
                                 disabled={isLoading}

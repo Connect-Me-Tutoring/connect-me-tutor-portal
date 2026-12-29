@@ -16,7 +16,7 @@ export interface SignupInviteEmailProps {
   resetPasswordUrl: string;
   firstName?: string | null;
   /**
-   * 6-digit code, when Auth sent this as the reply to a login or forgot-password
+   * 8-digit code, when Auth sent this as the reply to a login or forgot-password
    * code request from an account that isn't confirmed yet. Those pages ask for a code.
    */
   code?: string | null;

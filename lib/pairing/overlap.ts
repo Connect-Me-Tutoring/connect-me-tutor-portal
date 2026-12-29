@@ -71,25 +71,20 @@ function minutesToTime(minutes: number): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/**
- * A profile's availability converted from its own time zone (Profiles.timezone) to Eastern,
- * the zone enrollments are scheduled in. The day rolls over with the time: Monday 10 PM to
- * 11 PM Pacific is Tuesday 1 AM to 2 AM. Uses the offsets in effect at `at`.
- *
- * Slots crossing midnight are split at 23:59, and pieces that touch are merged. An end
- * before the start means the next day. Unknown zones are treated as Eastern.
- */
-export function toEasternAvailability(
+/** Minutes from Monday 00:00 Eastern. `end` can pass the end of the week. */
+type WeekInterval = { start: number; end: number };
+
+/** Availability as merged Eastern intervals that keep running across midnight. */
+function toEasternIntervals(
   availability: unknown,
   timeZone: string | null | undefined,
-  at: Date = new Date(),
-): AvailabilitySlot[] {
+  at: Date,
+): WeekInterval[] {
   const shiftMs =
     getTimezoneOffset(EASTERN_TIMEZONE, at) - getTimezoneOffset(timeZone || EASTERN_TIMEZONE, at);
   const shift = Number.isNaN(shiftMs) ? 0 : shiftMs / 60_000;
 
-  // Minutes from midnight of `day`, an index into DAYS_OF_WEEK.
-  const pieces: { day: number; start: number; end: number }[] = [];
+  const intervals: WeekInterval[] = [];
   for (const slot of normalizeAvailability(availability)) {
     const dayName = slot.day.trim().toLowerCase();
     const dayIndex = DAYS_OF_WEEK.findIndex((name) => name.toLowerCase() === dayName);
@@ -97,38 +92,74 @@ export function toEasternAvailability(
       continue;
     }
     const startTime = parseTimeToMinutes(slot.startTime);
-    const length =
-      (parseTimeToMinutes(slot.endTime) - startTime + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-    if (length === 0) continue;
+    let endTime = parseTimeToMinutes(slot.endTime);
+    if (endTime === startTime) continue;
+    // The editors can't enter 24:00, so 23:59 means midnight.
+    if (endTime === MINUTES_PER_DAY - 1) endTime = MINUTES_PER_DAY;
+    if (endTime < startTime) endTime += MINUTES_PER_DAY;
 
-    const weekStart =
+    const start =
       (dayIndex * MINUTES_PER_DAY + startTime + shift + MINUTES_PER_WEEK) % MINUTES_PER_WEEK;
-    const day = Math.floor(weekStart / MINUTES_PER_DAY);
-    const start = weekStart % MINUTES_PER_DAY;
-    const end = start + length;
-    pieces.push({ day, start, end: Math.min(end, MINUTES_PER_DAY) });
-    if (end > MINUTES_PER_DAY) {
-      pieces.push({ day: (day + 1) % 7, start: 0, end: end - MINUTES_PER_DAY });
-    }
+    intervals.push({ start, end: start + endTime - startTime });
   }
-  pieces.sort((a, b) => a.day - b.day || a.start - b.start);
+  intervals.sort((a, b) => a.start - b.start);
 
-  const merged: typeof pieces = [];
-  for (const piece of pieces) {
+  const merged: WeekInterval[] = [];
+  for (const interval of intervals) {
     const last = merged.at(-1);
-    // A one-minute gap counts as touching: "all day" is stored as 00:00-23:59.
-    if (last && last.day === piece.day && piece.start <= last.end + 1) {
-      last.end = Math.max(last.end, piece.end);
-    } else {
-      merged.push(piece);
-    }
+    if (last && interval.start <= last.end) last.end = Math.max(last.end, interval.end);
+    else merged.push(interval);
   }
+  // Join what runs past Sunday midnight to the Monday it reaches.
+  while (merged.length > 1 && merged[0].start + MINUTES_PER_WEEK <= merged.at(-1)!.end) {
+    const last = merged.at(-1)!;
+    last.end = Math.max(last.end, merged.shift()!.end + MINUTES_PER_WEEK);
+  }
+  // Always available: twice around, so an hour across the end of the week still fits inside.
+  if (merged.length === 1 && merged[0].end - merged[0].start >= MINUTES_PER_WEEK) {
+    return [{ start: 0, end: 2 * MINUTES_PER_WEEK }];
+  }
+  return merged;
+}
 
-  return merged.map(({ day, start, end }) => ({
-    day: DAYS_OF_WEEK[day],
-    startTime: minutesToTime(start),
-    endTime: minutesToTime(Math.min(end, MINUTES_PER_DAY - 1)),
-  }));
+/** Cuts an interval at each midnight, covering a week at most; `day` is an index into DAYS_OF_WEEK. */
+function splitByDay({ start, end }: WeekInterval) {
+  const pieces: { day: number; start: number; end: number }[] = [];
+  const stop = Math.min(end, start + MINUTES_PER_WEEK);
+  for (let from = start; from < stop;) {
+    const midnight = (Math.floor(from / MINUTES_PER_DAY) + 1) * MINUTES_PER_DAY;
+    const to = Math.min(stop, midnight);
+    pieces.push({
+      day: Math.floor(from / MINUTES_PER_DAY) % 7,
+      start: from % MINUTES_PER_DAY,
+      end: to - (midnight - MINUTES_PER_DAY),
+    });
+    from = to;
+  }
+  return pieces;
+}
+
+/**
+ * A profile's availability converted from its own time zone (Profiles.timezone) to Eastern,
+ * the zone enrollments are scheduled in. The day rolls over with the time: Monday 10 PM to
+ * 11 PM Pacific is Tuesday 1 AM to 2 AM. Uses the offsets in effect at `at`.
+ *
+ * Slots that touch are merged, then split at midnight, shown as 23:59. An end before the
+ * start means the next day. Unknown zones are treated as Eastern.
+ */
+export function toEasternAvailability(
+  availability: unknown,
+  timeZone: string | null | undefined,
+  at: Date = new Date(),
+): AvailabilitySlot[] {
+  return toEasternIntervals(availability, timeZone, at)
+    .flatMap(splitByDay)
+    .sort((a, b) => a.day - b.day || a.start - b.start)
+    .map(({ day, start, end }) => ({
+      day: DAYS_OF_WEEK[day],
+      startTime: minutesToTime(start),
+      endTime: minutesToTime(Math.min(end, MINUTES_PER_DAY - 1)),
+    }));
 }
 
 function rangesOverlap(
@@ -178,28 +209,45 @@ export function computeOverlappingAvailabilitySlots(
 type AvailabilityOwner = { availability: unknown; timeZone?: string | null };
 
 /**
- * A one-hour Eastern slot, within a single day, when both people are available: the hour
- * nearest the middle of their first long enough overlap, or null when there is none.
+ * One-hour Eastern slots when both people are available, Monday first: for each day of each
+ * overlap, the hour nearest its middle. An overlap with a whole hour only across midnight
+ * gives that hour, listed under the day it starts and ending the next day.
  */
-export function findSharedHour(
+export function findSharedHours(
   a: AvailabilityOwner,
   b: AvailabilityOwner,
-): AvailabilitySlot | null {
-  const overlaps = computeOverlappingAvailabilitySlots(
-    toEasternAvailability(a.availability, a.timeZone),
-    toEasternAvailability(b.availability, b.timeZone),
-    Infinity,
-  );
-  for (const { day, startTime, endTime } of overlaps) {
-    const from = parseTimeToMinutes(startTime);
-    const to = parseTimeToMinutes(endTime);
-    if (to - from < 60) continue;
+  at: Date = new Date(),
+): AvailabilitySlot[] {
+  const intervalsA = toEasternIntervals(a.availability, a.timeZone, at);
+  const intervalsB = toEasternIntervals(b.availability, b.timeZone, at);
+  const hours = new Set<number>();
 
-    const middleHour = Math.floor((from + to) / 2 / 60) * 60;
-    const start = middleHour >= from && middleHour + 60 <= to ? middleHour : from;
-    return { day, startTime: minutesToTime(start), endTime: minutesToTime(start + 60) };
+  for (const x of intervalsA) {
+    for (const y of intervalsB) {
+      // Either one may run into the next week.
+      for (const offset of [-MINUTES_PER_WEEK, 0, MINUTES_PER_WEEK]) {
+        const start = Math.max(x.start, y.start + offset);
+        const end = Math.min(x.end, y.end + offset);
+        if (end - start < 60) continue;
+
+        const days = splitByDay({ start, end }).filter((piece) => piece.end - piece.start >= 60);
+        for (const piece of days) {
+          const middle = Math.floor((piece.start + piece.end) / 2 / 60) * 60;
+          const fits = middle >= piece.start && middle + 60 <= piece.end;
+          hours.add(piece.day * MINUTES_PER_DAY + (fits ? middle : piece.start));
+        }
+        if (days.length === 0) hours.add(start % MINUTES_PER_WEEK);
+      }
+    }
   }
-  return null;
+
+  return [...hours]
+    .sort((x, y) => x - y)
+    .map((start) => ({
+      day: DAYS_OF_WEEK[Math.floor(start / MINUTES_PER_DAY)],
+      startTime: minutesToTime(start % MINUTES_PER_DAY),
+      endTime: minutesToTime((start + 60) % MINUTES_PER_DAY),
+    }));
 }
 
 function slotKey(s: AvailabilitySlot): string {

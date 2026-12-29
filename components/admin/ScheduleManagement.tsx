@@ -23,7 +23,7 @@ import {
   previousDay,
   getDay,
 } from "date-fns";
-import { toZonedTime } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { cn, getEasternWeekBounds } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -74,7 +74,7 @@ import {
 import { addHours, areIntervalsOverlapping } from "date-fns";
 
 import { getAllSessions } from "@/lib/actions/session/client.actions";
-import { addSessions } from "@/lib/actions/session/client.actions";
+import { generateSessionsForAdmin } from "@/lib/actions/session/server.actions";
 import { getProfileWithProfileId } from "@/lib/actions/user/client.actions";
 import { toast, Toaster } from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
@@ -434,6 +434,7 @@ const Schedule = () => {
   const checkMeetingAvailabilites = async (session: Session) => {
     try {
       setIsCheckingMeetingAvailability(true);
+      setMeetingAvailabilityMap({});
       const updatedMeetingAvailability = await checkAvailableMeeting(session, meetings);
       setMeetingAvailabilityMap(updatedMeetingAvailability);
     } catch (error) {
@@ -445,12 +446,18 @@ const Schedule = () => {
   };
 
   const updateWeekMutation = useMutation({
-    mutationFn: ({ enrollments }: { enrollments: Enrollment[] }) =>
-      addSessions(weekStart, weekEnd, enrollments, sessions),
+    mutationFn: () => generateSessionsForAdmin(weekStart, weekEnd),
     onMutate: async () => {},
     onSuccess: (newSessions: Session[]) => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // broad invalidation catches any date range
       toast.success(`${newSessions.length} new sessions added successfully`);
+      const withoutLink = newSessions.filter((session) => !session.meeting).length;
+      if (withoutLink > 0) {
+        toast.error(
+          `${withoutLink} of them need a Zoom link: their usual link was already booked. Look for "No link" on the calendar.`,
+          { duration: 10000 },
+        );
+      }
     },
     onError: (error: any, _, context) => {
       error?.digest === "4161161223"
@@ -459,16 +466,7 @@ const Schedule = () => {
     },
     onSettled: () => {},
   });
-  // refetch enrollments first so deleted ones dont spawn sessions
-  const handleUpdateWeek = async () => {
-    const freshEnrollments =
-      (await queryClient.fetchQuery({
-        queryKey: ["enrollments", weekEnd],
-        queryFn: () => getAllActiveEnrollments(weekEnd),
-      })) ?? [];
-
-    updateWeekMutation.mutate({ enrollments: freshEnrollments });
-  };
+  const handleUpdateWeek = () => updateWeekMutation.mutate();
 
   // groups sessions by day key so cells just do a map lookup
   const sessionsByDay = useMemo(() => {
@@ -658,9 +656,11 @@ const Schedule = () => {
               ? "bg-orange-100 border-l-4 border-l-orange-500 text-orange-900"
               : session.status === "Unconfirmed"
                 ? "bg-amber-100 border-l-4 border-l-amber-500 text-amber-900"
-                : session.isStandalone == true
-                  ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
-                  : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
+                : session.status === "Hour Revoked"
+                  ? "bg-rose-100 border-l-4 border-l-rose-700 text-rose-900"
+                  : session.isStandalone == true
+                    ? "bg-purple-100 border-l-4 border-l-purple-500 text-purple-900"
+                    : "bg-blue-100 border-l-4 border-l-blue-500 text-blue-900",
       )}
     >
       <div className="flex items-center justify-between gap-1">
@@ -735,6 +735,7 @@ const Schedule = () => {
                   { color: "bg-red-500", label: "Cancelled" },
                   { color: "bg-orange-500", label: "No-show" },
                   { color: "bg-amber-500", label: "Unconfirmed" },
+                  { color: "bg-rose-700", label: "Hour removed" },
                   { color: "bg-blue-500", label: "Active" },
                   { color: "bg-purple-500", label: "Standalone" },
                 ].map(({ color, label }) => (
@@ -906,6 +907,7 @@ const Schedule = () => {
                                   <SelectItem
                                     key={meeting.id}
                                     value={meeting.id}
+                                    disabled={!meetingAvailabilityMap[meeting.id]}
                                     className="flex items-center justify-between"
                                   >
                                     <span>{meeting.name}</span>
@@ -947,7 +949,8 @@ const Schedule = () => {
                           disabled={
                             isCheckingMeetingAvailability ||
                             !newSession.duration ||
-                            !newSession.meeting?.id
+                            !newSession.meeting?.id ||
+                            !meetingAvailabilityMap[newSession.meeting.id]
                           }
                           className="bg-connect-me-blue-3"
                         >
@@ -1165,14 +1168,24 @@ const Schedule = () => {
                                         ? "bg-orange-100 text-orange-800 font-medium"
                                         : session.status === "Unconfirmed"
                                           ? "bg-amber-100 text-amber-800"
-                                          : session.isStandalone
-                                            ? "bg-purple-100 text-purple-800"
-                                            : "bg-blue-100 text-blue-800",
+                                          : session.status === "Hour Revoked"
+                                            ? "bg-rose-100 text-rose-900"
+                                            : session.isStandalone
+                                              ? "bg-purple-100 text-purple-800"
+                                              : "bg-blue-100 text-blue-800",
                                 )}
                               >
                                 <span className="truncate">
                                   {session.tutor?.firstName} / {session.student?.firstName}
                                 </span>
+                                {session.status === "Active" && !session.meeting && (
+                                  <span
+                                    title="No Zoom link: its usual link was already booked"
+                                    className="shrink-0 text-[8px] font-bold px-1 rounded bg-destructive text-destructive-foreground"
+                                  >
+                                    No link
+                                  </span>
+                                )}
                                 {session.isFirstSession && (
                                   <span
                                     title="First Session"
@@ -1214,7 +1227,12 @@ const Schedule = () => {
                   <Select
                     value={selectedSession?.status}
                     onValueChange={(
-                      value: "Active" | "Complete" | "Cancelled" | "Student Did Not Attend",
+                      value:
+                        | "Active"
+                        | "Complete"
+                        | "Cancelled"
+                        | "Student Did Not Attend"
+                        | "Hour Revoked",
                     ) => {
                       if (value && selectedSession) {
                         setSelectedSession({
@@ -1232,6 +1250,11 @@ const Schedule = () => {
                       <SelectItem value="Complete">Complete</SelectItem>
                       <SelectItem value="Cancelled">Cancelled</SelectItem>
                       <SelectItem value="Student Did Not Attend">Student Did Not Attend</SelectItem>
+                      {/* Set only by a spot check; listed so the current value shows. Use
+                          Restore hour on the Tickets → Spot Check tab to give it back. */}
+                      <SelectItem value="Hour Revoked" disabled>
+                        Hour removed (spot check)
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1300,17 +1323,21 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Date</Label>
+                  <Label htmlFor="edit-session-date">Date (ET)</Label>
                   <Input
+                    id="edit-session-date"
                     type="datetime-local"
-                    defaultValue={format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")}
+                    defaultValue={formatInTimeZone(
+                      selectedSession.date,
+                      EASTERN_TIMEZONE,
+                      "yyyy-MM-dd'T'HH:mm",
+                    )}
                     onBlur={(e) => {
-                      const scheduledDate = new Date(e.target.value);
-                      setSelectedSession({
-                        ...selectedSession,
-                        date: scheduledDate.toISOString(),
-                      });
-                      checkMeetingAvailabilites(selectedSession as Session);
+                      const scheduledDate = fromZonedTime(e.target.value, EASTERN_TIMEZONE);
+                      if (!isValid(scheduledDate)) return;
+                      const updated = { ...selectedSession, date: scheduledDate.toISOString() };
+                      setSelectedSession(updated);
+                      checkMeetingAvailabilites(updated as Session);
                     }}
                   />
                 </div>
@@ -1343,6 +1370,10 @@ const Schedule = () => {
                   <Label>Meeting</Label>
                   <Select
                     value={selectedSession?.meeting?.id || ""}
+                    onOpenChange={(open) => {
+                      if (open && selectedSession)
+                        checkMeetingAvailabilites(selectedSession as Session);
+                    }}
                     onValueChange={async (value) =>
                       setSelectedSession({
                         ...selectedSession,
@@ -1360,6 +1391,7 @@ const Schedule = () => {
                         <SelectItem
                           key={meeting.id}
                           value={meeting.id}
+                          disabled={!meetingAvailabilityMap[meeting.id]}
                           className="flex items-center justify-between"
                         >
                           <span>{meeting.name}</span>
@@ -1413,6 +1445,8 @@ const Schedule = () => {
                   if (selectedSession.status === "Student Did Not Attend")
                     sefFlags.push("student did not attend");
                   if (selectedSession.status === "Unconfirmed") sefFlags.push("unconfirmed");
+                  if (selectedSession.status === "Hour Revoked")
+                    sefFlags.push("hour removed by spot check");
                   let sefReasonText = rawSef ?? "";
                   if (rawSef && rawSef.trim().startsWith("{")) {
                     try {

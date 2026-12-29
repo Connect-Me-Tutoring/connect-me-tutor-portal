@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeOverlappingAvailabilitySlots,
-  findSharedHour,
+  findSharedHours,
   toEasternAvailability,
 } from "./overlap";
 
@@ -96,26 +96,74 @@ describe("toEasternAvailability", () => {
   });
 });
 
-describe("findSharedHour", () => {
-  const shared = (timeZone: string, startTime: string, endTime: string) => {
-    const person = { availability: [slot("Wednesday", startTime, endTime)], timeZone };
-    return findSharedHour(person, person);
+describe("findSharedHours", () => {
+  const person = (timeZone: string, ...availability: ReturnType<typeof slot>[]) => ({
+    availability,
+    timeZone,
+  });
+  const shared = (timeZone: string, startTime: string, endTime: string, day = "Wednesday") => {
+    const both = person(timeZone, slot(day, startTime, endTime));
+    return findSharedHours(both, both, WINTER);
   };
 
   it("picks the hour in the middle of the overlap", () => {
-    expect(shared("America/New_York", "09:00", "17:00")).toEqual(
+    expect(shared("America/New_York", "09:00", "17:00")).toEqual([
       slot("Wednesday", "13:00", "14:00"),
-    );
+    ]);
   });
 
   it("stays inside an overlap that isn't on the hour", () => {
-    expect(shared("America/New_York", "09:30", "10:30")).toEqual(
+    expect(shared("America/New_York", "09:30", "10:30")).toEqual([
       slot("Wednesday", "09:30", "10:30"),
-    );
+    ]);
   });
 
-  it("returns null when no single day has a whole hour", () => {
-    expect(shared("America/New_York", "09:00", "09:45")).toBeNull();
-    expect(shared("America/New_York", "23:15", "00:45")).toBeNull();
+  it("offers one hour per shared day, Monday first", () => {
+    const week = person(
+      "America/New_York",
+      slot("Friday", "00:00", "23:59"),
+      slot("Monday", "15:00", "18:00"),
+      slot("Thursday", "00:00", "23:59"),
+    );
+    expect(findSharedHours(week, week, WINTER)).toEqual([
+      slot("Monday", "16:00", "17:00"),
+      slot("Thursday", "12:00", "13:00"),
+      slot("Friday", "12:00", "13:00"),
+    ]);
+  });
+
+  it.each([
+    ["ends at Eastern midnight", "20:00", "21:00", slot("Monday", "23:00", "00:00")],
+    ["crosses Eastern midnight", "20:30", "21:30", slot("Monday", "23:30", "00:30")],
+    ["starts at Eastern midnight", "21:00", "22:00", slot("Tuesday", "00:00", "01:00")],
+  ])("finds a Pacific hour that %s", (_label, startTime, endTime, expected) => {
+    expect(shared("America/Los_Angeles", startTime, endTime, "Monday")).toEqual([expected]);
+  });
+
+  it("finds an hour across the end of the week", () => {
+    expect(shared("America/Los_Angeles", "20:30", "21:30", "Sunday")).toEqual([
+      slot("Sunday", "23:30", "00:30"),
+    ]);
+    const always = person(
+      "America/New_York",
+      ...["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) =>
+        slot(day, "00:00", "23:59"),
+      ),
+    );
+    const sunday = person("America/Los_Angeles", slot("Sunday", "20:30", "21:30"));
+    const expected = [slot("Sunday", "23:30", "00:30")];
+    expect(findSharedHours(always, sunday, WINTER)).toEqual(expected);
+    expect(findSharedHours(sunday, always, WINTER)).toEqual(expected);
+  });
+
+  it("returns nothing when there is no whole hour in common", () => {
+    expect(shared("America/New_York", "09:00", "09:45")).toEqual([]);
+    expect(
+      findSharedHours(
+        person("America/New_York", slot("Monday", "20:00", "21:00")),
+        person("America/Los_Angeles", slot("Monday", "20:00", "21:00")),
+        WINTER,
+      ),
+    ).toEqual([]);
   });
 });

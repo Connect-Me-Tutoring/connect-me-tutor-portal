@@ -21,7 +21,10 @@ const mockFrom = vi.fn((table: string) => {
     "lte",
     "not",
     "limit",
+    "order",
+    "range",
     "maybeSingle",
+    "single",
     "throwOnError",
   ]) {
     builder[method] = vi.fn((...args: unknown[]) => {
@@ -40,6 +43,10 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const { assertRoomFreeForEnrollment, assertRoomFreeForSession, ROOM_TAKEN_MESSAGE } =
   await import("../meeting/room-conflicts.server");
+
+const { weeklySlotsOverlap, recurringSlotOverlap } = await import("../meeting/occupancy.server");
+
+const { getEnrollmentSessionUpdates } = await import("../meeting/enrollment-sessions.server");
 
 const ROOM = "room-1";
 const queue = (table: string, ...data: unknown[]) => {
@@ -66,7 +73,42 @@ beforeEach(() => {
   calls.length = 0;
 });
 
+describe("weeklySlotsOverlap", () => {
+  const late = { day: "Saturday", startTime: "23:30", endTime: "00:30" };
+  const early = { day: "Sunday", startTime: "00:00", endTime: "01:00" };
+
+  it("checks both sides of midnight across the week boundary", () => {
+    expect(weeklySlotsOverlap(late, early)).toBe(true);
+    expect(weeklySlotsOverlap(early, late)).toBe(true);
+    expect(weeklySlotsOverlap({ ...late, day: "Monday" }, { ...early, day: "Tuesday" })).toBe(true);
+  });
+
+  it("allows adjacent bookings ending at or after midnight", () => {
+    expect(weeklySlotsOverlap(late, { ...early, startTime: "00:30" })).toBe(false);
+    expect(weeklySlotsOverlap({ ...late, endTime: "00:00" }, early)).toBe(false);
+  });
+
+  it("matches biweekly occurrences on their own side of midnight", () => {
+    const from = new Date("2026-10-01T04:00:00Z");
+    const saturday = { ...late, frequency: "biweekly", startDate: "2026-10-03T04:00:00Z" };
+    const sunday = { ...early, frequency: "biweekly", startDate: "2026-10-04T04:00:00Z" };
+    expect(recurringSlotOverlap(saturday, sunday, from)).toBe(true);
+    expect(
+      recurringSlotOverlap(saturday, { ...sunday, startDate: "2026-10-11T04:00:00Z" }, from),
+    ).toBe(false);
+    expect(
+      recurringSlotOverlap({ ...saturday, endDate: "2026-10-02T04:00:00Z" }, sunday, from),
+    ).toBe(false);
+  });
+});
+
 describe("assertRoomFreeForEnrollment", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-01T04:00:00.000Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
   const slot = { meetingId: ROOM, day: "Monday", startTime: "16:00", endTime: "17:00" };
 
   it("rejects a slot that overlaps another enrollment in the room", async () => {
@@ -207,7 +249,7 @@ describe("assertRoomFreeForEnrollment", () => {
           ["eq", ["meeting_id", ROOM]],
           ["not", ["status", "in", "(Cancelled,Rescheduled)"]],
           // Look-back from the start date so a session already running at that time counts.
-          ["gte", ["date", "2026-11-15T17:00:00.000Z"]],
+          ["gte", ["date", "2026-11-15T05:00:00.000Z"]],
         ]),
       );
     });
@@ -221,6 +263,21 @@ describe("assertRoomFreeForEnrollment", () => {
         expect.arrayContaining([["lte", ["date", "2026-12-19T05:00:00.000Z"]]]),
       );
     });
+  });
+
+  it("counts concrete sessions on the dates a recurring enrollment meets", async () => {
+    room("Zoom Link B");
+    queue("Sessions", [
+      {
+        id: "session",
+        meeting_id: ROOM,
+        date: "2026-10-05T20:30:00.000Z",
+        duration: 1,
+        enrollment_id: null,
+        is_standalone: true,
+      },
+    ]);
+    await expect(assertRoomFreeForEnrollment(slot)).rejects.toThrow(ROOM_TAKEN_MESSAGE);
   });
 
   it("never blocks the shared HQ room", async () => {
@@ -277,6 +334,24 @@ describe("assertRoomFreeForSession", () => {
     ]);
 
     await expect(assertRoomFreeForSession(slot)).rejects.toThrow(ROOM_TAKEN_MESSAGE);
+  });
+
+  it("checks Saturday reservations against Sunday sessions in the previous Eastern week", async () => {
+    room("Zoom Link B");
+    queue("Enrollments", [
+      enrollmentRow({ day: "Saturday", start_time: "23:30:00", end_time: "00:30:00" }),
+    ]);
+    await expect(
+      assertRoomFreeForSession({
+        meetingId: ROOM,
+        date: "2026-11-01T04:00:00.000Z",
+        durationHours: 1,
+      }),
+    ).rejects.toThrow(ROOM_TAKEN_MESSAGE);
+    expect(calls.filter((c) => c.table === "Sessions")[1].chain).toContainEqual([
+      "gte",
+      ["date", "2026-10-25T04:00:00.000Z"],
+    ]);
   });
 
   it("excludes the session being rescheduled and cancelled sessions", async () => {
@@ -346,5 +421,79 @@ describe("assertRoomFreeForSession", () => {
 
     await expect(assertRoomFreeForSession(slot)).resolves.toBeUndefined();
     expect(calls.map((c) => c.table)).toEqual(["Meetings"]);
+  });
+});
+
+describe("enrollment room changes", () => {
+  const slot = { meetingId: ROOM, day: "Tuesday", startTime: "16:00", endTime: "17:00" };
+  const movedDate = "2026-10-29T23:15:00.000Z";
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-01T04:00:00.000Z"));
+    queue("Enrollments", {
+      meetingId: "old-room",
+      day: "Monday",
+      start_time: "16:00:00",
+      duration: 1,
+    });
+    queue("Sessions", [
+      { id: "regular", date: "2026-10-26T20:00:00.000Z", duration: 1, meeting_id: "old-room" },
+      { id: "moved", date: movedDate, duration: 0.5, meeting_id: "old-room" },
+    ]);
+    room("Zoom Link B");
+    room("Zoom Link B");
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("moves a rescheduled session to the new room while keeping its time and duration", async () => {
+    await expect(getEnrollmentSessionUpdates("enrollment", slot)).resolves.toMatchObject([
+      { id: "regular", date: "2026-10-27T20:00:00.000Z", duration: 1, meeting_id: ROOM },
+      { id: "moved", date: movedDate, duration: 0.5, meeting_id: ROOM },
+    ]);
+  });
+
+  it("keeps a link chosen for a rescheduled session, and gives linkless ones the new room", async () => {
+    results.Sessions = [];
+    queue("Sessions", [
+      { id: "picked", date: movedDate, duration: 1, meeting_id: "room-9" },
+      { id: "no-link", date: "2026-11-05T23:15:00.000Z", duration: 1, meeting_id: null },
+    ]);
+    const updates = await getEnrollmentSessionUpdates("enrollment", slot);
+    expect(updates).toMatchObject([{ id: "no-link", meeting_id: ROOM }]);
+  });
+
+  it("doesn't wipe session links when an enrollment without a link is saved", async () => {
+    results.Enrollments = [];
+    queue("Enrollments", {
+      meetingId: null,
+      day: "Tuesday",
+      start_time: "16:00:00",
+      duration: 1,
+    });
+    // The form's value for "no link" is an empty string.
+    await expect(
+      getEnrollmentSessionUpdates("enrollment", { ...slot, meetingId: "" }),
+    ).resolves.toEqual([]);
+  });
+
+  it("rejects the room change if the rescheduled time is already booked in that room", async () => {
+    queue(
+      "Sessions",
+      [],
+      [
+        {
+          id: "conflict",
+          date: movedDate,
+          duration: 1,
+          meeting_id: ROOM,
+          is_standalone: true,
+          enrollment_id: null,
+        },
+      ],
+    );
+    await expect(getEnrollmentSessionUpdates("enrollment", slot)).rejects.toThrow(
+      ROOM_TAKEN_MESSAGE,
+    );
   });
 });
