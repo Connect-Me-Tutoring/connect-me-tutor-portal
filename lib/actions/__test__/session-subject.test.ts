@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { submitSessionExitForm, undoSessionExitForm } from "@/lib/actions/tutor/actions";
 
-const { requireAccess, update, savedRow, logEvent } = vi.hoisted(() => ({
+const { requireAccess, update, savedRow, logEvent, openTicket } = vi.hoisted(() => ({
+  openTicket: vi.fn(),
   requireAccess: vi.fn(),
   update: vi.fn(),
   logEvent: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/lib/actions/auth/authz.server", () => ({
   requireTutorProfileAccess: vi.fn(),
 }));
 vi.mock("@/lib/email/session-reminders", () => ({ removeSessionReminders: vi.fn() }));
+vi.mock("@/lib/tickets/server", () => ({ openSessionConcernTicket: openTicket }));
 vi.mock("@/lib/posthog", () => ({ logError: vi.fn(), logEvent }));
 
 const input = {
@@ -115,6 +117,59 @@ describe("session subject persistence", () => {
   it("does not log a concern problem when there was none", async () => {
     await submitSessionExitForm({ ...input, isQuestionOrConcern: true });
     expect(logEvent).not.toHaveBeenCalled();
+  });
+
+  describe("technical concerns", () => {
+    const technical = { ...input, isQuestionOrConcern: true, category: "technical" };
+    const alreadyComplete = (row: object) => {
+      builder.maybeSingle
+        .mockResolvedValueOnce({ data: null, error: null })
+        .mockResolvedValueOnce({ data: { ...savedRow, ...row }, error: null });
+      const select = vi.fn().mockReturnValue(builder);
+      requireAccess.mockResolvedValue({ from: vi.fn().mockReturnValue({ update, select }) });
+    };
+
+    it("opens a ticket for the saved session", async () => {
+      const result = await submitSessionExitForm(technical);
+      expect(result).toMatchObject({ ok: true });
+      expect(result).not.toHaveProperty("concernNotSent");
+      expect(openTicket).toHaveBeenCalledOnce();
+      expect(openTicket.mock.calls[0][0]).toMatchObject({ id: "session-1" });
+      expect(openTicket.mock.calls[0][1]).toBe(input.notes);
+    });
+
+    it("opens no ticket for other categories, plain notes, or a failed save", async () => {
+      await submitSessionExitForm({ ...technical, category: "urgent" });
+      await submitSessionExitForm({ ...technical, isQuestionOrConcern: false });
+      builder.maybeSingle.mockResolvedValueOnce({ data: null, error: new Error("db down") });
+      await submitSessionExitForm(technical);
+      expect(openTicket).not.toHaveBeenCalled();
+    });
+
+    it("keeps the saved form and reports the concern when the ticket fails", async () => {
+      openTicket.mockRejectedValueOnce(new Error("db down"));
+      await expect(submitSessionExitForm(technical)).resolves.toMatchObject({
+        ok: true,
+        concernNotSent: true,
+      });
+    });
+
+    it("makes sure a retried form has its ticket", async () => {
+      alreadyComplete({ is_question_or_concern: true, session_exit_form: input.notes });
+      const result = await submitSessionExitForm(technical);
+      expect(result).toMatchObject({ ok: false, reason: "already_submitted" });
+      expect(result).not.toHaveProperty("concernNotSent");
+      expect(openTicket).toHaveBeenCalledOnce();
+    });
+
+    it("opens no ticket when a different form was already saved, and says so", async () => {
+      alreadyComplete({ is_question_or_concern: false, session_exit_form: "Other notes" });
+      await expect(submitSessionExitForm(technical)).resolves.toMatchObject({
+        reason: "already_submitted",
+        concernNotSent: true,
+      });
+      expect(openTicket).not.toHaveBeenCalled();
+    });
   });
 
   it("clears the subject when undoing a submission", async () => {

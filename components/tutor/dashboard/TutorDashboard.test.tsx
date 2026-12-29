@@ -408,7 +408,7 @@ describe("SEF submission", () => {
     openAndFill();
     fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
-      target: { value: "technical" },
+      target: { value: "urgent" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Session Marked Complete"));
@@ -429,13 +429,37 @@ describe("SEF submission", () => {
     openAndFill();
     fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
-      target: { value: "technical" },
+      target: { value: "urgent" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledOnce());
     expect(fetch).toHaveBeenCalledOnce();
     expect(submitSessionExitForm.mock.calls[0][0]).not.toHaveProperty("concernDeliveryFailed");
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("sends a technical concern with the form instead of to the sheet", async () => {
+    submitSessionExitForm.mockImplementationOnce(async (input: any) => ({
+      ...savedResult(input),
+      concernNotSent: true,
+    }));
+    setup();
+    openAndFill();
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
+      target: { value: "technical" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledOnce());
+    expect(fetch).not.toHaveBeenCalled();
+    expect(submitSessionExitForm).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ isQuestionOrConcern: true, category: "technical" }),
+    );
+    // The server couldn't open the ticket, so the tutor is told.
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining("couldn't send your question or concern"),
+      expect.anything(),
+    );
   });
 
   it.each(["Complete", "Cancelled", "Student Did Not Attend"] as const)(
