@@ -25,9 +25,11 @@ vi.mock("@supabase/ssr", () => ({
   }),
 }));
 
+import { TUTOR_ORIENTATION_REQUIRED_FROM } from "@/lib/orientation/navigation";
 import { config, proxy } from "./proxy";
 
 const incompleteTutor = {
+  created_at: TUTOR_ORIENTATION_REQUIRED_FROM,
   email: "tutor@example.com",
   id: "profile-1",
   orientation_completed_at: null,
@@ -124,6 +126,20 @@ describe("orientation proxy coverage", () => {
     expect(rootResponse.headers.get("location")).toBe("http://localhost/dashboard");
   });
 
+  it("lets existing tutors into the portal without finishing orientation", async () => {
+    authenticateAs({
+      ...incompleteTutor,
+      created_at: new Date(Date.parse(TUTOR_ORIENTATION_REQUIRED_FROM) - 60_000).toISOString(),
+    });
+
+    const pageResponse = await proxy(new NextRequest("http://localhost/dashboard/my-students"));
+    const apiResponse = await proxy(new NextRequest("http://localhost/api/ai-chatbot"));
+
+    expect(pageResponse.status).toBe(200);
+    expect(pageResponse.headers.get("location")).toBeNull();
+    expect(apiResponse.status).toBe(200);
+  });
+
   it("allows completed tutors and non-tutors into the portal", async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1" } } });
     mocks.getActiveProfile
@@ -131,6 +147,7 @@ describe("orientation proxy coverage", () => {
         data: {
           profile: {
             role: "Tutor",
+            created_at: TUTOR_ORIENTATION_REQUIRED_FROM,
             orientation_completed_at: "2026-10-01T12:00:00.000Z",
           },
         },

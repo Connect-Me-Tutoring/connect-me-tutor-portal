@@ -840,6 +840,81 @@ export type Database = {
         };
         Relationships: [];
       };
+      session_transcripts: {
+        Row: {
+          attempts: number;
+          candidate_session_ids: string[];
+          created_at: string;
+          delete_requested_at: string | null;
+          download_token: string | null;
+          download_url: string | null;
+          id: string;
+          last_error: string | null;
+          match_status: string;
+          next_attempt_at: string;
+          processing_status: string;
+          recording_end: string | null;
+          recording_start: string | null;
+          session_id: string | null;
+          storage_path: string | null;
+          updated_at: string;
+          zoom_file_id: string;
+          zoom_meeting_number: string;
+          zoom_meeting_uuid: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          candidate_session_ids?: string[];
+          created_at?: string;
+          delete_requested_at?: string | null;
+          download_token?: string | null;
+          download_url?: string | null;
+          id?: string;
+          last_error?: string | null;
+          match_status: string;
+          next_attempt_at?: string;
+          processing_status?: string;
+          recording_end?: string | null;
+          recording_start?: string | null;
+          session_id?: string | null;
+          storage_path?: string | null;
+          updated_at?: string;
+          zoom_file_id: string;
+          zoom_meeting_number: string;
+          zoom_meeting_uuid: string;
+        };
+        Update: {
+          attempts?: number;
+          candidate_session_ids?: string[];
+          created_at?: string;
+          delete_requested_at?: string | null;
+          download_token?: string | null;
+          download_url?: string | null;
+          id?: string;
+          last_error?: string | null;
+          match_status?: string;
+          next_attempt_at?: string;
+          processing_status?: string;
+          recording_end?: string | null;
+          recording_start?: string | null;
+          session_id?: string | null;
+          storage_path?: string | null;
+          updated_at?: string;
+          zoom_file_id?: string;
+          zoom_meeting_number?: string;
+          zoom_meeting_uuid?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "session_transcripts_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "Sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       Sessions: {
         Row: {
           cancelled_at: string | null;

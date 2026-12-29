@@ -23,7 +23,6 @@ import { logError } from "@/lib/posthog";
 
 export const createAdminConversation = async (user_id: string) => {
   await requireSelfOrAdmin(user_id);
-  const supabase = await createClient();
 
   const createdConversationID = await fetchUserAdminConversation(user_id, false);
 
@@ -33,8 +32,11 @@ export const createAdminConversation = async (user_id: string) => {
 
   if (createdConversationID) return createdConversationID;
 
+  // The conversation_participant insert policy queries its own table, which Postgres rejects as
+  // infinite recursion for non-admins. The caller is already authorized above.
+  const admin = await createAdminClient();
   const conversationID = crypto.randomUUID();
-  const result = await supabase.from("conversations").insert([
+  const result = await admin.from("conversations").insert([
     {
       id: conversationID,
       admin_conversation: true,
@@ -51,17 +53,32 @@ export const createAdminConversation = async (user_id: string) => {
     return;
   }
 
-  const createdParticipantResult = await supabase.from("conversation_participant").insert([
+  const createdParticipantResult = await admin.from("conversation_participant").insert([
     {
       conversation_id: conversationID,
       profile_id,
     },
   ]);
 
+  if (createdParticipantResult.error) {
+    console.error(createdParticipantResult.error);
+    // Don't leave behind a conversation nobody is in.
+    await admin.from("conversations").delete().eq("id", conversationID);
+    await logError(
+      createdParticipantResult.error,
+      { action: "createAdminConversation", userId: user_id },
+      "chat_error",
+    );
+    return;
+  }
+
   return conversationID;
 };
 
-export async function fetchUserAdminConversation(userId: string, createIfNull: boolean = true) {
+export async function fetchUserAdminConversation(
+  userId: string,
+  createIfNull: boolean = true,
+): Promise<string | null> {
   await requireSelfOrAdmin(userId);
   const supabase = await createClient();
   try {
@@ -70,16 +87,38 @@ export async function fetchUserAdminConversation(userId: string, createIfNull: b
 
     const profileId = profile.id;
 
-    const { data, error } = await supabase
-      .rpc("get_client_admin_conversations", {
-        profile_id: profileId,
-      })
-      .single();
+    const { data, error } = await supabase.rpc("get_client_admin_conversations", {
+      profile_id: profileId,
+    });
+    // Don't mistake a failed lookup for "no conversation yet" and create a duplicate.
+    if (error) throw error;
 
-    const result = data as AdminConversation;
+    const conversationIds = ((data ?? []) as AdminConversation[]).map((c) => c.conversation_id);
 
-    if (result) return result.conversation_id;
-    if (createIfNull) await createAdminConversation(userId);
+    if (conversationIds.length === 1) return conversationIds[0];
+    if (conversationIds.length > 1) {
+      // Some users have duplicates: open the one in use, or the oldest if none has messages.
+      const { data: latestMessage, error: messageError } = await supabase
+        .from("messages")
+        .select("room_id")
+        .in("room_id", conversationIds)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (messageError) throw messageError;
+      if (latestMessage) return latestMessage.room_id;
+
+      const { data: oldest, error: oldestError } = await supabase
+        .from("conversations")
+        .select("id")
+        .in("id", conversationIds)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .single();
+      if (oldestError) throw oldestError;
+      return oldest.id;
+    }
+    if (createIfNull) return (await createAdminConversation(userId)) ?? null;
     return null;
   } catch (error) {
     console.error("Unable to fetch user admin conversations", error);
