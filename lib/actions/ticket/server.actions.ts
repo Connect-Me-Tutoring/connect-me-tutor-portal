@@ -1,20 +1,15 @@
 "use server";
-import React from "react";
 import { createClient } from "../../supabase/server";
 import { Table } from "../../supabase/tables";
 import { requireAdmin, requireAuthenticatedProfile } from "../auth/authz.server";
-import { sendMail } from "@/lib/email/mailer";
-import { withRetry } from "@/lib/utils";
 import { logError, logEvent } from "@/lib/posthog";
-import NewTicketNotificationEmail from "@/components/emails/tickets/new-ticket-notification";
+import { sendTicketEmail } from "@/lib/tickets/server";
 import {
-  TICKET_CATEGORY_LABELS,
   TICKET_STATUSES,
   type Ticket,
   type TicketCategory,
   type TicketStatus,
   type TicketUrgency,
-  TICKET_URGENCY_LABELS,
   ticketFormSchema,
   type TicketFormValues,
 } from "@/constants/tickets";
@@ -64,45 +59,7 @@ export async function submitTicket(input: TicketFormValues): Promise<SubmitTicke
     role: profile.role,
   });
 
-  // Until TECH_EMAIL is set, tickets keep going to operations so none are missed.
-  const teamEmail = process.env.TECH_EMAIL || process.env.OPERATIONS_EMAIL!;
-
-  try {
-    await withRetry(
-      async () => {
-        const result = await sendMail({
-          from: "Connect Me Portal <notifications@connectmego.app>",
-          // The submitter gets a receipt with the tech team cc'd.
-          // Without a contact email, fall back to notifying the tech team alone.
-          to: contactEmail || teamEmail,
-          cc: contactEmail ? [teamEmail] : undefined,
-          subject: `[Ticket][${values.urgency.toUpperCase()}] ${values.subject}`,
-          react: React.createElement(NewTicketNotificationEmail, {
-            ticketId: data.id,
-            submitterName: `${profile.firstName} ${profile.lastName}`.trim(),
-            submitterRole: profile.role,
-            contactEmail,
-            category: TICKET_CATEGORY_LABELS[values.category],
-            urgency: TICKET_URGENCY_LABELS[values.urgency].label,
-            subject: values.subject,
-            description: values.description,
-            pageUrl: values.pageUrl,
-          }),
-        });
-        if (result.error) throw result.error;
-        return result;
-      },
-      {
-        onRetry: async (error, attempt) => {
-          console.error(`submitTicket email attempt ${attempt + 1} failed:`, error);
-          await logError(error, { ticket_id: data.id, attempt }, "ticket_error");
-        },
-      },
-    );
-  } catch (emailError) {
-    console.error("Unable to send ticket notification email", emailError);
-    await logError(emailError, { ticket_id: data.id }, "ticket_error");
-  }
+  await sendTicketEmail(data.id, values, profile, contactEmail);
 
   return { ok: true, ticketId: data.id };
 }

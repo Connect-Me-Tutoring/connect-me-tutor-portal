@@ -30,8 +30,9 @@ export const CONCERN_NOT_SENT_MESSAGE =
 /**
  * Shared submit flow for the tutor and student dashboards.
  *
- * The question/concern goes out first so the session write can record whether it was
- * delivered. A failed concern never blocks the form: the session write still happens and is
+ * A technical question/concern becomes a support ticket, which the server action opens once the
+ * session is saved. Any other category goes to the support sheet first, so the session write can
+ * record whether it was delivered. A failed concern never blocks the form: the session write still happens and is
  * the only thing that decides success; the outcome then carries `concernNotSent` so the
  * caller can tell the tutor to contact support. Nothing here touches dashboard state;
  * callers update it from the session the server returns.
@@ -49,7 +50,7 @@ export async function submitSessionExitFormFlow({
   }
 
   let concernNotSent = false;
-  if (isQuestionOrConcern) {
+  if (isQuestionOrConcern && category !== "technical") {
     try {
       const response = await fetch("/api/session-exit-form/questions-concerns", {
         headers: { "Content-Type": "application/json" },
@@ -85,6 +86,7 @@ export async function submitSessionExitFormFlow({
       subject,
       isQuestionOrConcern,
       isFirstSession,
+      ...(isQuestionOrConcern && category ? { category } : {}),
       ...(concernNotSent ? { concernDeliveryFailed: true } : {}),
     });
   } catch (error) {
@@ -98,13 +100,18 @@ export async function submitSessionExitFormFlow({
       ok: true,
       session: result.session,
       alreadySubmitted: false,
-      ...(concernNotSent ? { concernNotSent: true } : {}),
+      ...(concernNotSent || result.concernNotSent ? { concernNotSent: true } : {}),
     };
   }
 
   switch (result.reason) {
     case "already_submitted":
-      return { ok: true, session: result.session, alreadySubmitted: true };
+      return {
+        ok: true,
+        session: result.session,
+        alreadySubmitted: true,
+        ...(concernNotSent || result.concernNotSent ? { concernNotSent: true } : {}),
+      };
     case "not_active":
       return {
         ok: false,

@@ -17,6 +17,7 @@ import type {
 } from "@/types/sessionExitForm";
 import { removeSessionReminders } from "@/lib/email/session-reminders";
 import { logError, logEvent } from "@/lib/posthog";
+import { openSessionConcernTicket } from "@/lib/tickets/server";
 import { SESSION_SUBJECTS } from "@/constants/sessionExitForm";
 
 type SessionStatus = Database["public"]["Enums"]["session_status"];
@@ -195,6 +196,18 @@ function submittableStatusFilter(now: Date = new Date()) {
   return `status.in.(Active,Unconfirmed),and(status.eq.Cancelled,date.lte."${now.toISOString()}")`;
 }
 
+/** Whether the technical concern has its support ticket. Never throws: the form is already saved. */
+async function deliverTechnicalConcern(session: Session, concern: string): Promise<boolean> {
+  try {
+    await openSessionConcernTicket(session, concern, await requireAuthenticatedProfile());
+    return true;
+  } catch (error) {
+    console.error("Failed to open a ticket for a Session Exit Form concern:", error);
+    await logError(error, { session_id: session.id }, "ticket_error");
+    return false;
+  }
+}
+
 /**
  * Completes a session's exit form in one conditional write. Only Active, overdue (Unconfirmed)
  * and past Cancelled sessions can be completed (see submittableStatusFilter); that status filter
@@ -211,6 +224,7 @@ export async function submitSessionExitForm(
   if (!sessionId || !notes || !SESSION_SUBJECTS.some((option) => option === subject)) {
     return { ok: false, reason: "invalid" };
   }
+  const isTechnicalConcern = isQuestionOrConcern && input.category === "technical";
 
   try {
     const supabase = await requireSessionAccessById(sessionId);
@@ -239,10 +253,17 @@ export async function submitSessionExitForm(
         .maybeSingle();
       if (currentError) throw currentError;
       if (current?.status === "Complete") {
+        const session = tableToInterfaceSessions(current);
+        // A retry whose first response was lost lands here, so make sure its ticket exists.
+        // A different form was saved from elsewhere: this concern isn't part of the session.
+        const isRetry = current.is_question_or_concern && current.session_exit_form === notes;
+        const concernNotSent =
+          isTechnicalConcern && !(isRetry && (await deliverTechnicalConcern(session, notes)));
         return {
           ok: false,
           reason: "already_submitted",
-          session: tableToInterfaceSessions(current),
+          session,
+          ...(concernNotSent ? { concernNotSent: true } : {}),
         };
       }
       return { ok: false, reason: "not_active" };
@@ -269,7 +290,12 @@ export async function submitSessionExitForm(
       }
     }
 
-    return { ok: true, session: tableToInterfaceSessions(data) };
+    const session = tableToInterfaceSessions(data);
+    // After the save, so a failed or repeated submit never opens a ticket.
+    if (isTechnicalConcern && !(await deliverTechnicalConcern(session, notes))) {
+      return { ok: true, session, concernNotSent: true };
+    }
+    return { ok: true, session };
   } catch (error) {
     console.error("Failed to submit session exit form:", error);
     await logError(error, { session_id: sessionId }, "sef_error");
