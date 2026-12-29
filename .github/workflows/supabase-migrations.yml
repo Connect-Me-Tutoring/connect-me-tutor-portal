@@ -114,9 +114,14 @@ jobs:
       - name: Generate types from prod
         run: npm run gen:types
 
-      # Informational: dev-only tables from open PRs are expected here.
+      # Doesn't fail: dev-only tables from open PRs are expected here. It warns
+      # because the TypeScript check can't see queries made through Supabase
+      # clients without the Database type, or some column names.
       - name: Show differences from the committed types
-        run: git diff --stat -p -- types/database.types.ts
+        run: |
+          if ! git diff --exit-code -- types/database.types.ts; then
+            echo "::warning::Prod's schema differs from the committed types. Expected if an open PR's migration is only on dev; check that nothing in this release uses what prod is missing."
+          fi
 
       - name: Run TypeScript check against prod's types
         run: |
