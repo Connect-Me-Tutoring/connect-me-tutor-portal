@@ -34,6 +34,10 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Record the start time
+        id: start
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Review with Claude
         # Pinned past v1.0.298: Opus 5.6 needs Claude Code 2.1.354 or later, and
         # that release installs 2.1.345. This commit installs 2.1.358. Go back to
@@ -164,12 +168,52 @@ jobs:
             - Skip what Prettier, ESLint or TypeScript already catch, and don't
               praise the code.
 
-            Finish with one short top-level summary using `gh pr comment ${{ github.event.pull_request.number }}`.
-            Start it with the counts (e.g. "0 blocking, 2 non-blocking"), list the
-            blocking issues first, and name anything you couldn't verify. If you
+            Finish with one short top-level summary, posted once, with the command
+            that matches your verdict:
+            - `gh pr review ${{ github.event.pull_request.number }} --request-changes --body "..."` if you found a 🔴 Blocking
+              issue, or if one from an earlier review is still not fixed and no
+              reply there shows it isn't a problem. List those too, with a link
+              to the thread. Check the code rather than trusting a reply or a
+              resolved thread that says it is fixed.
+            - `gh pr comment ${{ github.event.pull_request.number }} --body "..."` otherwise. Never request changes for
+              non-blocking issues alone. This clears your earlier request for
+              changes, so use it only when no blocking issue is left.
+            Start it with the counts (e.g. "0 blocking, 2 non-blocking"), counting
+            earlier blocking issues that are still open, list the blocking issues
+            first, and name anything you couldn't verify. If you
             found nothing worth fixing, say so in one line with what you checked.
             Always post the summary, even when there are no findings.
           claude_args: |
             --model claude-opus-5-6
             --effort high
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files:*)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr review ${{ github.event.pull_request.number }} --request-changes:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files:*)"
+
+      # GitHub keeps a "Changes requested" review until it is dismissed, even after
+      # the problems are fixed. This clears Claude's older ones, never a person's,
+      # and only once this run has posted a new verdict.
+      - name: Dismiss Claude's outdated change requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
+          START: ${{ steps.start.outputs.time }}
+        run: |
+          set -euo pipefail
+          requests=$(gh api "$PR/reviews?per_page=100" --paginate --jq \
+            '.[] | select(.user.login == "claude[bot]" and .state == "CHANGES_REQUESTED") | "\(.id) \(.submitted_at)"')
+          new=$(awk -v start="$START" '$2 >= start' <<< "$requests")
+          old=$(awk -v start="$START" 'NF && $2 < start { print $1 }' <<< "$requests")
+
+          if [ -z "$new" ]; then
+            summaries=$(gh api "$ISSUE/comments?since=$START&per_page=100" --paginate --jq \
+              '.[] | select(.user.login == "claude[bot]" and .created_at >= env.START) | .id')
+            if [ -z "$summaries" ]; then
+              echo "::warning::Claude posted no summary, so its earlier change requests stay."
+              exit 0
+            fi
+          fi
+
+          for id in $old; do
+            gh api -X PUT "$PR/reviews/$id/dismissals" --silent \
+              -f message="Replaced by Claude's review of a newer push."
+          done
