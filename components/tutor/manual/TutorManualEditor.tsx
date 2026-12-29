@@ -41,6 +41,8 @@ import { saveTutorManual } from "@/lib/actions/tutor-manual/server.actions";
 
 import ManualMarkdown from "./ManualMarkdown";
 
+const codeClass = "rounded bg-background px-1 py-0.5 font-mono text-xs";
+
 type ManualFormValues = { sections: TutorManualSection[] };
 
 function SectionPreview({ control, index }: { control: Control<ManualFormValues>; index: number }) {
@@ -91,14 +93,17 @@ export default function TutorManualEditor({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <Card className="border-connect-me-blue-2 bg-connect-me-blue-1/20">
-          <CardContent className="space-y-1 pt-6 text-sm text-connect-me-gray-3">
+          <CardContent className="space-y-1 p-4 text-sm leading-6 text-connect-me-gray-3">
             <p className="font-medium text-connect-me-blue-4">Editing the Tutor Portal Manual</p>
             <p>
-              Sections are written in Markdown: <code>**bold**</code>, <code>### Heading</code>,{" "}
-              <code>- bullet</code>, <code>1. step</code>,{" "}
-              <code>[text](/dashboard/my-students)</code> for portal links (other links open in a
-              new tab), <code>&gt; note</code> for a highlighted callout, and <code>| a | b |</code>{" "}
-              tables. Nothing changes for tutors until you save.
+              Sections are written in Markdown: <code className={codeClass}>**bold**</code>,{" "}
+              <code className={codeClass}>### Heading</code>,{" "}
+              <code className={codeClass}>- bullet</code>,{" "}
+              <code className={codeClass}>1. step</code>,{" "}
+              <code className={codeClass}>[text](/dashboard/my-students)</code> for portal links
+              (other links open in a new tab), <code className={codeClass}>&gt; note</code> for a
+              highlighted callout, and <code className={codeClass}>| a | b |</code> tables. Nothing
+              changes for tutors until you save.
             </p>
           </CardContent>
         </Card>
@@ -171,7 +176,7 @@ export default function TutorManualEditor({
                         <FormControl>
                           <Textarea
                             rows={12}
-                            className="font-mono text-xs"
+                            className="font-mono text-sm"
                             maxLength={TUTOR_MANUAL_LIMITS.body}
                             {...bodyField}
                           />
@@ -194,50 +199,54 @@ export default function TutorManualEditor({
 
         {sectionsError && <p className="text-sm font-medium text-destructive">{sectionsError}</p>}
 
-        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={fields.length >= TUTOR_MANUAL_LIMITS.sections}
-              onClick={() => append({ title: "New section", body: "" })}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add section
-            </Button>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button type="button" variant="ghost">
-                  <RotateCcw className="mr-2 h-4 w-4" />
-                  Restore default content
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Restore the default manual?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This replaces everything in the editor with the manual that ships with the
-                    portal. Nothing is saved until you click Save.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep my edits</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() =>
-                      form.reset(
-                        { sections: DEFAULT_TUTOR_MANUAL_SECTIONS },
-                        { keepDefaultValues: true },
-                      )
-                    }
-                  >
-                    Restore default
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={fields.length >= TUTOR_MANUAL_LIMITS.sections}
+            onClick={() => append({ title: "New section", body: "" })}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Add section
+          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="ghost">
+                <RotateCcw className="mr-2 h-4 w-4" />
+                Restore default content
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Restore the default manual?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This replaces everything in the editor with the manual that ships with the portal.
+                  Nothing is saved until you click Save.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my edits</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() =>
+                    form.reset(
+                      { sections: DEFAULT_TUTOR_MANUAL_SECTIONS },
+                      { keepDefaultValues: true },
+                    )
+                  }
+                >
+                  Restore default
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+        {/* Stays in view so admins don't have to scroll past every section to save. */}
+        <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-4 border-t border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6">
+          <p className="text-sm text-muted-foreground">
+            {isDirty ? "Unsaved changes" : "No changes yet"}
+          </p>
+          <div className="flex gap-2">
             {isDirty ? (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
