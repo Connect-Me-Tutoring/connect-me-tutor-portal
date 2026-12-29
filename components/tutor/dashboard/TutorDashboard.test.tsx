@@ -438,6 +438,19 @@ describe("SEF submission", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("asks for a shorter concern instead of cutting it off", async () => {
+    setup();
+    openAndFill();
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
+      target: { value: "technical" },
+    });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(5001) } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await screen.findByText(/under 5,000 characters/);
+    expect(submitSessionExitForm).not.toHaveBeenCalled();
+  });
+
   it("sends a technical concern with the form instead of to the sheet", async () => {
     submitSessionExitForm.mockImplementationOnce(async (input: any) => ({
       ...savedResult(input),

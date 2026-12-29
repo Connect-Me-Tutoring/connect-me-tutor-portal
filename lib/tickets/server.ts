@@ -7,6 +7,7 @@ import { Table } from "@/lib/supabase/tables";
 import { sendMail } from "@/lib/email/mailer";
 import { withRetry } from "@/lib/utils";
 import { logError, logEvent } from "@/lib/posthog";
+import { MAX_CONCERN_LENGTH } from "@/constants/sessionExitForm";
 import NewTicketNotificationEmail from "@/components/emails/tickets/new-ticket-notification";
 import {
   TICKET_CATEGORY_LABELS,
@@ -94,8 +95,8 @@ export async function openSessionConcernTicket(
         0,
         200,
       ),
-    // The full text stays on the session if it's longer than a ticket allows.
-    description: concern.slice(0, 5000),
+    // The form enforces this limit; the full text is on the session either way.
+    description: concern.slice(0, MAX_CONCERN_LENGTH),
   };
 
   const details = {
