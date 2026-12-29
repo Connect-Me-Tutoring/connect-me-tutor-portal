@@ -110,7 +110,7 @@ export async function submitSessionExitFormFlow({
         ok: true,
         session: result.session,
         alreadySubmitted: true,
-        ...(result.concernNotSent ? { concernNotSent: true } : {}),
+        ...(concernNotSent || result.concernNotSent ? { concernNotSent: true } : {}),
       };
     case "not_active":
       return {

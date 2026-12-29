@@ -40,7 +40,9 @@ vi.mock("@/lib/actions/email/server.actions", () => ({
   sendSessionRescheduleEmail: vi.fn(),
   updateScheduledEmailBeforeSessions: vi.fn(),
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: toastSuccess, error: toastError } }));
+vi.mock("react-hot-toast", () => ({
+  default: Object.assign(vi.fn(), { success: toastSuccess, error: toastError }),
+}));
 vi.mock("../components/EditSessionForm", () => ({ default: () => null }));
 // Represent the two This Week placements while keeping the actual Active Sessions table.
 vi.mock("../components/CurrentSessionsTable", () => ({
@@ -422,6 +424,28 @@ describe("SEF submission", () => {
     expect(toastError.mock.calls[0][0]).toContain("contact Connect Me support");
     expect(context.pastSessions[0].isQuestionOrConcern).toBe(true);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("still reports an undelivered concern when the form was already submitted", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("sheet down"));
+    submitSessionExitForm.mockImplementationOnce(async (input: any) => ({
+      ...savedResult(input),
+      ok: false,
+      reason: "already_submitted",
+    }));
+    setup();
+    openAndFill();
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have a question or a concern" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Issue Category" }), {
+      target: { value: "urgent" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        expect.stringContaining("couldn't send your question or concern"),
+        expect.anything(),
+      ),
+    );
   });
 
   it("does not flag a concern that was delivered", async () => {
