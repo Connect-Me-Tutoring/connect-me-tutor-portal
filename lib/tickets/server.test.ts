@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "@react-email/components";
 import type { User } from "@supabase/supabase-js";
 import type { Profile, Session } from "@/types";
 import { openSessionConcernTicket } from "@/lib/tickets/server";
@@ -74,6 +75,14 @@ describe("openSessionConcernTicket", () => {
         subject: "[Ticket][MEDIUM] Session Exit Form concern", // no student name
       }),
     );
+  });
+
+  it("keeps names out of the inbox preview but in the email", async () => {
+    await openSessionConcernTicket(session, "Zoom link is broken", submitter);
+    const html = await render(sendMail.mock.calls[0][0].react);
+    expect(html).toContain("Ticket received: Session Exit Form concern<");
+    expect(html).not.toContain("Ticket received: Session Exit Form concern:");
+    expect(html).toContain("Sam Student");
   });
 
   it("does nothing when the same concern already has its ticket", async () => {

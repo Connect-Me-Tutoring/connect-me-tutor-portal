@@ -26,7 +26,7 @@ export async function sendTicketEmail(
   values: TicketFormValues,
   profile: Profile,
   contactEmail: string,
-  /** Subject line, when the ticket's own subject holds names that shouldn't be in one. */
+  /** Subject line and inbox preview, when the ticket's own subject holds names that shouldn't show there. */
   emailSubject: string = values.subject,
 ): Promise<void> {
   // Until TECH_EMAIL is set, tickets keep going to operations so none are missed.
@@ -52,6 +52,7 @@ export async function sendTicketEmail(
             subject: values.subject,
             description: values.description,
             pageUrl: values.pageUrl,
+            previewSubject: emailSubject,
           }),
         });
         if (result.error) throw result.error;
@@ -153,6 +154,6 @@ export async function openSessionConcernTicket(
     values,
     profile,
     contactEmail,
-    "Session Exit Form concern", // No student names in inbox previews or email logs.
+    "Session Exit Form concern", // Names stay in the body, out of inbox lists.
   );
 }
