@@ -23,7 +23,7 @@ import {
   previousDay,
   getDay,
 } from "date-fns";
-import { toZonedTime } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { cn, getEasternWeekBounds } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -841,7 +841,7 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionStartTime">Start Time (EST)</Label>
+                          <Label htmlFor="sessionStartTime">Start Time (ET)</Label>
                           <Input
                             id="sessionStartTime"
                             name="sessionStartTime"
@@ -859,7 +859,7 @@ const Schedule = () => {
                           />
                         </div>
                         <div className="grid gap-1.5">
-                          <Label htmlFor="sessionEndTime">End Time (EST)</Label>
+                          <Label htmlFor="sessionEndTime">End Time (ET)</Label>
                           <Input
                             id="sessionEndTime"
                             name="sessionEndTime"
@@ -878,7 +878,7 @@ const Schedule = () => {
                         </div>
                         {newSession.date && newSession.duration ? (
                           <p className="-mt-2 text-xs text-muted-foreground">
-                            {getSessionTimespan(newSession.date, newSession.duration)} EST (
+                            {getSessionTimespan(newSession.date, newSession.duration)} ET (
                             {formatDurationLabel(newSession.duration)})
                           </p>
                         ) : null}
@@ -1323,12 +1323,18 @@ const Schedule = () => {
                   </Select>
                 </div>
                 <div>
-                  <Label>Date</Label>
+                  <Label htmlFor="edit-session-date">Date (ET)</Label>
                   <Input
+                    id="edit-session-date"
                     type="datetime-local"
-                    defaultValue={format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")}
+                    defaultValue={formatInTimeZone(
+                      selectedSession.date,
+                      EASTERN_TIMEZONE,
+                      "yyyy-MM-dd'T'HH:mm",
+                    )}
                     onBlur={(e) => {
-                      const scheduledDate = new Date(e.target.value);
+                      const scheduledDate = fromZonedTime(e.target.value, EASTERN_TIMEZONE);
+                      if (!isValid(scheduledDate)) return;
                       const updated = { ...selectedSession, date: scheduledDate.toISOString() };
                       setSelectedSession(updated);
                       checkMeetingAvailabilites(updated as Session);

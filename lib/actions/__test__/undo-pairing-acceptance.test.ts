@@ -39,7 +39,6 @@ vi.mock("../auth/authz.server", () => ({
 }));
 vi.mock("../user/server.actions", () => ({ getUserFromAction: async () => ({ id: "user" }) }));
 vi.mock("../user/client.actions", () => ({ getProfile: vi.fn() }));
-vi.mock("../enrollment/client.actions", () => ({ getOverlappingAvailabilites: vi.fn() }));
 vi.mock("../enrollment/server.actions", () => ({ removeFutureSessions: vi.fn() }));
 vi.mock("@/lib/posthog", () => ({ logDestructiveActivities: vi.fn(), logError: vi.fn() }));
 vi.mock("@/lib/audit/deletion-audit", () => ({

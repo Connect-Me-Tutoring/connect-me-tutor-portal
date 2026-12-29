@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   writes: [] as Array<[string, string, unknown]>,
   pairingError: null as { code: string } | null,
-  overlaps: vi.fn(),
+  availability: [] as Array<{ day: string; startTime: string; endTime: string }>,
+  timeZone: "America/New_York",
   meetings: vi.fn(),
   rooms: vi.fn(),
   addEnrollment: vi.fn(),
@@ -35,11 +36,15 @@ vi.mock("../../supabase/client", () => ({
 vi.mock("../user/client.actions", () => ({
   getProfile: vi.fn(),
   getProfileRole: vi.fn(),
-  getProfileWithProfileId: async (id: string) => ({ id, email: `${id}@example.com` }),
+  getProfileWithProfileId: async (id: string) => ({
+    id,
+    email: `${id}@example.com`,
+    availability: mocks.availability,
+    timeZone: mocks.timeZone,
+  }),
 }));
 vi.mock("../enrollment/client.actions", () => ({
   getAccountEnrollments: vi.fn(),
-  getOverlappingAvailabilites: mocks.overlaps,
 }));
 vi.mock("../enrollment/server.actions", () => ({
   addEnrollment: mocks.addEnrollment,
@@ -72,7 +77,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.writes.length = 0;
   mocks.pairingError = null;
-  mocks.overlaps.mockResolvedValue([monday, tuesday]);
+  mocks.availability = [monday, tuesday];
+  mocks.timeZone = "America/New_York";
   mocks.firstSession.mockResolvedValue(new Date(Date.now() + 3_600_000).toISOString());
   mocks.meetings.mockResolvedValue([{ id: "room-a" }, { id: "room-b" }]);
   mocks.rooms.mockResolvedValue({ "room-a": false, "room-b": true });
@@ -123,6 +129,28 @@ describe("accepting a pairing match", () => {
     }
   });
 
+  it("enrolls on the Eastern day when the shared time is late in another zone", async () => {
+    mocks.availability = [{ day: "Monday", startTime: "22:00", endTime: "23:00" }];
+    mocks.timeZone = "America/Los_Angeles";
+    await accept();
+    expect(mocks.addEnrollment).toHaveBeenCalledWith(
+      expect.objectContaining({ day: "Tuesday", startTime: "01:00", endTime: "02:00" }),
+      true,
+    );
+  });
+
+  it("emails the date of the first session, not of the acceptance", async () => {
+    const firstSession = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    mocks.firstSession.mockResolvedValue(firstSession);
+    await accept();
+    for (const send of [mocks.sendStudentEmail, mocks.sendTutorEmail]) {
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ startDate: firstSession }),
+        expect.any(String),
+      );
+    }
+  });
+
   it("tries the next shared time when every link is taken", async () => {
     mocks.rooms.mockResolvedValueOnce({ "room-a": false, "room-b": false });
     await accept();
@@ -145,8 +173,8 @@ describe("accepting a pairing match", () => {
   });
 
   it("changes nothing when there is no shared time", async () => {
-    mocks.overlaps.mockResolvedValue([]);
-    await expect(accept()).rejects.toThrow("no available times in common");
+    mocks.availability = [];
+    await expect(accept()).rejects.toThrow("no available hour in common");
     expect(mocks.writes).toEqual([]);
   });
 

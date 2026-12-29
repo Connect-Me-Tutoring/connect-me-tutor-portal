@@ -24,7 +24,7 @@ import { Combobox } from "@/components/ui/combobox";
 import { X, Plus } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scrollarea";
 import { Switch } from "@/components/ui/switch";
-import TimeZoneSelector from "./TimezoneSelector";
+import TimeZoneSelect from "@/components/shared/TimeZoneSelect";
 import { OTHER_SUBJECT, SUBJECT_OPTIONS } from "@/constants/subjects";
 
 interface AddTutorFormProps {
@@ -269,7 +269,11 @@ const AddTutorForm = ({
                       Time Zone
                     </Label>
                     <div className="col-span-3">
-                      <TimeZoneSelector profile={newTutor} handleTimeZone={handleTimeZone} />
+                      <TimeZoneSelect
+                        id="timeZone"
+                        value={newTutor?.timeZone}
+                        onValueChange={handleTimeZone}
+                      />
                     </div>
                   </div>
                 </div>
@@ -281,7 +285,9 @@ const AddTutorForm = ({
                 <div className="space-y-6">
                   {/* Availability Section */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Availability</h3>
+                    <h3 className="text-lg font-semibold">
+                      Availability (in the tutor&apos;s time zone)
+                    </h3>
                     {availability.map((slot, index) => (
                       <div key={index} className="flex gap-2 p-3 border rounded-lg bg-gray-50">
                         <div className="flex-1">

@@ -79,7 +79,7 @@ const sessionExitFormDeadline = (currSession: Session) => {
     deadlineText = "Submit overdue SEF";
   } else if (daysUntilDeadline === 0) {
     urgencyClass = "bg-red-500 text-white hover:bg-red-600 border-red-500";
-    deadlineText = "SEF Due TODAY by 11:59pm EST";
+    deadlineText = "SEF Due TODAY by 11:59pm ET";
   } else if (daysUntilDeadline === 1) {
     urgencyClass = "bg-orange-500 text-white hover:bg-orange-600 border-orange-500";
     deadlineText = `SEF Due Tomorrow`;
@@ -133,7 +133,7 @@ export const SessionExitFormTrigger = ({ currSession }: { currSession: Session }
       </HoverCardTrigger>
       <HoverCardContent>
         <div className="space-y-1 text-sm">
-          <p className="font-medium">Submit by 11:59pm EST</p>
+          <p className="font-medium">Submit by 11:59pm ET</p>
           <p className="text-muted-foreground">
             Session Exit Form will be available after your session
           </p>

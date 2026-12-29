@@ -328,7 +328,7 @@ export default function PriorityQueue() {
                                       className="text-xs"
                                     >
                                       {slot.day}: {to12Hour(slot.startTime)} –{" "}
-                                      {to12Hour(slot.endTime)}
+                                      {to12Hour(slot.endTime)} ET
                                     </Badge>
                                   ))
                                 )}
@@ -368,7 +368,7 @@ export default function PriorityQueue() {
                     <TableHead>Role</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Priority</TableHead>
-                    <TableHead>Availability</TableHead>
+                    <TableHead>Availability (ET)</TableHead>
                     <TableHead>Subjects</TableHead>
                     <TableHead>Languages</TableHead>
                     <TableHead className="text-right">Actions</TableHead>

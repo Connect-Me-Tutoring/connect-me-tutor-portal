@@ -110,7 +110,7 @@ const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
 
   return (
     <div className="availability-form space-y-4">
-      <Label className="text-base font-semibold">Enrollment Schedule (EST)</Label>
+      <Label className="text-base font-semibold">Enrollment Schedule (ET)</Label>
 
       <Separator />
 

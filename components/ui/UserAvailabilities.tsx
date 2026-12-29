@@ -45,6 +45,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card } from "@/components/ui/card";
 import { Profile } from "@/types";
 import AvailabiltyFormat from "@/components/student/AvailabilityFormat";
+import { toEasternAvailability } from "@/lib/pairing/overlap";
 
 interface UserAvailabilitiesProps {
   user: Profile;
@@ -98,7 +99,10 @@ export const UserAvailabilities = ({ user }: UserAvailabilitiesProps) => {
                             {slot.day}: {slot.startTime} - {slot.endTime}
                           </p>
                         ))} */}
-                        <AvailabiltyFormat availability={user.availability} card />
+                        <AvailabiltyFormat
+                          availability={toEasternAvailability(user.availability, user.timeZone)}
+                          card
+                        />
                       </div>
                     ) : (
                       <p className="text-sm text-muted-foreground">No availability set</p>

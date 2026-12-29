@@ -144,7 +144,7 @@ function nodesFromPreview(previews: PairingMatchPreview[]): GraphNode[] {
 }
 
 function formatSlot(slot: PairingOverlapSlot): string {
-  return `${slot.day}: ${to12Hour(slot.startTime)} – ${to12Hour(slot.endTime)}`;
+  return `${slot.day}: ${to12Hour(slot.startTime)} – ${to12Hour(slot.endTime)} ET`;
 }
 
 export type PairingCommitteeGraphDialogProps = {

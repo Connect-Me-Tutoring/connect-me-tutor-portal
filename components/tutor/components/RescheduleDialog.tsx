@@ -23,7 +23,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Circle, Loader2, CalendarDays } from "lucide-react";
-import { format, parseISO, isAfter, addWeeks } from "date-fns";
+import { isValid } from "date-fns";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
+import { useSessionTimeZone } from "@/lib/hooks/useSessionTimeZone";
 
 /**
  * Props interface for the RescheduleForm component
@@ -56,6 +58,7 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
   handleInputChange,
   handleReschedule,
 }) => {
+  const timeZone = useSessionTimeZone();
   /** State to track if meeting availability is being checked */
   const [isCheckingMeetingAvailability, setisCheckingMeetingAvailability] = useState(false);
   /** State to store meeting availability status for each meeting link */
@@ -112,17 +115,22 @@ const RescheduleForm: React.FC<RescheduleProps> = ({
           </DialogTitle>
         </DialogHeader>
         <div className="py-4 space-y-6">
+          <Label htmlFor="reschedule-date">
+            Date{selectedSession && ` (${formatInTimeZone(selectedSession.date, timeZone, "zzz")})`}
+          </Label>
           <Input
+            id="reschedule-date"
             type="datetime-local"
             disabled={isCheckingMeetingAvailability}
             defaultValue={
               selectedSession?.date
-                ? format(parseISO(selectedSession.date), "yyyy-MM-dd'T'HH:mm")
+                ? formatInTimeZone(selectedSession.date, timeZone, "yyyy-MM-dd'T'HH:mm")
                 : ""
             }
             onBlur={async (e) => {
               if (selectedSession) {
-                const rescheduledDate = new Date(e.target.value);
+                const rescheduledDate = fromZonedTime(e.target.value, timeZone);
+                if (!isValid(rescheduledDate)) return;
                 setSelectedSessionDate(rescheduledDate.toISOString());
                 await areMeetingsAvailable(selectedSession, rescheduledDate);
               }

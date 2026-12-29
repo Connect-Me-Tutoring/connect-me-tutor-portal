@@ -579,7 +579,8 @@ export function PairingLogsTable() {
                                   variant="outline"
                                   className="text-xs w-fit"
                                 >
-                                  {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)}
+                                  {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)}{" "}
+                                  ET
                                 </Badge>
                               ))
                             )}
@@ -635,7 +636,7 @@ export function PairingLogsTable() {
                               variant="outline"
                               className="text-xs w-fit"
                             >
-                              {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)}
+                              {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)} ET
                             </Badge>
                           ))
                         )}

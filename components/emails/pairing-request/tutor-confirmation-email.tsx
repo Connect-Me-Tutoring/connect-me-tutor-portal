@@ -51,7 +51,7 @@ export default function TutorPairingConfirmationEmail({
       <EmailText style={{ marginBottom: "24px" }}>
         Congratulations! You have been matched with a new student: <strong>{studentName}</strong>.
         Your sessions will occur on <strong>{availability.day}</strong> from{" "}
-        <strong>{start} EST</strong> to <strong>{end} EST</strong> starting on{" "}
+        <strong>{start} ET</strong> to <strong>{end} ET</strong> starting on{" "}
         <strong>{firstSession}</strong>. Please reach out to the student or their parent to
         introduce yourself and coordinate your tutoring schedule.
       </EmailText>

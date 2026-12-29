@@ -448,7 +448,7 @@ export function PairingRunLogsPage() {
                                     className="text-xs w-fit"
                                   >
                                     {slot.day}: {to12Hour(slot.startTime)} –{" "}
-                                    {to12Hour(slot.endTime)}
+                                    {to12Hour(slot.endTime)} ET
                                   </Badge>
                                 ))
                               )}
@@ -514,7 +514,7 @@ export function PairingRunLogsPage() {
                                 variant="outline"
                                 className="text-xs w-fit"
                               >
-                                {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)}
+                                {slot.day}: {to12Hour(slot.startTime)} – {to12Hour(slot.endTime)} ET
                               </Badge>
                             ))
                           )}

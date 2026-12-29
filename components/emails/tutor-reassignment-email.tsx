@@ -36,7 +36,7 @@ export default function TutorReassignmentEmail({
     "Navigating Online Learning Platforms",
   ],
   sessionDay = "Saturdays",
-  sessionTime = "12-1 pm EST",
+  sessionTime = "12-1 pm ET",
   firstSessionDate = "Saturday, April 4th",
   zoomLink = "https://zoom.us/j/1234567890",
   tutorName = "Ms. Emily Rodriguez",
