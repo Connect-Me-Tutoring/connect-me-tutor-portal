@@ -5,12 +5,16 @@
 -- 20 hours off. Older rows hold 'ET', 'CT' and 'MT', which Postgres rejects, so one such
 -- profile in the queue failed the whole query.
 
+--
+-- Dev already ran an earlier version of this as 20261222000000, so every statement replaces
+-- what may already be there.
+
 begin;
 
 -- IANA name for a stored time zone, including the old selector's UTC offsets, mapped to a
 -- region with that offset. Blank stays null (matching treats it as Eastern) so the profile
 -- page can default to the browser's zone.
-create function private.resolve_timezone(p_tz text)
+create or replace function private.resolve_timezone(p_tz text)
 returns text
 language sql
 stable
@@ -75,7 +79,7 @@ $$;
 
 revoke all on function private.normalize_profile_timezone() from public, anon, authenticated;
 
-create trigger normalize_profile_timezone
+create or replace trigger normalize_profile_timezone
   before insert or update of timezone on public."Profiles"
   for each row execute function private.normalize_profile_timezone();
 
