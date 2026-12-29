@@ -31,7 +31,18 @@ import { getAllActiveEnrollmentsForCron } from "../enrollment/server.actions";
 import { Table } from "../../supabase/tables";
 import { z } from "zod";
 import { formatInTimeZone } from "date-fns-tz";
-import { requireAdmin, requireSessionAccess, requireSessionAccessById } from "../auth/authz.server";
+import {
+  requireAdmin,
+  requireAuthenticatedProfile,
+  requireSessionAccess,
+  requireSessionAccessById,
+  requireTutorProfileAccess,
+} from "../auth/authz.server";
+import {
+  tableToInterfaceMeetings,
+  tableToInterfaceProfiles,
+  tableToInterfaceSessions,
+} from "../../utils/type-utils";
 import { getQstashClient, removeSessionReminders } from "@/lib/email/session-reminders";
 import { logError } from "@/lib/posthog";
 
@@ -102,7 +113,59 @@ export async function deleteScheduledEmailBeforeSessions(sessionId: string) {
 const EARLY_SESSION_CHECK_IN_SUBJECT = "Connect Me Early Session Check-In";
 const EASTERN_TIMEZONE = "America/New_York";
 
-export async function sendStudentPairingConfirmationEmail(
+// Accepting a match sends these straight away, so an older enrollment is never the right one.
+const PAIRING_CONFIRMATION_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Emails the student and tutor of a match the tutor just accepted. Callable from the browser,
+ * so it takes only the ID: recipients, schedule, and link all come from the database.
+ */
+export async function sendPairingConfirmationEmails(matchId: string) {
+  await requireAuthenticatedProfile();
+  const supabase = await createAdminClient();
+  const { data: match } = await supabase
+    .from("pairing_matches")
+    .select("tutor_id, student_id, tutor_status")
+    .eq("id", matchId)
+    .single()
+    .throwOnError();
+  await requireTutorProfileAccess(match.tutor_id);
+  if (match.tutor_status !== "accepted") throw new Error("This match has not been accepted");
+
+  const { data: row } = await supabase
+    .from(Table.Enrollments)
+    .select(
+      `*,
+      student:Profiles!student_id(*),
+      tutor:Profiles!tutor_id(*),
+      meeting:Meetings!meetingId(*)`,
+    )
+    .eq("tutor_id", match.tutor_id)
+    .eq("student_id", match.student_id)
+    .gte("created_at", new Date(Date.now() - PAIRING_CONFIRMATION_WINDOW_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle()
+    .throwOnError();
+  if (!row?.student || !row.tutor || !row.meeting) {
+    throw new Error("No new enrollment found for this match");
+  }
+  if (!row.start_date || !row.day || !row.start_time || !row.end_time) {
+    throw new Error("The enrollment has no schedule");
+  }
+
+  const data: PairingConfirmationEmailProps = {
+    student: tableToInterfaceProfiles(row.student),
+    tutor: tableToInterfaceProfiles(row.tutor),
+    startDate: row.start_date,
+    availability: { day: row.day, startTime: row.start_time, endTime: row.end_time },
+    meeting: tableToInterfaceMeetings(row.meeting),
+  };
+  await sendStudentPairingConfirmationEmail(data, data.student.email);
+  await sendTutorPairingConfirmationEmail(data, data.tutor.email);
+}
+
+async function sendStudentPairingConfirmationEmail(
   data: PairingConfirmationEmailProps,
   emailTo: string,
 ) {
@@ -152,7 +215,7 @@ export async function sendPairingRequestEmail(
   return emailResult;
 }
 
-export async function sendTutorPairingConfirmationEmail(
+async function sendTutorPairingConfirmationEmail(
   data: PairingConfirmationEmailProps,
   emailTo: string,
 ) {
@@ -177,10 +240,35 @@ export async function sendTutorPairingConfirmationEmail(
   return emailResult;
 }
 
-export async function sendSessionRescheduleEmail(
-  data: SessionRescheduleEmailProps,
-  emailTo: string,
-) {
+/**
+ * Tells a session's student that their tutor moved it. Callable from the browser, so it takes
+ * only the ID: the recipient, names, time, and link all come from the stored session.
+ */
+export async function sendSessionRescheduleEmail(sessionId: string) {
+  const supabase = await createClient();
+  const { data: row, error } = await supabase
+    .from(Table.Sessions)
+    .select(
+      `*,
+      tutor:Profiles!tutor_id(*),
+      student:Profiles!student_id(*),
+      meeting:Meetings!meeting_id(*)`,
+    )
+    .eq("id", sessionId)
+    .single();
+  if (error || !row?.tutor_id) throw new Error("Session not found");
+  await requireTutorProfileAccess(row.tutor_id);
+
+  const { student, tutor, meeting, date } = tableToInterfaceSessions(row);
+  if (!student?.email) return;
+  const emailTo = student.email;
+  const data: SessionRescheduleEmailProps = {
+    studentName: `${student.firstName} ${student.lastName}`,
+    tutorName: `${tutor?.firstName} ${tutor?.lastName}`,
+    newDate: formatInTimeZone(date, EASTERN_TIMEZONE, "MMMM d, yyyy"),
+    newTime: formatInTimeZone(date, EASTERN_TIMEZONE, "h:mm a zzz"),
+    meetingLink: meeting?.link,
+  };
   const emailHtml = await render(React.createElement(StudentRescheduleNotificationEmail, data));
 
   const emailResult = await withRetry(
