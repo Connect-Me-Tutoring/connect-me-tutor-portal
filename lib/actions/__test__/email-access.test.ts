@@ -91,8 +91,8 @@ describe("sendPairingConfirmationEmails", () => {
       ]),
     );
     expect(mocks.sendMail.mock.calls.map(([mail]) => mail.to)).toEqual([
-      "sam@example.com",
       "tia@example.com",
+      "sam@example.com",
     ]);
     for (const [mail] of mocks.sendMail.mock.calls) {
       expect(mail.html).toContain(meeting.link);
@@ -179,10 +179,25 @@ describe("when Resend rejects an email", () => {
     }
   };
 
-  it("tries again", async () => {
+  it("tries again without risking a second copy", async () => {
     mocks.sendMail.mockResolvedValueOnce(rejected);
     expect(await send(() => sendSessionRescheduleEmail("s"))).toBe("sent");
     expect(mocks.sendMail).toHaveBeenCalledTimes(2);
+    const [first, second] = mocks.sendMail.mock.calls.map(([mail]) => mail.idempotencyKey);
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
+  it("doesn't tell the student about a match that is about to be undone", async () => {
+    mocks.sendMail.mockResolvedValue(rejected);
+    await send(() => sendPairingConfirmationEmails("match"));
+    expect(mocks.sendMail.mock.calls.every(([mail]) => mail.to === "tia@example.com")).toBe(true);
+  });
+
+  it("gives each email its own key", async () => {
+    await sendPairingConfirmationEmails("match");
+    const keys = mocks.sendMail.mock.calls.map(([mail]) => mail.idempotencyKey);
+    expect(new Set(keys).size).toBe(2);
   });
 
   it.each([

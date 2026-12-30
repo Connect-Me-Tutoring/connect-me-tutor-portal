@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "crypto";
 import { Enrollment } from "@/types";
 import StudentPairingConfirmationEmail from "@/components/emails/pairing-request/student-confirmation-email";
 import { render } from "@react-email/components";
@@ -113,8 +114,11 @@ export async function deleteScheduledEmailBeforeSessions(sessionId: string) {
 const EARLY_SESSION_CHECK_IN_SUBJECT = "Connect Me Early Session Check-In";
 const EASTERN_TIMEZONE = "America/New_York";
 
-/** Resend returns a rejected email as `error`; throwing it lets withRetry and callers handle it. */
-async function sendMailOrThrow(params: SendMailParams) {
+/**
+ * Resend returns a failed send as `error`; throwing it lets withRetry and callers handle it. It
+ * may have accepted an email whose reply got lost, so every attempt must share one key.
+ */
+async function sendMailOrThrow(params: SendMailParams & { idempotencyKey: string }) {
   const result = await sendMail(params);
   if (result.error) throw result.error;
   return result;
@@ -168,8 +172,9 @@ export async function sendPairingConfirmationEmails(matchId: string) {
     availability: { day: row.day, startTime: row.start_time, endTime: row.end_time },
     meeting: tableToInterfaceMeetings(row.meeting),
   };
-  await sendStudentPairingConfirmationEmail(data, data.student.email);
+  // A failure undoes the match, so the student only hears about it once the tutor's email is out.
   await sendTutorPairingConfirmationEmail(data, data.tutor.email);
+  await sendStudentPairingConfirmationEmail(data, data.student.email);
 }
 
 async function sendStudentPairingConfirmationEmail(
@@ -177,9 +182,11 @@ async function sendStudentPairingConfirmationEmail(
   emailTo: string,
 ) {
   const emailHtml = await render(React.createElement(StudentPairingConfirmationEmail, data));
+  const idempotencyKey = randomUUID();
   const emailResult = await withRetry(
     () =>
       sendMailOrThrow({
+        idempotencyKey,
         from: "Connect Me Free Tutoring & Mentoring <pairings@connectmego.app>",
         to: emailTo || process.env.DEV_EMAIL!,
         cc: [process.env.OPERATIONS_EMAIL!],
@@ -227,9 +234,11 @@ async function sendTutorPairingConfirmationEmail(
   emailTo: string,
 ) {
   const emailHtml = await render(React.createElement(TutorPairingConfirmationEmail, data));
+  const idempotencyKey = randomUUID();
   const emailResult = await withRetry(
     () =>
       sendMailOrThrow({
+        idempotencyKey,
         from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
         to: emailTo || process.env.DEV_EMAIL!,
         cc: [process.env.OPERATIONS_EMAIL!],
@@ -278,9 +287,11 @@ export async function sendSessionRescheduleEmail(sessionId: string) {
   };
   const emailHtml = await render(React.createElement(StudentRescheduleNotificationEmail, data));
 
+  const idempotencyKey = randomUUID();
   const emailResult = await withRetry(
     () =>
       sendMailOrThrow({
+        idempotencyKey,
         from: "Connect Me Free Tutoring & Mentoring <notifications@connectmego.app>",
         to: emailTo,
         cc: [process.env.OPERATIONS_EMAIL!], // keeping consistent with other email methods for visibility
