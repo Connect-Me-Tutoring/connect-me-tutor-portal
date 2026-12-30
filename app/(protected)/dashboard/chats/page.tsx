@@ -8,6 +8,7 @@ import { cachedGetProfile } from "@/lib/actions/cache";
 import { redirect } from "next/navigation";
 import { fetchUserAdminConversation } from "@/lib/actions/chat/server.actions";
 import Link from "next/link";
+import { getLatestMessages } from "@/lib/chat/chat-pages.server";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 
 export default async function ChatPage() {
@@ -25,8 +26,13 @@ export default async function ChatPage() {
     redirect("/dashboard");
   }
 
-  const pairings = getAccountPairings(userId);
-  const profilePromise = cachedGetProfile(userId);
+  // A login can have several profiles. List the active one's chats, the only ones it can send in.
+  const accountPairings = await getAccountPairings(userId);
+  const pairings =
+    accountPairings?.filter(
+      ({ student_id, tutor_id }) => student_id === profile.id || tutor_id === profile.id,
+    ) ?? null;
+  const latestMessages = await getLatestMessages((pairings ?? []).map((pairing) => pairing.id));
 
   return (
     <div className="flex flex-col h-screen">
@@ -74,7 +80,11 @@ export default async function ChatPage() {
           </Card>
         </div>
       </div>
-      <ChatList pairingsPromise={pairings} profilePromise={profilePromise} />
+      <ChatList
+        pairings={pairings}
+        profile={{ id: profile.id, role: profile.role }}
+        latestMessages={latestMessages}
+      />
     </div>
   );
 }

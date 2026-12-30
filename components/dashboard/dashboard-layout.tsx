@@ -73,6 +73,7 @@ import { toast, Toaster } from "react-hot-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
 import { Profile } from "@/types";
 import { getUserProfiles, switchProfile } from "@/lib/actions/profile/server.actions";
+import { isNavItemActive } from "@/lib/dashboard-navigation";
 import { isTutorNavigationRestricted } from "@/lib/orientation/navigation";
 import ReportIssueDialog from "@/components/dashboard/ReportIssueDialog";
 import {
@@ -323,7 +324,7 @@ export default function DashboardLayout({
   // A group starts expanded when it contains the current page; after that the
   // admin's own toggles win.
   const activeAdminGroup = adminSidebarGroups.find((group) =>
-    group.items.some((item) => item.href === pathname),
+    group.items.some((item) => isNavItemActive(pathname, item.href)),
   )?.title;
   const [openAdminGroups, setOpenAdminGroups] = useState<Record<string, boolean>>({});
   const isAdminGroupOpen = (title: string) => openAdminGroups[title] ?? title === activeAdminGroup;
@@ -337,7 +338,7 @@ export default function DashboardLayout({
       onClick={() => setMobileOpen(false)}
       className={cn(
         "flex items-center gap-3 p-2 rounded-md hover:bg-muted",
-        pathname === item.href && "bg-blue-400/10 text-blue-500",
+        isNavItemActive(pathname, item.href) && "bg-blue-400/10 text-blue-500",
       )}
     >
       {item.icon}
@@ -353,7 +354,7 @@ export default function DashboardLayout({
           variant="ghost"
           className={cn(
             "w-full justify-start",
-            pathname === item.href
+            isNavItemActive(pathname, item.href)
               ? "bg-blue-400/10 text-blue-500"
               : "text-primary-dark hover:bg-muted hover:text-foreground",
             !isOpen && "justify-center px-2",
@@ -503,7 +504,7 @@ export default function DashboardLayout({
                             variant="ghost"
                             className={cn(
                               "w-full justify-start",
-                              pathname === item.href
+                              isNavItemActive(pathname, item.href)
                                 ? "bg-blue-400/10 text-blue-500"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",
@@ -540,7 +541,7 @@ export default function DashboardLayout({
                             variant="ghost"
                             className={cn(
                               "w-full justify-start",
-                              pathname === item.href
+                              isNavItemActive(pathname, item.href)
                                 ? "bg-blue-400/10 text-blue-500"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",
@@ -573,7 +574,7 @@ export default function DashboardLayout({
                             variant="ghost"
                             className={cn(
                               "w-full justify-start",
-                              pathname === item.href
+                              isNavItemActive(pathname, item.href)
                                 ? "bg-blue-400/10 text-blue-500"
                                 : "text-primary-dark hover:bg-muted hover:text-foreground",
                               !isOpen && "justify-center px-2",

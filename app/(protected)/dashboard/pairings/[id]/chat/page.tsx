@@ -1,3 +1,5 @@
+import { ChatPageHeader } from "@/components/chat/chat-page-header";
+import { getPairingChatHeader } from "@/lib/chat/chat-pages.server";
 import { ChatRoom } from "@/components/chat/chat-room";
 import { config } from "@/config";
 import { isUuidString } from "@/lib/utils";
@@ -21,10 +23,11 @@ export default async function PairingChatRoomPage(props: Props) {
   if (!user.data.user?.id) {
     return null;
   }
+  const header = await getPairingChatHeader(params.id);
 
   return (
     <main className="container mx-auto p-4">
-      <h1 className="text-2xl font-bold mb-6">Tutoring Session</h1>
+      <ChatPageHeader {...header} />
 
       <ChatRoom
         type="pairing"
