@@ -1,5 +1,5 @@
 import { useState } from "react";
-
+import { SubjectsOfInterestField } from "./SubjectsOfInterestField";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -62,7 +62,6 @@ const EditStudentForm = ({
   const [isReactivateModalOpen, setIsReactivateModalOpen] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState("basic");
-  const [subjectInput, setSubjectInput] = useState("");
   const [languageInput, setLanguageInput] = useState("");
 
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
@@ -99,23 +98,7 @@ const EditStudentForm = ({
     handleEditProfile("availability", updated);
   };
 
-  const addSubject = () => {
-    if (!selectedStudent || !subjectInput.trim()) return;
-
-    const updated = [...(selectedStudent.subjects_of_interest ?? []), subjectInput.trim()];
-
-    handleEditProfile("subjects_of_interest", updated);
-
-    setSubjectInput("");
-  };
-
-  const removeSubject = (subject: string) => {
-    if (!selectedStudent || !selectedStudent.subjects_of_interest) return;
-
-    const updated = selectedStudent.subjects_of_interest.filter((s) => s !== subject);
-
-    handleEditProfile("subjects_of_interest", updated);
-  };
+ 
 
   const addLanguage = () => {
     if (!selectedStudent || !languageInput.trim()) return;
@@ -472,45 +455,12 @@ const EditStudentForm = ({
                     </div>
 
                     {/* Subjects Section */}
-                    <div className="space-y-4">
-                      <h3 className="text-lg font-semibold">Subjects of Interest</h3>
-                      <div className="flex gap-2">
-                        <Input
-                          type="text"
-                          placeholder="e.g., Mathematics, Physics"
-                          value={subjectInput}
-                          onChange={(e) => setSubjectInput(e.target.value)}
-                          onKeyPress={(e) =>
-                            e.key === "Enter" && (e.preventDefault(), addSubject())
-                          }
-                        />
-                        <Button type="button" onClick={addSubject} size="sm">
-                          <Plus className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      {selectedStudent &&
-                        selectedStudent.subjects_of_interest &&
-                        selectedStudent.subjects_of_interest.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {selectedStudent.subjects_of_interest.map((subject) => (
-                              <Badge
-                                key={subject}
-                                variant="secondary"
-                                className="flex items-center gap-1"
-                              >
-                                {subject}
-                                <button
-                                  type="button"
-                                  onClick={() => removeSubject(subject)}
-                                  className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                    </div>
+                    <SubjectsOfInterestField
+                      subjects={selectedStudent?.subjects_of_interest ?? []}
+                      onChange={(nextSubjects) =>
+                        handleEditProfile("subjects_of_interest", nextSubjects)
+                      }
+                    />
 
                     {/* Languages Section */}
                     <div className="space-y-4">

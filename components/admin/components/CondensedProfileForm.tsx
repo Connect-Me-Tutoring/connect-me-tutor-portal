@@ -1,4 +1,5 @@
 "use client";
+import { SubjectsOfInterestField } from "./SubjectsOfInterestField";
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +39,6 @@ export default function CondensedProfileForm({
   isStudent = true,
 }: CondensedProfileFormProps) {
   const [localProfile, setLocalProfile] = useState<Profile>(profile);
-  const [newSubject, setNewSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
 
   const updateProfile = (updates: Partial<Profile>) => {
@@ -74,18 +74,6 @@ export default function CondensedProfileForm({
     updateProfile({ availability: filtered });
   };
 
-  const addSubject = () => {
-    if (newSubject.trim() && !(localProfile.subjectsOfInterest || []).includes(newSubject.trim())) {
-      const newSubjects = [...(localProfile.subjectsOfInterest || []), newSubject.trim()];
-      updateProfile({ subjectsOfInterest: newSubjects });
-      setNewSubject("");
-    }
-  };
-
-  const removeSubject = (subject: string) => {
-    const filtered = (localProfile.subjectsOfInterest || []).filter((s) => s !== subject);
-    updateProfile({ subjectsOfInterest: filtered });
-  };
 
   const addLanguage = () => {
     if (newLanguage.trim() && !(localProfile.languages_spoken || []).includes(newLanguage.trim())) {
@@ -199,39 +187,11 @@ export default function CondensedProfileForm({
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex gap-2">
-                <Input
-                  type="text"
-                  placeholder="e.g., Math, Physics"
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  onKeyPress={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
-                  className="h-8 text-sm"
-                />
-                <Button type="button" onClick={addSubject} size="sm" className="h-8">
-                  <Plus className="h-3 w-3" />
-                </Button>
-              </div>
-              {(localProfile.subjectsOfInterest || []).length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {(localProfile.subjectsOfInterest || []).map((subject) => (
-                    <Badge
-                      key={subject}
-                      variant="secondary"
-                      className="flex items-center gap-1 text-xs py-1 px-2"
-                    >
-                      {subject}
-                      <button
-                        type="button"
-                        onClick={() => removeSubject(subject)}
-                        className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
-                      >
-                        <X className="h-2 w-2" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
+              <SubjectsOfInterestField
+                subjects={localProfile.subjectsOfInterest || []}
+                onChange={(nextSubjects) => updateProfile({ subjectsOfInterest: nextSubjects })}
+                title=""
+              />
             </CardContent>
           </Card>
 
