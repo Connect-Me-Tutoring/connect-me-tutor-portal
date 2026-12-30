@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/select";
 import CancellationForm from "./CancellationForm";
 import { useDashboardContext } from "@/lib/contexts/dashboardContext";
-import { CATEGORY_LABELS, SESSION_SUBJECTS } from "@/constants/sessionExitForm";
+import { CATEGORY_LABELS, MAX_CONCERN_LENGTH, SESSION_SUBJECTS } from "@/constants/sessionExitForm";
 import {
   Form,
   FormControl,
@@ -395,11 +395,17 @@ const SessionExitForm = ({
               control={form.control}
               name="notes"
               rules={{
-                validate: (value, values) =>
-                  !!value.trim() ||
-                  (values.isQuestionOrConcern
-                    ? "Please describe your question or concern."
-                    : "Please describe what you covered in this session."),
+                validate: (value, values) => {
+                  const length = value.trim().length;
+                  if (!values.isQuestionOrConcern) {
+                    return length > 0 || "Please describe what you covered in this session.";
+                  }
+                  if (length === 0) return "Please describe your question or concern.";
+                  return (
+                    length <= MAX_CONCERN_LENGTH ||
+                    `Please keep your question or concern under ${MAX_CONCERN_LENGTH.toLocaleString("en-US")} characters.`
+                  );
+                },
               }}
               render={({ field }) => (
                 <FormItem>

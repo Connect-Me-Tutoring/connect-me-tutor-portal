@@ -1280,6 +1280,7 @@ export type Database = {
           id: string;
           page_url: string | null;
           profile_id: string | null;
+          session_id: string | null;
           source: string;
           status: string;
           subject: string;
@@ -1295,6 +1296,7 @@ export type Database = {
           id?: string;
           page_url?: string | null;
           profile_id?: string | null;
+          session_id?: string | null;
           source?: string;
           status?: string;
           subject: string;
@@ -1309,6 +1311,7 @@ export type Database = {
           id?: string;
           page_url?: string | null;
           profile_id?: string | null;
+          session_id?: string | null;
           source?: string;
           status?: string;
           subject?: string;
@@ -1321,6 +1324,13 @@ export type Database = {
             columns: ["profile_id"];
             isOneToOne: false;
             referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tickets_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "Sessions";
             referencedColumns: ["id"];
           },
         ];
