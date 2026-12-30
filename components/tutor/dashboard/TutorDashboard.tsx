@@ -25,7 +25,6 @@ import {
   updateScheduledEmailBeforeSessions,
 } from "@/lib/actions/email/server.actions";
 import { StudentAnnouncementsRoomId } from "@/constants/chat";
-import { format } from "date-fns";
 import { isInEasternWeek } from "@/lib/utils/timezone";
 import { useLoadMore } from "@/hooks/useLoadMore";
 
@@ -135,22 +134,10 @@ const TutorDashboard = () => {
           TC.sessions.map((e: Session) => (e.id === updatedSession.id ? updatedSession : e)),
         );
 
-        const formattedDate = format(new Date(newDate), "MMMM d, yyyy");
-        const formattedTime = format(new Date(newDate), "h:mm a");
-
         if (updatedSession.student?.email) {
           // The reschedule already persisted; an email failure must not report it as failed.
           try {
-            await sendSessionRescheduleEmail(
-              {
-                studentName: `${updatedSession.student.firstName} ${updatedSession.student.lastName}`,
-                tutorName: `${TC.profile.firstName} ${TC.profile.lastName}`,
-                newDate: formattedDate,
-                newTime: formattedTime,
-                meetingLink: updatedSession.meeting?.link,
-              },
-              updatedSession.student.email,
-            );
+            await sendSessionRescheduleEmail(updatedSession.id);
           } catch (error) {
             console.error("Failed to send reschedule email:", error);
           }
