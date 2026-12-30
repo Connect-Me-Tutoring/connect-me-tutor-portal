@@ -11,7 +11,8 @@ import type { Profile } from "@/types";
 import type { SharedPairing } from "@/types/pairing";
 
 interface ChatListProps {
-  pairings: SharedPairing[];
+  /** The active profile's pairings, or null when they couldn't load. */
+  pairings: SharedPairing[] | null;
   profile: Pick<Profile, "id" | "role">;
   /** Newest message per pairing id: null when there are none, missing when it couldn't load. */
   latestMessages: Record<string, LatestChatMessage | null>;
@@ -25,6 +26,14 @@ function getPreview(message: LatestChatMessage | null | undefined, profileId: st
 }
 
 export function ChatList({ pairings, profile, latestMessages }: ChatListProps) {
+  if (!pairings) {
+    return (
+      <p role="alert" className="border-t p-8 text-center text-muted-foreground">
+        Couldn&apos;t load your chats. Try refreshing the page.
+      </p>
+    );
+  }
+
   const isStudent = profile.role === "Student";
   const chats = pairings
     .filter((pairing) => isUuidString(pairing.id))

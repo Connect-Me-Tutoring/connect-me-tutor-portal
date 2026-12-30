@@ -11,6 +11,8 @@ const id = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
 const pairing = (n: number, student: string) =>
   ({
     id: id(n),
+    student_id: `s${n}`,
+    tutor_id: "t1",
     student: { id: `s${n}`, first_name: student, last_name: "Park" },
     tutor: { id: "t1", first_name: "Maya", last_name: "Chen" },
   }) as unknown as SharedPairing;
@@ -56,13 +58,21 @@ describe("ChatList", () => {
     // The lookup failed, so don't claim the chat is empty.
     expect(markup).not.toContain("No messages yet");
   });
+
+  it("says so when the chats couldn't load, instead of showing none", () => {
+    const markup = renderToStaticMarkup(
+      <ChatList profile={{ id: "t1", role: "Tutor" }} pairings={null} latestMessages={{}} />,
+    );
+    expect(markup).toContain("load your chats");
+    expect(markup).not.toContain("No chats yet");
+  });
 });
 
 describe("getPairingChatTitle", () => {
-  it("names the other person, or both for admins", () => {
-    expect(getPairingChatTitle("Tutor", pairing(1, "Leo"))).toBe("Leo Park");
-    expect(getPairingChatTitle("Student", pairing(1, "Leo"))).toBe("Maya Chen");
-    expect(getPairingChatTitle("Admin", pairing(1, "Leo"))).toBe("Maya Chen & Leo Park");
-    expect(getPairingChatTitle("Tutor", null)).toBe("Chat");
+  it("names the other person, or both for someone outside the pairing", () => {
+    expect(getPairingChatTitle("t1", pairing(1, "Leo"))).toBe("Leo Park");
+    expect(getPairingChatTitle("s1", pairing(1, "Leo"))).toBe("Maya Chen");
+    expect(getPairingChatTitle("admin", pairing(1, "Leo"))).toBe("Maya Chen & Leo Park");
+    expect(getPairingChatTitle("t1", null)).toBe("Chat");
   });
 });

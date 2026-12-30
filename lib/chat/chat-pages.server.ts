@@ -13,31 +13,34 @@ export type LatestChatMessage = {
   user_id: string;
 };
 
-async function getActiveRole() {
+async function getActiveProfile() {
   const user = await cachedGetUser();
-  return user ? (await cachedGetProfile(user.id))?.role : undefined;
+  return user ? await cachedGetProfile(user.id) : null;
 }
 
 const CHATS_LINK = { href: "/dashboard/chats", label: "All chats" };
 
 /** Title and back link for the chat between a tutor and a student. */
 export async function getPairingChatHeader(pairingId: string) {
-  const [role, supabase] = await Promise.all([getActiveRole(), createClient()]);
+  const [profile, supabase] = await Promise.all([getActiveProfile(), createClient()]);
   const { data, error } = await supabase
     .rpc("get_pairing_with_profiles", { pairing_uuid: pairingId })
     .maybeSingle();
   if (error) await logError(error, { function: "getPairingChatHeader", pairingId }, "chat_error");
 
   return {
-    title: getPairingChatTitle(role, data as unknown as SharedPairing | null),
+    title: getPairingChatTitle(profile?.id, data as unknown as SharedPairing | null),
     // Admins open these chats from Enrollments.
-    back: role === "Admin" ? { href: "/dashboard/enrollments", label: "Enrollments" } : CHATS_LINK,
+    back:
+      profile?.role === "Admin"
+        ? { href: "/dashboard/enrollments", label: "Enrollments" }
+        : CHATS_LINK,
   };
 }
 
 /** Title and back link for a chat with the admin team. Admins see who they are talking to. */
 export async function getAdminChatHeader(conversationId: string) {
-  const role = await getActiveRole();
+  const role = (await getActiveProfile())?.role;
   let title = "Admin Conversation";
 
   if (role === "Admin") {

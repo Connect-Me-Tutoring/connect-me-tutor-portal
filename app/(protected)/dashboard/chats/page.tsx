@@ -26,8 +26,13 @@ export default async function ChatPage() {
     redirect("/dashboard");
   }
 
-  const pairings = (await getAccountPairings(userId)) ?? [];
-  const latestMessages = await getLatestMessages(pairings.map((pairing) => pairing.id));
+  // A login can have several profiles. List the active one's chats, the only ones it can send in.
+  const accountPairings = await getAccountPairings(userId);
+  const pairings =
+    accountPairings?.filter(
+      ({ student_id, tutor_id }) => student_id === profile.id || tutor_id === profile.id,
+    ) ?? null;
+  const latestMessages = await getLatestMessages((pairings ?? []).map((pairing) => pairing.id));
 
   return (
     <div className="flex flex-col h-screen">

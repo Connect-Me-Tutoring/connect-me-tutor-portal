@@ -9,14 +9,18 @@ export function fullName(person: Named) {
     .join(" ");
 }
 
-/** The other person's name, or both names for admins, who aren't part of the pairing. */
+/**
+ * The other person's name, or both names for someone who isn't in the pairing, such as an admin.
+ * Goes by profile rather than role, since one login can have both a tutor and a student profile.
+ */
 export function getPairingChatTitle(
-  role: string | null | undefined,
-  pairing: Pick<SharedPairing, "student" | "tutor"> | null | undefined,
+  profileId: string | null | undefined,
+  pairing: Omit<SharedPairing, "id" | "created_at"> | null | undefined,
 ) {
-  const student = fullName(pairing?.student);
-  const tutor = fullName(pairing?.tutor);
-  if (role === "Student") return tutor || "Chat";
-  if (role === "Tutor") return student || "Chat";
+  if (!pairing) return "Chat";
+  const student = fullName(pairing.student);
+  const tutor = fullName(pairing.tutor);
+  if (profileId === pairing.student_id) return tutor || "Chat";
+  if (profileId === pairing.tutor_id) return student || "Chat";
   return [tutor, student].filter(Boolean).join(" & ") || "Chat";
 }
