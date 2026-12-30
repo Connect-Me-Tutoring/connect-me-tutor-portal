@@ -3,7 +3,7 @@ import { Enrollment } from "@/types";
 import StudentPairingConfirmationEmail from "@/components/emails/pairing-request/student-confirmation-email";
 import { render } from "@react-email/components";
 import React from "react";
-import { sendMail } from "@/lib/email/mailer";
+import { sendMail, type SendMailParams } from "@/lib/email/mailer";
 import PairingRequestNotificationEmail from "@/components/emails/pairing-request/pairing-request-notification";
 import TutorPairingConfirmationEmail from "@/components/emails/pairing-request/tutor-confirmation-email";
 import {
@@ -113,6 +113,13 @@ export async function deleteScheduledEmailBeforeSessions(sessionId: string) {
 const EARLY_SESSION_CHECK_IN_SUBJECT = "Connect Me Early Session Check-In";
 const EASTERN_TIMEZONE = "America/New_York";
 
+/** Resend returns a rejected email as `error`; throwing it lets withRetry and callers handle it. */
+async function sendMailOrThrow(params: SendMailParams) {
+  const result = await sendMail(params);
+  if (result.error) throw result.error;
+  return result;
+}
+
 // Accepting a match sends these straight away, so an older enrollment is never the right one.
 const PAIRING_CONFIRMATION_WINDOW_MS = 10 * 60 * 1000;
 
@@ -172,7 +179,7 @@ async function sendStudentPairingConfirmationEmail(
   const emailHtml = await render(React.createElement(StudentPairingConfirmationEmail, data));
   const emailResult = await withRetry(
     () =>
-      sendMail({
+      sendMailOrThrow({
         from: "Connect Me Free Tutoring & Mentoring <pairings@connectmego.app>",
         to: emailTo || process.env.DEV_EMAIL!,
         cc: [process.env.OPERATIONS_EMAIL!],
@@ -222,7 +229,7 @@ async function sendTutorPairingConfirmationEmail(
   const emailHtml = await render(React.createElement(TutorPairingConfirmationEmail, data));
   const emailResult = await withRetry(
     () =>
-      sendMail({
+      sendMailOrThrow({
         from: "Connect Me Free Tutoring & Mentoring <confirmation@connectmego.app>",
         to: emailTo || process.env.DEV_EMAIL!,
         cc: [process.env.OPERATIONS_EMAIL!],
@@ -273,7 +280,7 @@ export async function sendSessionRescheduleEmail(sessionId: string) {
 
   const emailResult = await withRetry(
     () =>
-      sendMail({
+      sendMailOrThrow({
         from: "Connect Me Free Tutoring & Mentoring <notifications@connectmego.app>",
         to: emailTo,
         cc: [process.env.OPERATIONS_EMAIL!], // keeping consistent with other email methods for visibility

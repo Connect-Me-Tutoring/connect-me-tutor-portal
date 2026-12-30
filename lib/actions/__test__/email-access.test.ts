@@ -157,3 +157,42 @@ describe("sendSessionRescheduleEmail", () => {
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
 });
+
+describe("when Resend rejects an email", () => {
+  const rejected = { data: null, error: { name: "rate_limit_exceeded", message: "Rejected" } };
+  const send = async (action: () => Promise<unknown>) => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const result = action().then(
+        () => "sent",
+        (error) => error.message,
+      );
+      let settled = false;
+      void result.then(() => (settled = true));
+      while (!settled) {
+        await vi.advanceTimersByTimeAsync(2000);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return await result;
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("tries again", async () => {
+    mocks.sendMail.mockResolvedValueOnce(rejected);
+    expect(await send(() => sendSessionRescheduleEmail("s"))).toBe("sent");
+    expect(mocks.sendMail).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["the student's confirmation", "sam@example.com", () => sendPairingConfirmationEmails("match")],
+    ["the tutor's confirmation", "tia@example.com", () => sendPairingConfirmationEmails("match")],
+    ["a reschedule email", "sam@example.com", () => sendSessionRescheduleEmail("s")],
+  ])("fails when %s keeps being rejected", async (_label, recipient, action) => {
+    mocks.sendMail.mockImplementation(async ({ to }) =>
+      to === recipient ? rejected : { data: { id: "email" }, error: null },
+    );
+    expect(await send(action)).toBe("Rejected");
+  });
+});
