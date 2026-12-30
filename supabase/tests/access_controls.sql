@@ -704,6 +704,38 @@ select pg_temp.expect_rows('no staging table is left behind',
   $q$select 1 from pg_tables where schemaname = 'uploads' and tablename like '\_import\_%'$q$, 0);
 
 -- ---------------------------------------------------------------------------
+-- enrollments: a tutor can't attach themselves to a student they aren't paired with
+-- ---------------------------------------------------------------------------
+-- enrollments_tutor_insert doesn't check the student. What refuses this is the auto-pairing
+-- trigger: it runs as the caller, so pairings_tutor_insert_from_accepted_match applies. Making
+-- that trigger SECURITY DEFINER would let any tutor read any student's profile.
+
+insert into auth.users (id, email) values
+  ('abababab-abab-abab-abab-abababababab', 'unpaired.student@test.local');
+insert into "Profiles" (id, user_id, role, status, first_name, last_name, settings_id) values
+  ('aaaaaaaa-0000-0000-0000-00000000000f', 'abababab-abab-abab-abab-abababababab',
+   'Student', 'Active', 'Una', 'Unpaired', gen_random_uuid());
+
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
+
+select pg_temp.expect_error('a tutor cannot enroll a student they are not paired with',
+  $q$insert into "Enrollments" (tutor_id, student_id, duration)
+     values ('aaaaaaaa-0000-0000-0000-00000000000b', 'aaaaaaaa-0000-0000-0000-00000000000f', 1)$q$,
+  'row-level security');
+select pg_temp.expect_nothing('so that student stays hidden from the tutor',
+  $q$select 1 from "Profiles" where id = 'aaaaaaaa-0000-0000-0000-00000000000f'$q$);
+select pg_temp.expect_rows_changed('a tutor can enroll a student they are paired with',
+  $q$insert into "Enrollments" (tutor_id, student_id, duration, day, start_time, end_time)
+     values ('aaaaaaaa-0000-0000-0000-00000000000b', 'aaaaaaaa-0000-0000-0000-00000000000c',
+             1, 'Monday', '15:00', '16:00')$q$, 1);
+select pg_temp.expect_error('a tutor cannot move that enrollment to another student',
+  $q$update "Enrollments" set student_id = 'aaaaaaaa-0000-0000-0000-00000000000f'
+     where tutor_id = 'aaaaaaaa-0000-0000-0000-00000000000b'$q$,
+  'row-level security');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- signup: metadata is attacker-controlled and must not mint an admin
 -- ---------------------------------------------------------------------------
 
