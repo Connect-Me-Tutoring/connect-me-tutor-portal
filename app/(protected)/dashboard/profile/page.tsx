@@ -27,31 +27,13 @@ import {
   Languages,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { updateProfile } from "@/lib/actions/user/client.actions";
 import { updateProfileDetails } from "@/lib/actions/profile/client.actions";
-import { createClient } from "@/lib/supabase/client";
-import { useFetchProfile } from "@/hooks/auth";
-
-interface UpdateProfileInput {
-  userId: string;
-  availability?: { day: string; startTime: string; endTime: string }[];
-  subjectsOfInterest?: string[];
-  languagesSpoken?: string[];
-}
-
-interface ProfileUpdateFormProps {
-  userId: string;
-  initialData?: {
-    availability?: { day: string; startTime: string; endTime: string }[];
-    subjectsOfInterest?: string[];
-    languagesSpoken?: string[];
-  };
-}
+import { useProfile } from "@/lib/contexts/profileContext";
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default function ProfileUpdateForm() {
-  const { profile: initialData } = useFetchProfile();
+  const { profile: initialData, setProfile } = useProfile();
   const [availability, setAvailability] = useState<
     { day: string; startTime: string; endTime: string }[]
   >(initialData?.availability || []);
@@ -76,8 +58,6 @@ export default function ProfileUpdateForm() {
       setLanguagesSpoken(initialData.languages_spoken || []);
     }
   }, [initialData]);
-
-  const supabase = createClient();
 
   const addAvailabilitySlot = () => {
     setAvailability([...availability, { day: "Monday", startTime: "09:00", endTime: "17:00" }]);
@@ -121,25 +101,25 @@ export default function ProfileUpdateForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!initialData) return;
     setIsLoading(true);
     setMessage(null);
 
-    const user = await supabase.auth.getUser();
-
-    // Prepare the data in the exact format required
-    const profileData: UpdateProfileInput = {
-      userId: user.data.user?.id || "",
-      availability: availability.length > 0 ? availability : undefined,
-      subjectsOfInterest: subjectsOfInterest.length > 0 ? subjectsOfInterest : undefined,
-      languagesSpoken: languagesSpoken.length > 0 ? languagesSpoken : undefined,
-    };
-
-    // Log the exact output format
-
     try {
-      const result = await updateProfileDetails(profileData);
+      const result = await updateProfileDetails({
+        profileId: initialData.id,
+        availability,
+        subjectsOfInterest,
+        languagesSpoken,
+      });
 
       if (result.success) {
+        setProfile({
+          ...initialData,
+          availability,
+          subjects_of_interest: subjectsOfInterest,
+          languages_spoken: languagesSpoken,
+        });
         setMessage({ type: "success", text: "Profile updated successfully!" });
       } else {
         setMessage({
@@ -364,7 +344,12 @@ export default function ProfileUpdateForm() {
 
           {/* Submit Button */}
           <div className="flex justify-center pt-8">
-            <Button type="submit" size="lg" className="px-12 py-3 text-lg" disabled={isLoading}>
+            <Button
+              type="submit"
+              size="lg"
+              className="px-12 py-3 text-lg"
+              disabled={isLoading || !initialData}
+            >
               {isLoading ? (
                 <>
                   <Clock className="h-5 w-5 mr-2 animate-spin" />
