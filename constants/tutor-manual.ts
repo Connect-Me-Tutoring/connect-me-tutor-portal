@@ -109,11 +109,11 @@ Can't find what you need? Use **Get Help** in the sidebar menu or contact a Conn
     title: "Getting a student",
     body: `### Step 1: Complete your profile
 
-Matching is based on your availability, subjects, and languages, so keep these up to date. Open [Profile](/dashboard/profile) (or **Edit profile settings** on the right side of the Pairings tab) and add your availability, subjects of interest, and languages spoken.
+Matching is based on your availability, subjects, and languages, so keep these up to date. Open [Profile](/dashboard/profile) (or **Edit profile settings** on the right side of Find a Student) and add your availability, subjects of interest, and languages spoken.
 
 ### Step 2: Join the pairing queue
 
-1. Go to [Pairings](/dashboard/pairings).
+1. Go to [Find a Student](/dashboard/pairings).
 2. Optionally, add notes about your goals, preferred subjects, or requirements.
 3. Turn on **In pairing queue**. While it's on, you can be matched.
 4. To pause without losing your notes, turn it off. Turn it back on to rejoin with the same preferences.
@@ -122,7 +122,7 @@ Matching is based on your availability, subjects, and languages, so keep these u
 
 Matches appear under **Incoming pairings**, showing the student's subjects, languages, and availability. Click **Accept** if the student is a good fit, or **Decline** if not (for example, if your schedules don't line up).
 
-> **What happens when you accept:** an enrollment (a recurring weekly session at a time within both your availability and the student's) is created automatically, a Zoom link is assigned, and the parent/guardian is emailed the date, time, and Zoom link. If the time doesn't work, agree on another with the parent and change it in [My Enrollments](/dashboard/my-enrollments).
+> **What happens when you accept:** an enrollment (a recurring weekly session at a time within both your availability and the student's) is created automatically, a Zoom link is assigned, and the parent/guardian is emailed the date, time, and Zoom link. If the time doesn't work, agree on another with the parent and change it in [Weekly Schedule](/dashboard/my-enrollments).
 
 ### Step 4: Text the parent/guardian
 
@@ -189,7 +189,7 @@ Submitting your overdue SEFs resets this. Taking an agreed break? Let a board me
 3. Choose a **Meeting Link** that's free at that time. Booked links are marked unavailable.
 4. Save. The new time and Zoom link are emailed to the student's email on file. It's still a good idea to text the parent/guardian.
 
-To change the time **every week**, edit the enrollment in [My Enrollments](/dashboard/my-enrollments) instead.
+To change the time **every week**, edit the enrollment in [Weekly Schedule](/dashboard/my-enrollments) instead.
 
 ### Requesting a substitute
 
@@ -211,9 +211,16 @@ Cancelled by mistake? Click **Undo Cancel** (green ✕) on the session.`,
 - **Active Sessions:** all upcoming sessions.
 - **Past Sessions:** completed, cancelled, no-show, and unconfirmed sessions. Submit overdue SEFs, undo a recent SEF, and view meeting notes here.
 
-### [Announcements](/dashboard/announcements)
+### [Chats](/dashboard/chats)
 
-Important updates from the Connect Me team. Check here regularly.
+Message the Connect Me admin team. Each enrollment also has its own chat, opened from Weekly Schedule.
+
+### [My Hours](/dashboard/my-stats)
+
+Your session hours, event hours, and total, broken down by student and by event. Only sessions with a submitted SEF count.
+
+- Need a signature for your school or organization? Fill out the [hours verification request form](${LINKS.hoursVerification}).
+- Hours look wrong? Check for missing or overdue SEFs first, then use Get Help (category *Volunteer hours*).
 
 ### [My Students](/dashboard/my-students)
 
@@ -221,7 +228,7 @@ Each student's start date, availability, subjects, email, and parent/guardian em
 
 > **Removing a student:** if a student no longer wants tutoring, click the red trash can, then **Remove Student**. This also deletes their enrollments and future sessions, so you don't need to delete those separately. Please let the team know too.
 
-### [My Enrollments](/dashboard/my-enrollments)
+### [Weekly Schedule](/dashboard/my-enrollments)
 
 An **enrollment** is a recurring session with a student: day, time, Zoom link, and how often you meet.
 
@@ -233,16 +240,9 @@ An **enrollment** is a recurring session with a student: day, time, Zoom link, a
 
 > Need a **one-time** extra session? Don't create an enrollment for it. Reschedule an existing session, or use **Get Help** so the team can add a one-off. Can't find a free time or Zoom link? Use Get Help (category *Sessions, scheduling, or Zoom links*).
 
-### [Chats](/dashboard/chats)
+### [Find a Student](/dashboard/pairings)
 
-Message the Connect Me admin team. Each enrollment also has its own chat, opened from My Enrollments.
-
-### [My Hours](/dashboard/my-stats)
-
-Your session hours, event hours, and total, broken down by student and by event. Only sessions with a submitted SEF count.
-
-- Need a signature for your school or organization? Fill out the [hours verification request form](${LINKS.hoursVerification}).
-- Hours look wrong? Check for missing or overdue SEFs first, then use Get Help (category *Volunteer hours*).
+Join or leave the pairing queue and respond to matches. Already have a student and want another? Turn **In pairing queue** back on.
 
 ### [Resources](/dashboard/resources)
 
@@ -252,23 +252,22 @@ The Tutor Handbook (read before your first session) and a searchable table of cu
 
 A searchable library of worksheets and lesson plans. Filter by category or collection, then preview or download.
 
-### [Pairings](/dashboard/pairings)
+### [Manual](/dashboard/manual)
 
-Join or leave the pairing queue and respond to matches. Already have a student and want another? Turn **In pairing queue** back on.
+This guide.
 
 ### [Profile](/dashboard/profile)
 
-Your availability, subjects of interest, and languages spoken.`,
+Your availability, subjects of interest, and languages spoken. Open it from the menu with your name at the bottom of the sidebar.`,
   },
   {
     title: "Settings",
-    body: `Open [Settings](/dashboard/settings) from the menu at the bottom of the sidebar.
+    body: `Open [Settings](/dashboard/settings) from the menu with your name at the bottom of the sidebar. If your account has more than one profile, **Switch profile** is in the same menu.
 
-- **Profiles:** switch between profiles if your account has more than one.
 - **Notification Settings:** turn session and webinar reminder emails on or off. Text reminders are still in development.
 - **Orientation resources:** reopen the portal walkthrough.
 - **Email Address:** change your login email. Confirmation links go to both your current and new address; the change takes effect once both are clicked.
-- **Account Settings:** your name, phone number, age, bio, subjects, languages, and account status.`,
+- **Account Settings:** your name, phone number, age, and account status. Availability, subjects, and languages are on [Profile](/dashboard/profile).`,
   },
   {
     title: "Getting help",
@@ -286,12 +285,12 @@ You can also reach a Connect Me Board member on Remind or Discord.`,
 | Get credit for a session | [Dashboard](/dashboard) → SEF button (within 48 hours) |
 | Submit a late SEF | [Dashboard](/dashboard) → Past Sessions → Submit overdue SEF |
 | Move one session | [Dashboard](/dashboard) → edit (pencil) icon |
-| Change my weekly time | [My Enrollments](/dashboard/my-enrollments) → edit |
-| Add a weekly session | [My Enrollments](/dashboard/my-enrollments) → add |
+| Change my weekly time | [Weekly Schedule](/dashboard/my-enrollments) → edit |
+| Add a weekly session | [Weekly Schedule](/dashboard/my-enrollments) → add |
 | Get a substitute | [Dashboard](/dashboard) → Request a Substitute icon |
 | Cancel a session | [Dashboard](/dashboard) → red cancel icon |
 | Stop tutoring a student | [My Students](/dashboard/my-students) → trash can → Remove Student |
-| Find a new student | [Pairings](/dashboard/pairings) → turn on In pairing queue |
+| Find a new student | [Find a Student](/dashboard/pairings) → turn on In pairing queue |
 | Update availability or subjects | [Profile](/dashboard/profile) |
 | Check or verify my hours | [My Hours](/dashboard/my-stats) / [verification form](${LINKS.hoursVerification}) |
 | Report a problem | Sidebar menu → Get Help |`,

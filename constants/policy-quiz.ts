@@ -249,11 +249,11 @@ export const policyQuizQuestions: QuizQuestion[] = [
       'Use the "My Students" tab to update the student\'s schedule',
       "Use the Dashboard tab to reschedule all future sessions",
       "Submit a request through the Chats feature for an administrator to update the schedule",
-      'Use the "My Enrollments" tab to edit the session time or create a new enrollment',
+      'Use the "Weekly Schedule" tab to edit the session time or create a new enrollment',
     ],
     correctIndices: [3],
     explanation:
-      'Use the "My Enrollments" tab on the portal to edit the session time for an existing enrollment or create a new enrollment if you need an additional session per week.',
+      'Use the "Weekly Schedule" tab on the portal to edit the session time for an existing enrollment or create a new enrollment if you need an additional session per week.',
     category: "faq",
   },
 ];
