@@ -1,6 +1,6 @@
 "use client"; // This needs to be at the top to declare a client component
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useState, type ReactNode } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -8,8 +8,8 @@ import { logoutUser } from "@/lib/actions/user/client.actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProfile } from "@/lib/contexts/profileContext";
 import {
+  Repeat,
   Search,
-  Link as LinkIcon,
   LogOut,
   Calendar,
   CalendarRange,
@@ -18,7 +18,6 @@ import {
   CirclePlus,
   Settings,
   Compass,
-  HelpCircleIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon, // Added this icon for reopening sidebar,
   Users,
@@ -52,14 +51,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/ui/logo";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 
 import { cn } from "@/lib/utils";
 
@@ -70,7 +61,6 @@ import {
   TooltipProvider, // Import TooltipProvider
 } from "@/components/ui/tooltip";
 import { toast, Toaster } from "react-hot-toast";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
 import { Profile } from "@/types";
 import { getUserProfiles, switchProfile } from "@/lib/actions/profile/server.actions";
 import { isNavItemActive } from "@/lib/dashboard-navigation";
@@ -80,7 +70,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -111,8 +107,8 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const isSettingsPage = pathname === "/dashboard/settings";
   const orientationNavigationRestricted = isTutorNavigationRestricted(orientationEnabled, profile);
-  // The manual is written for tutors, and stays locked until a new tutor finishes orientation.
-  const showManual = !!profile && profile.role !== "Student" && !orientationNavigationRestricted;
+  // Profile and Settings stay locked until a new tutor finishes orientation.
+  const showAccountPages = !!profile && !orientationNavigationRestricted;
 
   useEffect(() => {
     if (!profile && !isSettingsPage) {
@@ -120,118 +116,137 @@ export default function DashboardLayout({
     }
   }, [isSettingsPage, profile, router]);
 
-  const settingsSidebarItems = [
-    {
-      title: "Profile",
-      href: "/dashboard/profile",
-      icon: <CircleUserRound className="h-5 w-5" />,
-    },
-  ];
+  type SidebarItem = { title: string; href: string; icon: React.ReactNode };
+  type SidebarGroup = { title?: string; items: SidebarItem[] };
 
-  const studentSidebarItems = [
-    {
-      title: "Dashboard",
-      href: "/dashboard",
-      icon: <LayoutDashboardIcon className="h-5 w-5" />,
-    },
-    // {
-    //   title: "Announcements",
-    //   href: "/dashboard/announcements",
-    //   icon: <BellPlus className="h-5 w-5" />,
-    // },
-    {
-      title: "Chats",
-      href: "/dashboard/chats",
-      icon: <MessageCircleIcon className="h-5 w-5" />,
-    },
-    // {
-    //   title: "Pairings",
-    //   href: "/dashboard/pairings",
-    //   icon: <LinkIcon className="h-5 w-5" />,
-    // },
-    {
-      title: "Profile",
-      href: "/dashboard/profile",
-      icon: <User className="h-5 w-5" />,
-    },
-  ];
-
-  const tutorOrientationSidebarItem = {
+  const dashboardItem: SidebarItem = {
+    title: "Dashboard",
+    href: "/dashboard",
+    icon: <LayoutDashboardIcon className="h-5 w-5" />,
+  };
+  const chatsItem: SidebarItem = {
+    title: "Chats",
+    href: "/dashboard/chats",
+    icon: <MessageCircleIcon className="h-5 w-5" />,
+  };
+  const orientationItem: SidebarItem = {
     title: "Orientation",
     href: "/orientation",
     icon: <GraduationCap className="h-5 w-5" />,
   };
+  const manualItem: SidebarItem = {
+    title: "Tutor Portal Manual",
+    href: "/dashboard/manual",
+    icon: <Book className="h-5 w-5" />,
+  };
 
-  const tutorSidebarItems = orientationNavigationRestricted
-    ? [tutorOrientationSidebarItem]
-    : [
+  const studentSidebarGroups: SidebarGroup[] = [
+    {
+      items: [
+        dashboardItem,
         {
-          title: "Dashboard",
-          href: "/dashboard",
-          icon: <LayoutDashboardIcon className="h-5 w-5" />,
+          title: "My Tutor",
+          href: "/dashboard/my-tutor",
+          icon: <CircleUserRound className="h-5 w-5" />,
         },
+        // {
+        //   title: "Find a Tutor",
+        //   href: "/dashboard/pairings",
+        //   icon: <Search className="h-5 w-5" />,
+        // },
+        chatsItem,
         // {
         //   title: "Announcements",
         //   href: "/dashboard/announcements",
         //   icon: <BellPlus className="h-5 w-5" />,
         // },
-        {
-          title: "My Students",
-          href: "/dashboard/my-students",
-          icon: <Users className="h-5 w-5" />,
-        },
-        {
-          title: "My Enrollments",
-          href: "/dashboard/my-enrollments",
-          icon: <BookOpenText className="h-5 w-5" />,
-        },
-        {
-          title: "Chats",
-          href: "/dashboard/chats",
-          icon: <MessageCircleIcon className="h-5 w-5" />,
-        },
-        {
-          title: "My Hours",
-          href: "/dashboard/my-stats",
-          icon: <TrendingUp className="h-5 w-5" />,
-        },
-        {
-          title: "Resources",
-          href: "/dashboard/resources",
-          icon: <Layers className="h-5 w-5" />,
-        },
-        ...(orientationEnabled ? [tutorOrientationSidebarItem] : []),
-        {
-          title: "Worksheets",
-          href: "/dashboard/worksheets",
-          icon: <FileText className="h-5 w-5" />,
-        },
-        {
-          title: "Pairings",
-          href: "/dashboard/pairings",
-          icon: <LinkIcon className="h-5 w-5" />,
-        },
-        // {
-        //   title: "AI Chatbot",
-        //   href: "/dashboard/ai-chatbot",
-        //   icon: <Sparkles className="h-5 w-5" />,
-        // },
-        {
-          title: "Profile",
-          href: "/dashboard/profile",
-          icon: <User className="h-5 w-5" />,
-        },
-      ];
-
-  type SidebarItem = { title: string; href: string; icon: React.ReactNode };
-
-  const adminTopItems: SidebarItem[] = [
-    {
-      title: "Dashboard",
-      href: "/dashboard",
-      icon: <LayoutDashboardIcon className="h-5 w-5" />,
+      ],
     },
   ];
+
+  const tutorSidebarGroups: SidebarGroup[] = orientationNavigationRestricted
+    ? [{ items: [orientationItem] }]
+    : [
+        {
+          items: [
+            dashboardItem,
+            chatsItem,
+            // {
+            //   title: "Announcements",
+            //   href: "/dashboard/announcements",
+            //   icon: <BellPlus className="h-5 w-5" />,
+            // },
+            {
+              title: "My Hours",
+              href: "/dashboard/my-stats",
+              icon: <TrendingUp className="h-5 w-5" />,
+            },
+          ],
+        },
+        {
+          title: "Teaching",
+          items: [
+            {
+              title: "My Students",
+              href: "/dashboard/my-students",
+              icon: <Users className="h-5 w-5" />,
+            },
+            {
+              title: "Weekly Schedule",
+              href: "/dashboard/my-enrollments",
+              icon: <Calendar className="h-5 w-5" />,
+            },
+            {
+              title: "Find a Student",
+              href: "/dashboard/pairings",
+              icon: <Search className="h-5 w-5" />,
+            },
+          ],
+        },
+        {
+          title: "Library",
+          items: [
+            {
+              title: "Resources",
+              href: "/dashboard/resources",
+              icon: <Layers className="h-5 w-5" />,
+            },
+            {
+              title: "Worksheets",
+              href: "/dashboard/worksheets",
+              icon: <FileText className="h-5 w-5" />,
+            },
+            // {
+            //   title: "AI Chatbot",
+            //   href: "/dashboard/ai-chatbot",
+            //   icon: <Sparkles className="h-5 w-5" />,
+            // },
+            { ...manualItem, title: "Manual" },
+            ...(orientationEnabled ? [orientationItem] : []),
+          ],
+        },
+      ];
+  const accountItems = [
+    {
+      title: "Profile",
+      href: "/dashboard/profile",
+      icon: <User className="h-5 w-5" />,
+      menuIcon: <User className="mr-2 h-4 w-4" />,
+    },
+    {
+      title: "Settings",
+      href: "/dashboard/settings",
+      icon: <Settings className="h-5 w-5" />,
+      menuIcon: <Settings className="mr-2 h-4 w-4" />,
+    },
+  ];
+  const canSwitchProfile = !!profile && userProfiles.length > 1;
+  // Someone can be both a tutor and a student under the same name.
+  const profileLabel = (p: Partial<Profile>) =>
+    [`${p.firstName} ${p.lastName}`, p.role].filter(Boolean).join(" · ");
+
+  const memberSidebarGroups =
+    profile?.role === "Student" ? studentSidebarGroups : tutorSidebarGroups;
 
   const adminSidebarGroups: { title: string; items: SidebarItem[] }[] = [
     {
@@ -374,6 +389,21 @@ export default function DashboardLayout({
     </Tooltip>
   );
 
+  /** Plain headings for tutors and students, whose menus are short enough not to need collapsing. */
+  const renderMemberGroup = (group: SidebarGroup, renderItem: (item: SidebarItem) => ReactNode) => (
+    <div
+      key={group.title ?? "main"}
+      className={cn("space-y-1", group.title && (isOpen || mobileOpen ? "pt-3" : "border-t pt-1"))}
+    >
+      {group.title && (isOpen || mobileOpen) && (
+        <p className="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {group.title}
+        </p>
+      )}
+      {group.items.map(renderItem)}
+    </div>
+  );
+
   const handleLogout = async () => {
     await logoutUser();
     toast.success("Successfully logging out");
@@ -381,6 +411,7 @@ export default function DashboardLayout({
   };
 
   const handleSwitchProfile = async (newProfileId: string) => {
+    if (!newProfileId || newProfileId === profile?.id) return;
     try {
       if (profile) {
         await Promise.all([switchProfile(profile?.userId, newProfileId)]);
@@ -439,167 +470,34 @@ export default function DashboardLayout({
                 onClick={toggleSidebar}
                 variant="ghost"
                 size="icon"
+                aria-label="Collapse menu"
                 className="absolute top-3 right-3"
               >
                 <PanelLeftCloseIcon className="h-4 w-4" />
               </Button>
             )}
-
-            {/* Navigation */}
-            {isSettingsPage && (
-              <>
-                {isOpen && (
-                  <div className="px-4 py-2">
-                    <div className="relative">
-                      <p className="text-sm text-gray-500">
-                        Manage your account settings and preferences.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {isOpen ? (
-                  <Breadcrumb className="p-4">
-                    <BreadcrumbList>
-                      <BreadcrumbItem>
-                        <BreadcrumbLink href="/dashboard">Dashboard</BreadcrumbLink>
-                      </BreadcrumbItem>
-                      <BreadcrumbSeparator />
-                      <BreadcrumbItem>
-                        <BreadcrumbPage>Settings</BreadcrumbPage>
-                      </BreadcrumbItem>
-                    </BreadcrumbList>
-                  </Breadcrumb>
-                ) : (
-                  <div>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          asChild
-                          variant="ghost"
-                          className={cn("w-full justify-start", !isOpen && "justify-center px-2")}
-                        >
-                          <Link href="/dashboard/">
-                            <LayoutDashboardIcon className="h-5 w-5" />
-                            {isOpen && <span className="ml-3">Dashboard</span>}
-                          </Link>
-                        </Button>
-                      </TooltipTrigger>
-                      {!isOpen && (
-                        <TooltipContent side="right">
-                          <p>Dashboard</p>
-                        </TooltipContent>
-                      )}
-                    </Tooltip>
-                  </div>
-                )}
-
-                <nav className="flex-grow space-y-1 ">
-                  <>
-                    {settingsSidebarItems.map((item) => (
-                      <Tooltip key={item.href}>
-                        <TooltipTrigger asChild>
-                          <Button
-                            asChild
-                            variant="ghost"
-                            className={cn(
-                              "w-full justify-start",
-                              isNavItemActive(pathname, item.href)
-                                ? "bg-blue-400/10 text-blue-500"
-                                : "text-primary-dark hover:bg-muted hover:text-foreground",
-                              !isOpen && "justify-center px-2",
-                            )}
-                          >
-                            <Link href={item.href}>
-                              {item.icon}
-                              {isOpen && <span className="ml-3">{item.title}</span>}
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        {!isOpen && (
-                          <TooltipContent side="right">
-                            <p>{item.title}</p>
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    ))}
-                  </>
-                </nav>
-              </>
+            {!isOpen && (
+              <Button
+                onClick={toggleSidebar}
+                variant="ghost"
+                size="icon"
+                aria-label="Expand menu"
+                className="mx-auto mb-1 shrink-0"
+              >
+                <PanelLeftOpenIcon className="h-4 w-4" />
+              </Button>
             )}
 
             {/* Navigation */}
-            {!isSettingsPage && profile && (
+            {profile ? (
               <nav className="flex-grow space-y-1 px-3 overflow-y-auto">
-                {profile.role === "Student" && (
-                  <>
-                    {studentSidebarItems.map((item) => (
-                      <Tooltip key={item.href}>
-                        <TooltipTrigger asChild>
-                          <Button
-                            asChild
-                            variant="ghost"
-                            className={cn(
-                              "w-full justify-start",
-                              isNavItemActive(pathname, item.href)
-                                ? "bg-blue-400/10 text-blue-500"
-                                : "text-primary-dark hover:bg-muted hover:text-foreground",
-                              !isOpen && "justify-center px-2",
-                            )}
-                          >
-                            <Link href={item.href}>
-                              {item.icon}
-                              {isOpen && <span className="ml-3">{item.title}</span>}
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        {!isOpen && (
-                          <TooltipContent side="right">
-                            <p>{item.title}</p>
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    ))}
-                  </>
-                )}
-
-                {/* Tutor Role Navigation */}
-                {profile.role === "Tutor" && (
-                  <>
-                    {tutorSidebarItems.map((item) => (
-                      <Tooltip key={item.href}>
-                        <TooltipTrigger asChild>
-                          <Button
-                            asChild
-                            variant="ghost"
-                            className={cn(
-                              "w-full justify-start",
-                              isNavItemActive(pathname, item.href)
-                                ? "bg-blue-400/10 text-blue-500"
-                                : "text-primary-dark hover:bg-muted hover:text-foreground",
-                              !isOpen && "justify-center px-2",
-                            )}
-                          >
-                            <Link href={item.href}>
-                              {item.icon}
-                              {isOpen && <span className="ml-3">{item.title}</span>}
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        {!isOpen && (
-                          <TooltipContent side="right">
-                            <p>{item.title}</p>
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    ))}
-                  </>
-                )}
+                {profile.role !== "Admin" &&
+                  memberSidebarGroups.map((group) => renderMemberGroup(group, renderNavItem))}
 
                 {/* Admin Role Navigation */}
                 {profile.role === "Admin" && (
                   <>
-                    {adminTopItems.map(renderNavItem)}
+                    {renderNavItem(dashboardItem)}
                     {adminSidebarGroups.map((group) =>
                       isOpen ? (
                         <div key={group.title} className="pt-2">
@@ -630,9 +528,11 @@ export default function DashboardLayout({
                   </>
                 )}
               </nav>
+            ) : (
+              <div className="flex-grow" />
             )}
 
-            {/* Account menu: Settings, then help (Manual, Get Help), then Logout */}
+            {/* Account menu: account pages, profile switcher, then help, then Logout */}
             <div className="px-3 mb-2 border-t pt-2">
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
@@ -668,22 +568,43 @@ export default function DashboardLayout({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side={isOpen ? "top" : "right"} align="start" className="w-56">
-                  {!isSettingsPage && !orientationNavigationRestricted && (
-                    <>
-                      <DropdownMenuItem asChild>
-                        <Link href="/dashboard/settings">
-                          <Settings className="mr-2 h-4 w-4" />
-                          Settings
+                  {showAccountPages &&
+                    accountItems.map((item) => (
+                      <DropdownMenuItem key={item.href} asChild>
+                        <Link href={item.href}>
+                          {item.menuIcon}
+                          {item.title}
                         </Link>
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
+                    ))}
+                  {canSwitchProfile && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Repeat className="mr-2 h-4 w-4" />
+                        Switch profile
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuSubContent className="max-h-80 w-56 overflow-y-auto">
+                          <DropdownMenuRadioGroup
+                            value={profile?.id}
+                            onValueChange={handleSwitchProfile}
+                          >
+                            {userProfiles.map((p) => (
+                              <DropdownMenuRadioItem key={p.id} value={p.id ?? ""}>
+                                {profileLabel(p)}
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuSubContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenuSub>
                   )}
-                  {showManual && (
+                  {(showAccountPages || canSwitchProfile) && <DropdownMenuSeparator />}
+                  {profile?.role === "Admin" && (
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard/manual">
-                        <HelpCircleIcon className="mr-2 h-4 w-4" />
-                        Tutor Portal Manual
+                      <Link href={manualItem.href}>
+                        <Book className="mr-2 h-4 w-4" />
+                        {manualItem.title}
                       </Link>
                     </DropdownMenuItem>
                   )}
@@ -710,6 +631,7 @@ export default function DashboardLayout({
                 onClick={() => setMobileOpen(false)}
                 variant="ghost"
                 size="icon"
+                aria-label="Close menu"
                 className="mb-4"
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -719,7 +641,7 @@ export default function DashboardLayout({
                 {profile &&
                   (profile.role === "Admin"
                     ? [
-                        ...adminTopItems.map(renderMobileNavItem),
+                        renderMobileNavItem(dashboardItem),
                         ...adminSidebarGroups.map((group) => (
                           <div key={group.title} className="space-y-2 pt-2">
                             <p className="px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -729,9 +651,40 @@ export default function DashboardLayout({
                           </div>
                         )),
                       ]
-                    : (profile.role === "Student" ? studentSidebarItems : tutorSidebarItems).map(
-                        renderMobileNavItem,
+                    : memberSidebarGroups.map((group) =>
+                        renderMemberGroup(group, renderMobileNavItem),
                       ))}
+                <div className="border-t px-2 pt-4">
+                  <p className="truncate text-sm font-medium">
+                    {profile ? `${profile.firstName} ${profile.lastName}` : "Account"}
+                  </p>
+                  {profile && <p className="text-xs text-muted-foreground">{profile.role}</p>}
+                </div>
+                {showAccountPages && accountItems.map(renderMobileNavItem)}
+                {canSwitchProfile && (
+                  <div role="group" aria-label="Switch profile">
+                    <p className="flex items-center gap-3 p-2">
+                      <Repeat className="h-5 w-5" />
+                      <span>Switch profile</span>
+                    </p>
+                    {userProfiles
+                      .filter((p) => p.id !== profile?.id)
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setMobileOpen(false);
+                            void handleSwitchProfile(p.id ?? "");
+                          }}
+                          className="block w-full rounded-md py-2 pl-10 pr-2 text-left text-sm hover:bg-muted"
+                        >
+                          {profileLabel(p)}
+                        </button>
+                      ))}
+                  </div>
+                )}
+                {profile?.role === "Admin" && renderMobileNavItem(manualItem)}
                 <button
                   type="button"
                   onClick={() => {
@@ -743,25 +696,6 @@ export default function DashboardLayout({
                   <LifeBuoy className="h-5 w-5" />
                   <span>Get Help</span>
                 </button>
-                {!orientationNavigationRestricted && (
-                  <Link
-                    href="/dashboard/settings"
-                    onClick={() => setMobileOpen(false)}
-                    className={cn(
-                      "flex items-center gap-3 p-2 rounded-md hover:bg-muted text-primary-dark",
-                      pathname === "/dashboard/settings" && "bg-blue-400/10 text-blue-500",
-                    )}
-                  >
-                    <Settings className="h-5 w-5" />
-                    <span>Settings</span>
-                  </Link>
-                )}
-                {showManual &&
-                  renderMobileNavItem({
-                    title: "Tutor Portal Manual",
-                    href: "/dashboard/manual",
-                    icon: <HelpCircleIcon className="h-5 w-5" />,
-                  })}
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -778,57 +712,23 @@ export default function DashboardLayout({
       </TooltipProvider>
 
       <div className="flex-1 overflow-auto">
-        {/* Navbar */}
-        <header className="bg-background w-full h-16">
-          <div className="flex items-center justify-between h-full">
-            <div className="flex items-center space-x-8">
-              <Button
-                onClick={() => setMobileOpen(true)}
-                variant="ghost"
-                size="icon"
-                className="sm:hidden"
-              >
-                <PanelLeftOpenIcon className="h-5 w-5" />
-              </Button>
-              {!isOpen && (
-                <Button onClick={toggleSidebar} variant="ghost" size="icon">
-                  <PanelLeftOpenIcon className="h-4 w-4" />
-                </Button>
-              )}
-              {/* Capped width so long names truncate instead of covering the mobile menu button */}
-              <div className="flex items-center space-x-2 absolute right-4 sm:right-8 max-w-[calc(100%-5rem)] sm:max-w-xs">
-                {profile ? (
-                  <Select onValueChange={handleSwitchProfile}>
-                    <SelectTrigger className="z-50 min-w-0 gap-2 [&>svg]:shrink-0">
-                      <User className="w-4 h-4 shrink-0" />
-                      <span
-                        className="min-w-0 truncate font-semibold"
-                        title={`${profile.firstName} ${profile.lastName}`}
-                      >
-                        {profile.firstName} {profile.lastName}
-                      </span>
-                    </SelectTrigger>
-                    <SelectContent className="max-w-[calc(100vw-2rem)]">
-                      {userProfiles.map((p) => (
-                        <SelectItem key={p.id} value={p.id || ""}>
-                          {p.firstName} {p.lastName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium">
-                    <User className="w-4 h-4" />
-                    <span>Complete your account</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+        {/* The desktop menu is always on screen, so only phones need a bar to open it from. */}
+        <header className="flex h-16 items-center gap-2 bg-background pr-4 sm:hidden">
+          <Button
+            onClick={() => setMobileOpen(true)}
+            variant="ghost"
+            size="icon"
+            aria-label="Open menu"
+          >
+            <PanelLeftOpenIcon className="h-5 w-5" />
+          </Button>
+          <span className="min-w-0 truncate text-sm font-semibold">
+            {profile ? `${profile.firstName} ${profile.lastName}` : "Complete your account"}
+          </span>
         </header>
 
         {/* Main content based on role */}
-        <main className="border-2 border-gray-200 rounded-2xl">{children}</main>
+        <main className="border-2 border-gray-200 rounded-2xl sm:mt-4">{children}</main>
       </div>
 
       <Toaster />
