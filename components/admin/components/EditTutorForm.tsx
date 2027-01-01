@@ -98,8 +98,6 @@ const EditTutorForm = ({
     handleComplexFieldsForEdit("availability", updated);
   };
 
-
-
   const addLanguage = () => {
     if (!selectedTutor || !languageInput.trim()) return;
 

@@ -24,16 +24,27 @@ export function SubjectsOfInterestField({
   onChange,
   title = "Subjects of Interest",
 }: SubjectsOfInterestFieldProps) {
-  const [newSubject, setNewSubject] = useState("");
+  const [selected, setSelected] = useState("");
   const [otherSubject, setOtherSubject] = useState("");
 
-  const isOtherSubject = newSubject === OTHER_SUBJECT;
-  const subjectToAdd = (isOtherSubject ? otherSubject : newSubject).trim();
+  const isOtherSubject = selected === OTHER_SUBJECT;
+  const subjectToAdd = otherSubject.trim();
 
-  const addSubject = () => {
+  // Listed subjects are added as soon as they are picked, so saving the form can't drop one.
+  const handleSelect = (value: string) => {
+    if (value === OTHER_SUBJECT) {
+      setSelected(value);
+      return;
+    }
+    if (value && !subjects.includes(value)) onChange([...subjects, value]);
+    setSelected("");
+    setOtherSubject("");
+  };
+
+  const addOtherSubject = () => {
     if (subjectToAdd && !subjects.includes(subjectToAdd)) {
       onChange([...subjects, subjectToAdd]);
-      setNewSubject("");
+      setSelected("");
       setOtherSubject("");
     }
   };
@@ -44,10 +55,10 @@ export function SubjectsOfInterestField({
 
   return (
     <div className="space-y-4">
-      <h3 className="text-lg font-semibold">{title}</h3>
+      {title && <h3 className="text-lg font-semibold">{title}</h3>}
       <div className="flex gap-2">
-        <Select value={newSubject} onValueChange={setNewSubject}>
-          <SelectTrigger className="w-full">
+        <Select value={selected} onValueChange={handleSelect}>
+          <SelectTrigger className="w-full" aria-label="Subject of interest">
             <SelectValue placeholder="Select a subject" />
           </SelectTrigger>
           <SelectContent>
@@ -62,29 +73,31 @@ export function SubjectsOfInterestField({
         </Select>
 
         {isOtherSubject && (
-          <Input
-            type="text"
-            placeholder="Enter subject"
-            aria-label="Other subject"
-            value={otherSubject}
-            onChange={(e) => setOtherSubject(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addSubject();
-              }
-            }}
-          />
+          <>
+            <Input
+              type="text"
+              placeholder="Enter subject"
+              aria-label="Other subject"
+              value={otherSubject}
+              onChange={(e) => setOtherSubject(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addOtherSubject();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              onClick={addOtherSubject}
+              size="sm"
+              aria-label="Add subject"
+              disabled={!subjectToAdd || subjects.includes(subjectToAdd)}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </>
         )}
-
-        <Button
-          type="button"
-          onClick={addSubject}
-          size="sm"
-          disabled={!subjectToAdd || subjects.includes(subjectToAdd)}
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
       </div>
 
       {subjects.length > 0 && (
@@ -95,6 +108,7 @@ export function SubjectsOfInterestField({
               <button
                 type="button"
                 onClick={() => removeSubject(subject)}
+                aria-label={`Remove ${subject}`}
                 className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
               >
                 <X className="h-3 w-3" />

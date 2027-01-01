@@ -74,7 +74,6 @@ export default function CondensedProfileForm({
     updateProfile({ availability: filtered });
   };
 
-
   const addLanguage = () => {
     if (newLanguage.trim() && !(localProfile.languages_spoken || []).includes(newLanguage.trim())) {
       const newLanguages = [...(localProfile.languages_spoken || []), newLanguage.trim()];

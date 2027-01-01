@@ -98,8 +98,6 @@ const EditStudentForm = ({
     handleEditProfile("availability", updated);
   };
 
- 
-
   const addLanguage = () => {
     if (!selectedStudent || !languageInput.trim()) return;
 

@@ -60,7 +60,6 @@ const AddTutorForm = ({
     { day: string; startTime: string; endTime: string }[]
   >([]);
 
-
   const [newLanguage, setNewLanguage] = useState("");
   const [newGender, setNewGender] = useState("");
 
@@ -81,7 +80,6 @@ const AddTutorForm = ({
   const removeAvailabilitySlot = (index: number) => {
     setAvailability(availability.filter((_, i) => i !== index));
   };
-
 
   const addLanguage = () => {
     if (newLanguage.trim() && !languagesSpoken.includes(newLanguage.trim())) {
