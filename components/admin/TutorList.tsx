@@ -1,4 +1,5 @@
 "use client";
+import { useSubHotline } from "@/hooks/useSubHotline";
 import React, { useState, useEffect } from "react";
 import { format, startOfMonth, endOfMonth, eachWeekOfInterval, parseISO } from "date-fns";
 import {
@@ -80,6 +81,7 @@ import { UserAvailabilities } from "../ui/UserAvailabilities";
 
 const TutorList = ({ initialTutors }: any) => {
   const supabase = createClient();
+  const { roster, change } = useSubHotline();
   const [tutors, setTutors] = useState<Profile[]>(initialTutors ?? []);
   const [filteredTutors, setFilteredTutors] = useState<Profile[]>(initialTutors ?? []);
   const [loading, setLoading] = useState(true);
@@ -87,6 +89,8 @@ const TutorList = ({ initialTutors }: any) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [filterValue, setFilterValue] = useState("");
+  const [hotlineOnly, setHotlineOnly] = useState(false);
+  const hotlineFilter = hotlineOnly ? roster.data : undefined;
   const [orientationFilter, setOrientationFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTutor, setNewTutor] = useState<Partial<Profile>>({
@@ -141,6 +145,7 @@ const TutorList = ({ initialTutors }: any) => {
 
   useEffect(() => {
     const filtered = tutors.filter((tutor) => {
+      if (hotlineFilter && !hotlineFilter.has(tutor.id)) return false;
       const searchTerm = filterValue.toLowerCase().trim();
 
       const tutorFirstName = tutor.firstName?.toLowerCase() || "";
@@ -168,7 +173,7 @@ const TutorList = ({ initialTutors }: any) => {
     // Inactive tutors go to the bottom (#807), before pagination so it holds across pages.
     setFilteredTutors(inactiveLast(filtered));
     setCurrentPage(1);
-  }, [filterValue, orientationFilter, tutors]);
+  }, [filterValue, orientationFilter, hotlineFilter, tutors]);
 
   const totalPages = Math.ceil(filteredTutors.length / rowsPerPage);
 
@@ -441,6 +446,35 @@ const TutorList = ({ initialTutors }: any) => {
       mobileCell: null,
     },
     {
+      key: "hotline",
+      header: "Sub Hotline",
+      mobileLabel: "Sub Hotline",
+      cell: (tutor) => {
+        if (roster.isError)
+          return (
+            <Button variant="link" onClick={() => roster.refetch()}>
+              Retry
+            </Button>
+          );
+        if (!roster.data) return "Loading…";
+        const joined = roster.data.get(tutor.id);
+        return (
+          <div className="flex items-center gap-2">
+            {joined && <span>Since {format(parseISO(joined), "MMM d, yyyy")}</span>}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={change.isLoading}
+              aria-label={`${joined ? "Remove" : "Add"} ${tutor.firstName} ${tutor.lastName} ${joined ? "from" : "to"} Sub Hotline`}
+              onClick={() => change.mutate({ id: tutor.id, join: !joined })}
+            >
+              {joined ? "Remove" : "Add"}
+            </Button>
+          </div>
+        );
+      },
+    },
+    {
       key: "availability",
       header: "Availability",
       cell: (tutor) => <UserAvailabilities user={tutor} />,
@@ -527,6 +561,14 @@ const TutorList = ({ initialTutors }: any) => {
               <SelectItem value="not_completed">Orientation Not Completed</SelectItem>
             </SelectContent>
           </Select>
+          <Button
+            variant={hotlineOnly ? "default" : "outline"}
+            aria-pressed={hotlineOnly}
+            disabled={!roster.data}
+            onClick={() => setHotlineOnly((current) => !current)}
+          >
+            Sub Hotline only
+          </Button>
           <Button variant="outline" onClick={handleExportCSV}>
             <Download className="mr-2 h-4 w-4" /> Export CSV
           </Button>

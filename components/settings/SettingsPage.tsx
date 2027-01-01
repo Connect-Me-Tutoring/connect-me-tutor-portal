@@ -1,4 +1,5 @@
 "use client";
+import { useSubHotline } from "@/hooks/useSubHotline";
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
@@ -55,6 +56,7 @@ export default function SettingsPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { profile, setProfile } = useProfile();
+  const { roster, change } = useSubHotline(profile?.role === "Tutor" ? profile.id : null);
   const showCompleteProfileBanner = searchParams.get("completeProfile") === "1";
   // changed to initialize from context so current profile is available at render time
   const [lastActiveProfileId, setLastActiveProfileId] = useState<string>(profile?.id || "");
@@ -380,6 +382,27 @@ export default function SettingsPage({
             <h1 className="text-2xl font-bold mb-6">Notification Settings</h1>
 
             <div className="space-y-8">
+              {profile?.role === "Tutor" && roster.isError && (
+                <Button variant="outline" onClick={() => roster.refetch()}>
+                  Retry loading Sub Hotline membership
+                </Button>
+              )}
+              {profile?.role === "Tutor" && roster.data?.has(profile.id) && (
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold">Sub Hotline</h3>
+                  <p className="text-sm text-muted-foreground">
+                    To stop substitute request emails, leave the hotline. Only an admin can add you
+                    back.
+                  </p>
+                  <Button
+                    variant="outline"
+                    disabled={change.isLoading}
+                    onClick={() => change.mutate({ id: profile.id, join: false })}
+                  >
+                    Leave Sub Hotline
+                  </Button>
+                </div>
+              )}
               {/* Session Reminders */}
               <div>
                 <div className="flex items-center justify-between pb-3 border-b">
