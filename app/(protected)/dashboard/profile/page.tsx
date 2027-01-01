@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { updateProfileDetails } from "@/lib/actions/profile/client.actions";
+import { getProfileWithProfileId } from "@/lib/actions/user/client.actions";
 import { useProfile } from "@/lib/contexts/profileContext";
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -46,10 +47,36 @@ export default function ProfileUpdateForm() {
   const [newSubject, setNewSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [loadedProfileId, setLoadedProfileId] = useState<string | null>(null);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  const profileId = initialData?.id;
+  const isLoaded = Boolean(profileId) && loadedProfileId === profileId;
+
+  // The layout's copy can be older than an edit made in another tab, on another device or by an
+  // admin. Saving writes every list, so the form stays disabled until the saved ones load.
+  useEffect(() => {
+    if (!profileId) return;
+    let ignore = false;
+    getProfileWithProfileId(profileId).then((latest) => {
+      if (ignore) return;
+      if (!latest) {
+        setMessage({
+          type: "error",
+          text: "Couldn't load your profile. Please refresh the page and try again.",
+        });
+        return;
+      }
+      setProfile(latest);
+      setLoadedProfileId(profileId);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [profileId, setProfile]);
 
   useEffect(() => {
     if (initialData) {
@@ -101,7 +128,7 @@ export default function ProfileUpdateForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!initialData) return;
+    if (!initialData || !isLoaded) return;
     setIsLoading(true);
     setMessage(null);
 
@@ -153,7 +180,7 @@ export default function ProfileUpdateForm() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <fieldset disabled={!isLoaded} className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Availability Section */}
             <Card className="h-fit">
               <CardHeader>
@@ -325,7 +352,7 @@ export default function ProfileUpdateForm() {
                 </CardContent>
               </Card>
             </div>
-          </div>
+          </fieldset>
 
           {/* Success/Error Message */}
           {message && (
@@ -348,7 +375,7 @@ export default function ProfileUpdateForm() {
               type="submit"
               size="lg"
               className="px-12 py-3 text-lg"
-              disabled={isLoading || !initialData}
+              disabled={isLoading || !isLoaded}
             >
               {isLoading ? (
                 <>

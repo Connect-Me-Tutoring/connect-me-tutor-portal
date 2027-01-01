@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const tables = vi.hoisted(() => ({}) as Record<string, unknown[]>);
+const or = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/posthog", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
       const query: Record<string, unknown> = {};
-      for (const method of ["select", "eq", "gte", "order", "in"]) query[method] = () => query;
+      for (const method of ["select", "eq", "gte", "order"]) query[method] = () => query;
+      query.or = or.mockReturnValue(query);
+      query.in = (_column: string, ids: string[]) => {
+        tables[table] = tables[table].filter((row) => ids.includes((row as { id: string }).id));
+        return query;
+      };
       query.throwOnError = async () => ({ data: tables[table] });
       return query;
     },
@@ -54,9 +60,28 @@ describe("getMyTutors", () => {
     expect(omar.weeklyTimes[0]).toContain("Every other Friday");
   });
 
-  it("returns nothing for a student without a tutor", async () => {
+  it("includes a tutor known only from an upcoming session", async () => {
     tables.Pairings = [];
     tables.Enrollments = [];
+    const tutors = await getMyTutors("s1", now);
+    expect(tutors).toHaveLength(1);
+    expect(tutors[0]).toMatchObject({
+      name: "Maya Chen",
+      weeklyTimes: [],
+      pairingId: null,
+      nextSession: { meetingId: "now" },
+    });
+  });
+
+  it("leaves out enrollments past their end date", async () => {
+    await getMyTutors("s1", now);
+    expect(or).toHaveBeenCalledWith("end_date.is.null,end_date.gte.2026-12-30T22:30:00.000Z");
+  });
+
+  it("returns nothing for a student whose sessions are all over", async () => {
+    tables.Pairings = [];
+    tables.Enrollments = [];
+    tables.Sessions = tables.Sessions.slice(0, 1);
     expect(await getMyTutors("s1", now)).toEqual([]);
   });
 });

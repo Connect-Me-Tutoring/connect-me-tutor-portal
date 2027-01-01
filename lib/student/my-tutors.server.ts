@@ -43,6 +43,7 @@ export async function getMyTutors(studentId: string, now = new Date()): Promise<
         .select("tutor_id, day, start_time, frequency")
         .eq("student_id", studentId)
         .eq("paused", false)
+        .or(`end_date.is.null,end_date.gte.${now.toISOString()}`)
         .throwOnError(),
       supabase
         .from("Sessions")
@@ -54,8 +55,14 @@ export async function getMyTutors(studentId: string, now = new Date()): Promise<
         .throwOnError(),
     ]);
 
+    const upcoming = sessions.filter(
+      ({ date, duration }) => date && Date.parse(date) + duration * HOUR_MS > now.getTime(),
+    );
+    // Sessions add substitutes and one-off tutors, who have no pairing or enrollment.
     const tutorIds = [
-      ...new Set([...pairings, ...enrollments].flatMap(({ tutor_id }) => tutor_id ?? [])),
+      ...new Set(
+        [...pairings, ...enrollments, ...upcoming].flatMap(({ tutor_id }) => tutor_id ?? []),
+      ),
     ];
     if (tutorIds.length === 0) return [];
 
@@ -66,10 +73,7 @@ export async function getMyTutors(studentId: string, now = new Date()): Promise<
       .throwOnError();
 
     return tutors.map((tutor) => {
-      const next = sessions.find(
-        ({ tutor_id, date, duration }) =>
-          tutor_id === tutor.id && date && Date.parse(date) + duration * HOUR_MS > now.getTime(),
-      );
+      const next = upcoming.find(({ tutor_id }) => tutor_id === tutor.id);
       return {
         id: tutor.id,
         name: fullName(tutor),
