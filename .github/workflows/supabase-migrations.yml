@@ -83,17 +83,17 @@ jobs:
       - name: Apply migrations
         run: supabase db push
 
-  # Runs once main's migrations are on prod. The committed types must match
-  # both prod and dev; a mismatch with either means they've drifted apart, and
-  # the deploy doesn't run.
+  # Runs once main's migrations are on prod: the code must compile against
+  # prod's real schema, or the deploy doesn't run. The committed types aren't
+  # compared with prod: they come from dev, which also has the migrations of PRs
+  # that haven't merged yet. ci.yml checks that they match dev.
   check-types:
-    name: Check Supabase types are up to date
+    name: Check code against prod's schema
     needs: apply
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
-      SUPABASE_DEV_PROJECT_ID: ${{ secrets.SUPABASE_DEV_PROJECT_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -110,23 +110,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check types against prod
-        id: prod
-        run: |
-          npm run gen:types
-          git diff --exit-code types/database.types.ts
+      # Replaces the committed types in this checkout only; nothing is committed.
+      - name: Generate types from prod
+        run: npm run gen:types
 
-      # Runs even if the prod check failed, so both mismatches are reported.
-      - name: Check types against dev
-        if: ${{ !cancelled() && steps.prod.outcome != 'skipped' }}
+      # Doesn't fail: dev-only tables from open PRs are expected here. It warns
+      # because the TypeScript check can't see queries made through Supabase
+      # clients without the Database type, or some column names.
+      - name: Show differences from the committed types
         run: |
-          git checkout -- types/database.types.ts
-          npm run gen:types:dev
-          git diff --exit-code types/database.types.ts
+          if ! git diff --exit-code -- types/database.types.ts; then
+            echo "::warning::Prod's schema differs from the committed types. Expected if an open PR's migration is only on dev; check that nothing in this release uses what prod is missing."
+          fi
 
-  # Production deploy, only after migrations succeeded and the types match
-  # prod and dev. If either job fails or is skipped, this job doesn't run and
-  # the previous deployment stays live.
+      - name: Run TypeScript check against prod's types
+        run: |
+          if ! npm run typecheck; then
+            echo "::error::The code doesn't compile against prod's schema. It probably uses a table, column or function whose migration isn't on main; see the differences in the previous step."
+            exit 1
+          fi
+
+  # Production deploy, only after migrations succeeded and the code
+  # compiles against prod's schema. If either job fails or is skipped, this job
+  # doesn't run and the previous deployment stays live.
   # Builds on Vercel (not --prebuilt) so the build gets the project's real
   # environment variables; `vercel pull` returns sensitive ones as empty.
   deploy:

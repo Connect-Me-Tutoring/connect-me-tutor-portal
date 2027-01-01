@@ -8,19 +8,14 @@ import { getAccountEnrollments } from "../enrollment/client.actions";
 import { Table } from "../../supabase/tables";
 import { PairingLogSchemaType } from "../../pairing/types";
 import { Person } from "@/types/enrollment";
-import { Availability, Enrollment, Meeting, Profile } from "@/types";
+import { Availability, Enrollment, Profile } from "@/types";
 import { ProfilePairingMetadata } from "@/types/profile";
 import axios, { AxiosResponse } from "axios"; // Not used, can be removed
 import { toast } from "react-hot-toast";
-import { PairingConfirmationEmailProps } from "@/types/email";
-import {
-  sendStudentPairingConfirmationEmail,
-  sendTutorPairingConfirmationEmail,
-} from "../email/server.actions";
+import { sendPairingConfirmationEmails } from "../email/server.actions";
 import { addEnrollment, sessionTimeFromEnrollment } from "../enrollment/server.actions";
 import { getOverlappingAvailabilites } from "../enrollment/client.actions";
 import { getProfileWithProfileId } from "../user/client.actions";
-import { getMeeting } from "../meeting/client.actions";
 import { getMeetings } from "../meeting/server.actions";
 import { getAvailableEnrollmentRooms } from "../meeting/occupancy.server.actions";
 import { SHAREABLE_MEETING_NAME } from "@/constants/meetings";
@@ -626,23 +621,7 @@ export const updatePairingMatchStatus = async (
     try {
       if (createdPairingError) throw createdPairingError;
       await addEnrollment(autoEnrollment, true);
-
-      const meetingData: Meeting | null = await getMeeting(autoEnrollment.meetingId);
-      if (!meetingData) throw new Error("Unable to get meeting information");
-
-      const emailData: PairingConfirmationEmailProps = {
-        student: studentData,
-        tutor: tutorData,
-        startDate: autoEnrollment.startDate,
-        availability: {
-          day: autoEnrollment.day,
-          startTime: autoEnrollment.startTime,
-          endTime: autoEnrollment.endTime,
-        },
-        meeting: meetingData,
-      };
-      await sendStudentPairingConfirmationEmail(emailData, studentData.email);
-      await sendTutorPairingConfirmationEmail(emailData, tutorData.email);
+      await sendPairingConfirmationEmails(matchId);
     } catch (error) {
       console.error("Unable to finish accepting the pairing", error);
       try {

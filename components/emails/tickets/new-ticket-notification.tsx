@@ -19,6 +19,8 @@ export interface NewTicketNotificationEmailProps {
   subject: string;
   description: string;
   pageUrl?: string;
+  /** Inbox preview text, when the subject holds names that shouldn't show there. */
+  previewSubject?: string;
 }
 
 export default function NewTicketNotificationEmail({
@@ -31,6 +33,7 @@ export default function NewTicketNotificationEmail({
   subject,
   description,
   pageUrl,
+  previewSubject = subject,
 }: NewTicketNotificationEmailProps) {
   const fields: [string, React.ReactNode | undefined][] = [
     ["Submitted by", `${submitterName} (${submitterRole})`],
@@ -42,7 +45,7 @@ export default function NewTicketNotificationEmail({
   ];
 
   return (
-    <EmailLayout preview={`Ticket received: ${subject}`}>
+    <EmailLayout preview={`Ticket received: ${previewSubject}`}>
       <EmailBadge>Ticket received</EmailBadge>
       <EmailHeading>{subject}</EmailHeading>
 

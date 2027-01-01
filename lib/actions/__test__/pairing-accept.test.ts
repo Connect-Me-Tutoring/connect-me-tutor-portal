@@ -9,8 +9,7 @@ const mocks = vi.hoisted(() => ({
   addEnrollment: vi.fn(),
   firstSession: vi.fn(),
   undo: vi.fn(),
-  sendStudentEmail: vi.fn(),
-  sendTutorEmail: vi.fn(),
+  sendEmails: vi.fn(),
   webhook: vi.fn(),
 }));
 
@@ -45,7 +44,6 @@ vi.mock("../enrollment/server.actions", () => ({
   addEnrollment: mocks.addEnrollment,
   sessionTimeFromEnrollment: mocks.firstSession,
 }));
-vi.mock("../meeting/client.actions", () => ({ getMeeting: async (id: string) => ({ id }) }));
 vi.mock("../meeting/server.actions", () => ({
   getMeetings: mocks.meetings,
 }));
@@ -53,8 +51,7 @@ vi.mock("../meeting/occupancy.server.actions", () => ({
   getAvailableEnrollmentRooms: mocks.rooms,
 }));
 vi.mock("../email/server.actions", () => ({
-  sendStudentPairingConfirmationEmail: mocks.sendStudentEmail,
-  sendTutorPairingConfirmationEmail: mocks.sendTutorEmail,
+  sendPairingConfirmationEmails: mocks.sendEmails,
 }));
 vi.mock("../pairing/server.actions", () => ({
   deletePairingServer: vi.fn(),
@@ -97,6 +94,8 @@ describe("accepting a pairing match", () => {
       "Pairings",
       "pairing_logs",
     ]);
+    // The server looks up everything else, so the browser must send nothing but the ID.
+    expect(mocks.sendEmails.mock.calls).toEqual([["match"]]);
     expect(mocks.undo).not.toHaveBeenCalled();
   });
 
@@ -152,7 +151,7 @@ describe("accepting a pairing match", () => {
 
   it.each([
     ["the enrollment is refused", mocks.addEnrollment],
-    ["a confirmation email fails", mocks.sendTutorEmail],
+    ["a confirmation email fails", mocks.sendEmails],
   ])("undoes the acceptance and reports failure when %s", async (_label, step) => {
     step.mockRejectedValue(new Error("failed"));
     await expect(accept()).rejects.toThrow("Please try again");
