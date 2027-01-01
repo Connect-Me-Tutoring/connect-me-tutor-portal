@@ -13,6 +13,9 @@ describe("TutorPortalSandbox", () => {
     expect(markup).toContain("Jordan Lee");
     expect(markup).toContain('data-tour="practice-sidebar"');
     expect(markup).toContain('data-tour="session-actions"');
+    expect(markup).toContain("Weekly Schedule");
+    expect(markup).toContain('data-tour="nav-profile"');
+    expect(markup).not.toContain("Announcements");
     expect(markup).toContain("Session Exit Form");
     expect(markup).toContain("best viewed on a larger screen");
     expect(markup).not.toContain("bg-connect-me-blue-5");

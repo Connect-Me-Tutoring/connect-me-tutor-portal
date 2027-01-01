@@ -29,6 +29,7 @@ export const getProfileFromUserSettings = async (userId: string): Promise<Profil
           user_id,
           first_name,
           last_name,
+          age,
           date_of_birth,
           start_date,
           availability,

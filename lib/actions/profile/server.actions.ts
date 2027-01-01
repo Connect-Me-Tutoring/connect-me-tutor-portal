@@ -50,6 +50,7 @@ export const getUserProfiles = async (userId: string) => {
       .select(
         `
           id,
+          role,
           first_name,
           last_name,
           email
@@ -60,6 +61,7 @@ export const getUserProfiles = async (userId: string) => {
 
     const profiles: Partial<Profile>[] = data.map((profile) => ({
       id: profile.id,
+      role: profile.role as Profile["role"],
       firstName: profile.first_name,
       lastName: profile.last_name,
     }));
@@ -167,6 +169,7 @@ export const getProfileFromUserSettings = async (userId: string): Promise<Profil
           user_id,
           first_name,
           last_name,
+          age,
           date_of_birth,
           start_date,
           availability,
