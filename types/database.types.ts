@@ -1175,6 +1175,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      sub_hotline: {
+        Row: {
+          joined_at: string;
+          tutor_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          joined_at?: string;
+          tutor_id: string;
+        };
+        Update: {
+          joined_at?: string;
+          tutor_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "sub_hotline_tutor_id_fkey";
+            columns: ["tutor_id"];
+            isOneToOne: true;
+            referencedRelation: "Profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       substitute_requests: {
         Row: {
           admin_alerted_at: string | null;
@@ -1791,6 +1815,13 @@ export type Database = {
       expire_substitute_requests: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      free_hotline_tutors: {
+        Args: { slot_end: string; slot_start: string };
+        Returns: {
+          email: string;
+          tutor_id: string;
+        }[];
       };
       get_admin_conversations: {
         Args: Record<PropertyKey, never>;
