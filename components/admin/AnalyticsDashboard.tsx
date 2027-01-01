@@ -7,6 +7,7 @@ import UserGrowthChart from "@/components/analytics/UserGrowthChart";
 import SessionCompletionChart from "@/components/analytics/SessionCompletionChart";
 import PairingLengthCard from "@/components/analytics/PairingLengthCard";
 import DropoffChart from "@/components/analytics/DropoffChart";
+import ActiveCountsCard from "@/components/analytics/ActiveCountsCard";
 import InactiveDeletionsChart from "@/components/analytics/InactiveDeletionsChart";
 
 const AnalyticsDashboard = () => {
@@ -68,6 +69,12 @@ const AnalyticsDashboard = () => {
           subtitle="People who stopped having completed sessions"
         >
           <DropoffChart />
+        </AnalyticsCard>
+        <AnalyticsCard
+          title="Active Tutors, Students & Pairings"
+          subtitle="Active counts tracked over time"
+        >
+          <ActiveCountsCard />
         </AnalyticsCard>
         <AnalyticsCard title="Pairing Length" subtitle="Active = completed session in last 6 weeks">
           <PairingLengthCard />
