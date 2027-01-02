@@ -58,7 +58,7 @@ vi.mock("@/lib/email/schedule-change", () => ({
   emailFamilyScheduleChanged: (...args: unknown[]) => emailFamilyScheduleChanged(...args),
 }));
 
-const { updateEnrollment, previewEnrollmentScheduleChange } =
+const { getEnrollments, updateEnrollment, previewEnrollmentScheduleChange } =
   await import("../enrollment/server.actions");
 
 const queue = (table: string, ...data: unknown[]) => {
@@ -165,18 +165,16 @@ describe("updateEnrollment → emailing the family", () => {
     queue("Enrollments", [], row, row);
     queue("Sessions", [
       { id: "regular", date: "2026-11-09T21:00:00.000Z", meeting_id: "room-1", duration: 1 },
-      // Rescheduled off the slot: it only gets the new room, so it isn't the next session.
-      { id: "moved", date: "2026-11-06T00:00:00.000Z", meeting_id: "room-1", duration: 1 },
     ]);
     return updateEnrollment({ ...enrollment, ...changes });
   };
 
-  it("emails the old time and the next moved session", async () => {
+  it("emails the family the old time", async () => {
     await expect(save(stored())).resolves.toMatchObject({ id: "e1", familyEmailed: true });
-    expect(emailFamilyScheduleChanged).toHaveBeenCalledExactlyOnceWith("e1", {
-      previousSchedule: "Every Monday, 4:00 PM - 5:00 PM ET",
-      nextSession: "2026-11-11T22:00:00.000Z",
-    });
+    expect(emailFamilyScheduleChanged).toHaveBeenCalledExactlyOnceWith(
+      "e1",
+      "Every Monday, 4:00 PM - 5:00 PM ET",
+    );
   });
 
   it("reports a failed email without failing the save", async () => {
@@ -195,6 +193,22 @@ describe("updateEnrollment → emailing the family", () => {
   ])("sends nothing when %s", async (_, row, changes) => {
     await expect(save(row, changes)).resolves.not.toHaveProperty("familyEmailed");
     expect(emailFamilyScheduleChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("getEnrollments", () => {
+  it("keeps a biweekly enrollment biweekly, so editing its link isn't a schedule change", async () => {
+    const biweekly = stored({ frequency: "biweekly" });
+    queue("Enrollments", [{ id: "e1", ...biweekly, created_at: "" }]);
+    const [loaded] = (await getEnrollments("tutor"))!;
+    const [, columns] = calls[0].chain.find(([method]) => method === "select")!;
+    expect(columns[0]).toMatch(/\bfrequency\b/);
+
+    queue("Enrollments", [], biweekly, biweekly);
+    const saved = await updateEnrollment({ ...loaded, meetingId: "room-2" });
+    expect(saved).not.toHaveProperty("familyEmailed");
+    expect(emailFamilyScheduleChanged).not.toHaveBeenCalled();
+    expect(mockRpc.mock.calls[0][1].next.frequency).toBe("biweekly");
   });
 });
 

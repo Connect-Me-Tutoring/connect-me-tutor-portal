@@ -84,7 +84,7 @@ export async function emailFamilySessionMoved(
 /** Emails the family that an enrollment's regular time changed. Returns whether it was sent. */
 export async function emailFamilyScheduleChanged(
   enrollmentId: string,
-  { previousSchedule, nextSession }: { previousSchedule: string; nextSession?: string },
+  previousSchedule: string,
 ): Promise<boolean> {
   try {
     const supabase = await createAdminClient();
@@ -104,6 +104,18 @@ export async function emailFamilyScheduleChanged(
     const to = familyEmails(student?.email, student?.parent_email);
     if (to.length === 0) return false;
 
+    // Any upcoming session, not just the moved ones: one rescheduled separately may come first.
+    const { data: upcoming } = await supabase
+      .from(Table.Sessions)
+      .select("date")
+      .eq("enrollment_id", enrollmentId)
+      .eq("status", "Active")
+      .gt("date", new Date().toISOString())
+      .order("date")
+      .limit(1)
+      .throwOnError();
+    const nextSession = upcoming?.[0]?.date;
+
     await sendToFamily(
       to,
       "Your Regular Tutoring Time Has Changed",
@@ -117,9 +129,9 @@ export async function emailFamilyScheduleChanged(
           endTime: data.end_time,
           frequency: data.frequency,
         }),
-        nextSession:
-          nextSession &&
-          formatInTimeZone(nextSession, EASTERN_TIMEZONE, "EEEE, MMMM d, yyyy, h:mm a zzz"),
+        nextSession: nextSession
+          ? formatInTimeZone(nextSession, EASTERN_TIMEZONE, "EEEE, MMMM d, yyyy, h:mm a zzz")
+          : undefined,
         meetingLink: meeting?.link || undefined,
       }),
     );

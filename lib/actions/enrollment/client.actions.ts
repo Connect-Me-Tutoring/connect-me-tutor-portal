@@ -26,6 +26,7 @@ export async function getEnrollments(tutorId: string): Promise<Enrollment[] | nu
         meetingId,
         paused,
         duration,
+        frequency,
         student:Profiles!student_id(*),
         tutor:Profiles!tutor_id(*)
       `,

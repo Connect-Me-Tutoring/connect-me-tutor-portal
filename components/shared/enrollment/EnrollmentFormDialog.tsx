@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Check, Circle, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -67,7 +67,17 @@ interface EnrollmentFormDialogProps {
   onSubmit: () => Promise<void> | void;
 }
 
-const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
+/**
+ * The form is its own component so that its state, including an unanswered confirmation, goes
+ * away when the dialog closes instead of carrying over to the next enrollment.
+ */
+const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = (props) => (
+  <DialogContent className="sm:max-w-[500px]">
+    <EnrollmentForm {...props} />
+  </DialogContent>
+);
+
+const EnrollmentForm: React.FC<EnrollmentFormDialogProps> = ({
   mode,
   context,
   enrollment,
@@ -95,6 +105,14 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
 
   const [scheduleChange, setScheduleChange] = useState<EnrollmentScheduleChange | null>(null);
 
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
   const save = async () => {
     setScheduleChange(null);
     setIsSubmitting(true);
@@ -111,6 +129,8 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
       setIsSubmitting(true);
       try {
         const change = await previewEnrollmentScheduleChange(enrollment);
+        // Closing the dialog while this was loading abandons the edit.
+        if (!isOpen.current) return;
         if (change) {
           setScheduleChange(change);
           return;
@@ -132,7 +152,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
   const selectedTutor = tutors.find((tutor) => tutor.id === selectedTutorId);
 
   return (
-    <DialogContent className="sm:max-w-[500px]">
+    <>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="sr-only">
@@ -141,7 +161,8 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
       </DialogHeader>
       <ScrollArea className="max-h-[calc(80vh-120px)] pr-4">
         {enrollment && (
-          <div className="grid gap-4 py-4">
+          // Locked while saving, so what gets confirmed is what gets saved.
+          <fieldset disabled={isSubmitting} className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Student</Label>
               <Popover open={openStudentOptions} onOpenChange={setOpenStudentOptions}>
@@ -335,7 +356,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
                 </SelectContent>
               </Select>
             </div>
-          </div>
+          </fieldset>
         )}
       </ScrollArea>
 
@@ -350,7 +371,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
         onCancel={() => setScheduleChange(null)}
         onConfirm={save}
       />
-    </DialogContent>
+    </>
   );
 };
 

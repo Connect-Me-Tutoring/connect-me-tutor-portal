@@ -73,7 +73,7 @@ export default function ScheduleChangeConfirmation({
             <p className="text-muted-foreground">
               {context === "tutor"
                 ? "Only moving one session? Go back and use Edit Session on your Dashboard instead."
-                : "Only moving one session? Go back and edit that session in the schedule instead."}
+                : "Only moving one session? Go back and edit that session in the schedule instead. The family isn't emailed about that, so let them know."}
             </p>
           </div>
         )}

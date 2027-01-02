@@ -2,18 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@/types";
 
 const sendMail = vi.hoisted(() => vi.fn());
-const row = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
+const row = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+  upcoming: [] as Array<{ date: string }>,
+}));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/email/mailer", () => ({ sendMail }));
 vi.mock("@/lib/posthog", () => ({ logError: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/utils", () => ({ withRetry: (fn: () => unknown) => fn() }));
 vi.mock("@/lib/supabase/server", () => {
-  const query: Record<string, unknown> = {
-    throwOnError: async () => ({ data: row.current }),
+  const from = (table: string) => {
+    const query: Record<string, unknown> = {
+      throwOnError: async () => ({ data: table === "Sessions" ? row.upcoming : row.current }),
+    };
+    for (const method of ["select", "eq", "gt", "order", "limit", "single"]) {
+      query[method] = () => query;
+    }
+    return query;
   };
-  for (const method of ["from", "select", "eq", "single"]) query[method] = () => query;
-  return { createAdminClient: async () => query };
+  return { createAdminClient: async () => ({ from }) };
 });
 
 const { emailFamilySessionMoved, emailFamilyScheduleChanged } = await import("./schedule-change");
@@ -86,11 +94,9 @@ describe("emailFamilyScheduleChanged", () => {
       tutor: { first_name: "Tia", last_name: "Ng" },
       meeting: null,
     };
+    row.upcoming = [{ date: "2027-01-07T20:00:00.000Z" }];
     await expect(
-      emailFamilyScheduleChanged("e1", {
-        previousSchedule: "Every Sunday, 10:00 AM - 11:00 AM ET",
-        nextSession: "2027-01-07T20:00:00.000Z",
-      }),
+      emailFamilyScheduleChanged("e1", "Every Sunday, 10:00 AM - 11:00 AM ET"),
     ).resolves.toBe(true);
 
     const mail = sendMail.mock.calls[0][0];

@@ -306,6 +306,7 @@ export async function getEnrollments(tutorId: string): Promise<Enrollment[] | nu
         meetingId,
         paused,
         duration,
+        frequency,
         student:Profiles!student_id(*),
         tutor:Profiles!tutor_id(*)
       `,
@@ -696,18 +697,9 @@ export const updateEnrollment = async (enrollment: Enrollment): Promise<SavedEnr
       return saved;
     }
 
-    const nextSession = sessionUpdates
-      // Sessions rescheduled off the regular slot can be listed too, for a new room only.
-      .filter((update) => +new Date(update.date) !== +new Date(update.previous_date))
-      .map((update) => update.date)
-      .filter((date) => new Date(date) > new Date())
-      .sort((a, b) => +new Date(a) - +new Date(b))[0];
     return {
       ...saved,
-      familyEmailed: await emailFamilyScheduleChanged(enrollment.id, {
-        previousSchedule,
-        nextSession,
-      }),
+      familyEmailed: await emailFamilyScheduleChanged(enrollment.id, previousSchedule),
     };
   } catch (error) {
     console.error("Unable to update Enrollment", error);

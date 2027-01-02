@@ -14,7 +14,7 @@ export interface WeeklyScheduleChangeEmailProps {
   tutorName: string;
   previousSchedule: string;
   newSchedule: string;
-  /** The first upcoming session that moved to the new time, when there is one. */
+  /** The next upcoming session, when one is scheduled. */
   nextSession?: string;
   meetingLink?: string;
 }
@@ -34,8 +34,9 @@ export const WeeklyScheduleChangeEmail = ({
 
       <EmailText>Hi {studentName},</EmailText>
       <EmailText style={{ marginBottom: "24px" }}>
-        The regular time for your tutoring sessions with {tutorName} has changed. This applies to
-        every session from now on, not just one.
+        The regular time for your tutoring sessions with {tutorName} has changed. This is the new
+        time every week you meet, not just once. Sessions that were rescheduled separately keep
+        their own time.
       </EmailText>
 
       <EmailDetails
