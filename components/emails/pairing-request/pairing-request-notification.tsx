@@ -70,16 +70,16 @@ export default function PairingRequestNotificationEmail({
             Please navigate to the tutor portal{" "}
             <EmailLink href={PORTAL_URL}>https://www.connectmego.app/</EmailLink>
           </>,
-          "Locate the Pairing Dashboard under the Pairings tab",
+          "Select Find a Student in the menu",
           `Accept the pairing request for ${studentName}`,
         ]}
       />
-      <EmailButton href={PORTAL_URL}>Open the Pairing Dashboard</EmailButton>
+      <EmailButton href={PORTAL_URL}>Open the Tutor Portal</EmailButton>
 
       <EmailList
         title="What Happens Next?"
         items={[
-          "Visit your Pairing Dashboard and accept the pairing request if interested",
+          "Open Find a Student in the portal and accept the pairing request if interested",
           "We'll confirm the pairing and provide student contact information",
           "You'll receive the Tutor Starter Pack and coordination instructions",
         ]}

@@ -9,7 +9,7 @@ interface Props {
 
 export default async function ChatRoomPage(props: Props) {
   const params = await props.params;
-  const header = await getAdminChatHeader(params.id);
+  const { participants, ...header } = await getAdminChatHeader(params.id);
 
   // In a real app, these would come from your environment variables
   const { supabase: supabaseConfig } = config;
@@ -21,6 +21,7 @@ export default async function ChatRoomPage(props: Props) {
       <ChatRoom
         type="admin"
         roomId={params.id}
+        initialUsers={participants}
         supabaseUrl={supabaseConfig.url}
         supabaseKey={supabaseConfig.key}
 

@@ -87,7 +87,7 @@ import type { Database } from "@/types/database.types";
 // }
 
 interface UpdateProfileInput {
-  userId: string;
+  profileId: string;
   availability?: { day: string; startTime: string; endTime: string }[];
   subjectsOfInterest?: string[];
   languagesSpoken?: string[]; // Make sure this exists in your DB
@@ -95,8 +95,9 @@ interface UpdateProfileInput {
 
 export type ProfilePairingMetadata = UpdateProfileInput;
 
+/** Updates one profile. A login can hold several, such as siblings, so never update by user. */
 export async function updateProfileDetails({
-  userId,
+  profileId,
   availability,
   subjectsOfInterest,
   languagesSpoken,
@@ -109,7 +110,7 @@ export async function updateProfileDetails({
   const { error } = await supabase
     .from(Table.Profiles)
     .update(updates as Database["public"]["Tables"]["Profiles"]["Update"])
-    .eq("user_id", userId);
+    .eq("id", profileId);
 
   if (error) {
     console.error("Error updating profile:", error.message);

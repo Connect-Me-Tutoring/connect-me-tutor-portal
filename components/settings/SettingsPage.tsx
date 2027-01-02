@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { GraduationCap } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,9 +13,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -23,23 +21,16 @@ import { getProfile, getProfileWithProfileId } from "@/lib/actions/user/client.a
 import { createClient } from "@/lib/supabase/client";
 import { Profile } from "@/types";
 import toast, { Toaster } from "react-hot-toast";
-import {
-  switchProfile,
-  getProfileUncached,
-  requestEmailChange,
-} from "@/lib/actions/profile/server.actions";
+import { requestEmailChange } from "@/lib/actions/profile/server.actions";
 import { getErrorMessage } from "@/lib/utils/error";
 import { useProfile } from "@/lib/contexts/profileContext";
 import type { Database } from "@/types/database.types";
-import { getUserProfiles } from "@/lib/actions/profile/server.actions";
 
 interface AccountFormType {
   firstName: string;
   lastName: string;
   phoneNumber: string;
   age: string;
-  subjectsOfInterest: string;
-  languagesSpoken: string;
 }
 
 export default function SettingsPage({
@@ -52,13 +43,9 @@ export default function SettingsPage({
   //   const profile = use(profilePromise);
 
   const supabase = createClient();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { profile, setProfile } = useProfile();
   const showCompleteProfileBanner = searchParams.get("completeProfile") === "1";
-  // changed to initialize from context so current profile is available at render time
-  const [lastActiveProfileId, setLastActiveProfileId] = useState<string>(profile?.id || "");
-  const [userProfiles, setUserProfiles] = useState<Partial<Profile>[]>([]);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // changed to hydrate the form from the current profile on first render (instead of waiting for useEffect)
@@ -67,12 +54,6 @@ export default function SettingsPage({
     lastName: profile?.lastName || "",
     phoneNumber: profile?.phoneNumber || "",
     age: profile?.age !== undefined && profile?.age !== null ? String(profile.age) : "",
-    subjectsOfInterest: Array.isArray((profile as any)?.subjects_of_interest)
-      ? (profile as any).subjects_of_interest.join(", ")
-      : "",
-    languagesSpoken: Array.isArray((profile as any)?.languages_spoken)
-      ? (profile as any).languages_spoken.join(", ")
-      : "",
   }));
   // Students and tutors can pause themselves here (one-way; only an admin reactivates, #807)
   const canSelfPause = profile?.role === "Student" || profile?.role === "Tutor";
@@ -91,17 +72,8 @@ export default function SettingsPage({
   const [webinarTextNotifications, setWebinarTextNotifications] = useState(false);
   const [settingsId, setSettingsId] = useState("");
 
-  const fetchUserInfo = async () => {
-    const userId = await fetchUser();
-    if (userId) return await fetchUserProfiles(userId);
-  };
-
   useEffect(() => {
-    const fetchData = async () => {
-      const userProfiles = await fetchUserInfo();
-      if (userProfiles) setUserProfiles(userProfiles);
-    };
-    fetchData();
+    fetchUser();
   }, []);
 
   useEffect(() => {
@@ -116,24 +88,11 @@ export default function SettingsPage({
       lastName: profile.lastName || "",
       phoneNumber: profile.phoneNumber || "",
       age: profile.age !== undefined && profile.age !== null ? String(profile.age) : "",
-      subjectsOfInterest: Array.isArray((profile as any).subjects_of_interest)
-        ? (profile as any).subjects_of_interest.join(", ")
-        : "",
-      languagesSpoken: Array.isArray((profile as any).languages_spoken)
-        ? (profile as any).languages_spoken.join(", ")
-        : "",
     });
     // sync account status when profile loads so the selector actually shows the current saved value instead of defaults
     setAccountStatus(profile.status === "Inactive" ? "Inactive" : "Active");
     setNewEmail(profile.email || "");
   }, [profile]);
-
-  const toList = (value: string) => {
-    return value
-      .split(/[\n,]/g)
-      .map((item) => item.trim())
-      .filter(Boolean);
-  };
 
   const fetchUser = async () => {
     try {
@@ -150,20 +109,9 @@ export default function SettingsPage({
       if (profileData) {
         // changed to refresh profile after page load so the context stays current
         setProfile(profileData);
-        setLastActiveProfileId(profileData.id);
       }
-      return user.id;
     } catch (error) {
       console.error("Error fetching user:", error);
-    }
-  };
-
-  const fetchUserProfiles = async (userId: string) => {
-    try {
-      return await getUserProfiles(userId);
-    } catch (error) {
-      toast.error("Error fetching profiles");
-      console.error("Error fetching other profiles", error);
     }
   };
 
@@ -212,8 +160,6 @@ export default function SettingsPage({
         last_name: accountForm.lastName.trim(),
         phone_number: accountForm.phoneNumber.trim() || null,
         age: accountForm.age ? Number(accountForm.age) : null,
-        subjects_of_interest: toList(accountForm.subjectsOfInterest),
-        languages_spoken: toList(accountForm.languagesSpoken),
       };
       // Students and tutors can pause themselves (Active -> Inactive) but can't unpause:
       // only an admin can reactivate, and the DB guard enforces that (#807).
@@ -311,23 +257,6 @@ export default function SettingsPage({
     }
   };
 
-  const handleSwitchProfile = async () => {
-    try {
-      if (profile) {
-        const [, newProfileData] = await Promise.all([
-          switchProfile(profile?.userId, lastActiveProfileId),
-          getProfileWithProfileId(lastActiveProfileId),
-        ]);
-        setProfile(newProfileData);
-        router.refresh();
-      }
-      toast.success("Switched Profile");
-    } catch (error) {
-      console.error("Unable to switch account", error);
-      toast.error("Unable to switch account");
-    }
-  };
-
   return (
     <>
       <Toaster />{" "}
@@ -341,40 +270,6 @@ export default function SettingsPage({
             </Alert>
           )}
 
-          {/* Switch Profiles Section */}
-          <section className="bg-white rounded-lg border p-6">
-            <h1 className="text-2xl font-bold mb-6">Profiles</h1>
-            <div className="space-y-8">
-              {/* Profiles */}
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b">
-                  <h3 className="text-lg font-semibold">Your Profiles</h3>
-                </div>
-                <Select onValueChange={setLastActiveProfileId}>
-                  <SelectTrigger className="h-12">
-                    <SelectValue
-                      placeholder={profile ? `${profile?.firstName} ${profile?.lastName}` : ""}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>Profiles</SelectLabel>
-                      {userProfiles.map((profile) => (
-                        <SelectItem key={profile.id} value={profile.id || ""}>
-                          {profile.firstName} {profile.lastName}
-                        </SelectItem>
-                      ))}
-                      {/* <SelectItem value="all">All</SelectItem> */}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <Button onClick={handleSwitchProfile} className="mt-6 w-full sm:w-auto">
-              Switch Profile
-            </Button>
-          </section>
           {/* Notifications Section */}
           <section className="bg-white rounded-lg border p-6">
             <h1 className="text-2xl font-bold mb-6">Notification Settings</h1>
@@ -668,44 +563,13 @@ export default function SettingsPage({
                   disabled
                 />
               </div>
-              <div>
-                <Label htmlFor="subjects" className="text-sm font-medium">
-                  Subjects of Interest
-                </Label>
-                <Textarea
-                  id="subjects"
-                  placeholder="Enter your subjects of interest (e.g Mathematics, Physics, Chemistry)"
-                  className="mt-1 placeholder:text-gray-300"
-                  rows={4}
-                  value={accountForm.subjectsOfInterest}
-                  onChange={(e) =>
-                    setAccountForm((prev) => ({
-                      ...prev,
-                      subjectsOfInterest: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-
-              <div>
-                {/* hi */}
-                <Label htmlFor="languages" className="text-sm font-medium">
-                  Languages Spoken
-                </Label>
-                <Textarea
-                  id="languages"
-                  placeholder="Enter languages you speak (e.g English, Spanish, French)"
-                  className="mt-1 placeholder:text-gray-300"
-                  rows={4}
-                  value={accountForm.languagesSpoken}
-                  onChange={(e) =>
-                    setAccountForm((prev) => ({
-                      ...prev,
-                      languagesSpoken: e.target.value,
-                    }))
-                  }
-                />
-              </div>
+              <p className="text-sm text-muted-foreground">
+                Looking for your availability, subjects or languages? Edit them on your{" "}
+                <Link href="/dashboard/profile" className="font-medium underline">
+                  Profile
+                </Link>
+                .
+              </p>
 
               <Button
                 type="submit"

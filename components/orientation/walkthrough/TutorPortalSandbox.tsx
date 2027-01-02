@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  BellPlus,
+  Book,
   BookOpen,
-  BookOpenText,
   Calendar,
   CalendarX,
   CheckCircle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -16,15 +14,14 @@ import {
   FileText,
   LifeBuoy,
   GraduationCap,
-  HelpCircle,
   Languages,
   Layers,
   LayoutDashboardIcon,
-  Link as LinkIcon,
   LogOut,
   MessageCircleIcon,
   PanelLeftCloseIcon,
   Plus,
+  Search,
   Settings,
   TrendingUp,
   User,
@@ -69,19 +66,34 @@ import { cn } from "@/lib/utils";
 
 type SandboxView = "dashboard" | "students" | "profile" | "resources" | "hours";
 
-const NAV_ITEMS = [
-  { key: "dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
-  { key: "orientation", label: "Orientation", icon: GraduationCap },
-  { key: "announcements", label: "Announcements", icon: BellPlus },
-  { key: "students", label: "My Students", icon: Users },
-  { key: "enrollments", label: "My Enrollments", icon: BookOpenText },
-  { key: "chats", label: "Chats", icon: MessageCircleIcon },
-  { key: "hours", label: "My Hours", icon: TrendingUp },
-  { key: "resources", label: "Resources", icon: Layers },
-  { key: "worksheets", label: "Worksheets", icon: FileText },
-  { key: "pairings", label: "Pairings", icon: LinkIcon },
-  { key: "profile", label: "Profile", icon: User },
-] as const;
+// Mirrors the tutor menu in components/dashboard/dashboard-layout.tsx.
+const NAV_GROUPS = [
+  {
+    title: null,
+    items: [
+      { key: "dashboard", label: "Dashboard", icon: LayoutDashboardIcon },
+      { key: "chats", label: "Chats", icon: MessageCircleIcon },
+      { key: "hours", label: "My Hours", icon: TrendingUp },
+    ],
+  },
+  {
+    title: "Teaching",
+    items: [
+      { key: "students", label: "My Students", icon: Users },
+      { key: "enrollments", label: "Weekly Schedule", icon: Calendar },
+      { key: "pairings", label: "Find a Student", icon: Search },
+    ],
+  },
+  {
+    title: "Library",
+    items: [
+      { key: "resources", label: "Resources", icon: Layers },
+      { key: "worksheets", label: "Worksheets", icon: FileText },
+      { key: "manual", label: "Manual", icon: Book },
+      { key: "orientation", label: "Orientation", icon: GraduationCap },
+    ],
+  },
+];
 
 const CLICK_STEP_BUTTONS: Step["buttons"] = ["back"];
 const TOUR_VIEWPORT_PADDING = { top: 10, right: 10, bottom: 56, left: 10 };
@@ -196,7 +208,8 @@ export function TutorPortalSandbox() {
         buttons: CLICK_STEP_BUTTONS,
         disableFocusTrap: true,
         title: "Open Profile",
-        content: "Select Profile.",
+        content:
+          "Select Profile at the bottom of the sidebar. In the portal, select your name there first to open this menu.",
       },
       {
         id: "profile-form",
@@ -434,14 +447,7 @@ export function TutorPortalSandbox() {
         <div className="flex h-full min-w-[1180px]">
           <PortalSidebar activeView={view} onSelect={selectView} />
           <div className="flex-1 overflow-auto">
-            <header className="relative h-16 w-full bg-background">
-              <div className="absolute right-8 top-3 flex h-10 items-center gap-2 rounded-md border bg-background px-3 text-sm font-semibold">
-                <User aria-hidden="true" className="h-4 w-4" />
-                <span>Taylor Morgan</span>
-                <ChevronDown aria-hidden="true" className="h-4 w-4" />
-              </div>
-            </header>
-            <main className="min-h-[calc(100%-4rem)] rounded-2xl border-2 border-gray-200">
+            <main className="mt-4 min-h-[calc(100%-1rem)] rounded-2xl border-2 border-gray-200">
               <PortalView
                 actionsOpen={actionsOpen}
                 exitFormCompleted={exitFormCompleted}
@@ -490,36 +496,56 @@ function PortalSidebar({
         </Button>
       </div>
 
-      <nav aria-label="Practice tutor navigation" className="flex-grow space-y-1 px-3">
-        {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
-          const supported = ["dashboard", "students", "profile", "resources", "hours"].includes(
-            key,
-          );
-          const isActive = activeView === key;
+      <nav
+        aria-label="Practice tutor navigation"
+        className="min-h-0 flex-grow space-y-1 overflow-y-auto px-3"
+      >
+        {NAV_GROUPS.map(({ title, items }) => (
+          <div className={cn("space-y-1", title && "pt-3")} key={title ?? "main"}>
+            {title && (
+              <p className="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {title}
+              </p>
+            )}
+            {items.map(({ key, label, icon: Icon }) => {
+              const supported = ["dashboard", "students", "resources", "hours"].includes(key);
 
-          return (
-            <Button
-              className={cn(
-                "w-full justify-start",
-                isActive
-                  ? "bg-blue-400/10 text-blue-500 hover:bg-blue-400/10 hover:text-blue-500"
-                  : "text-primary-dark hover:bg-muted hover:text-foreground",
-              )}
-              data-tour={"nav-" + key}
-              key={key}
-              onClick={supported ? () => onSelect(key as SandboxView) : undefined}
-              variant="ghost"
-            >
-              <Icon aria-hidden="true" className="h-5 w-5" />
-              <span className="ml-3">{label}</span>
-            </Button>
-          );
-        })}
+              return (
+                <Button
+                  className={cn(
+                    "w-full justify-start",
+                    activeView === key
+                      ? "bg-blue-400/10 text-blue-500 hover:bg-blue-400/10 hover:text-blue-500"
+                      : "text-primary-dark hover:bg-muted hover:text-foreground",
+                  )}
+                  data-tour={"nav-" + key}
+                  key={key}
+                  onClick={supported ? () => onSelect(key as SandboxView) : undefined}
+                  variant="ghost"
+                >
+                  <Icon aria-hidden="true" className="h-5 w-5" />
+                  <span className="ml-3">{label}</span>
+                </Button>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      <div className="space-y-1 px-3 pb-3">
+      {/* The real account menu opens from the name. It stays open here so the tour can point at it. */}
+      <div className="border-t px-3 pb-3 pt-2">
+        <div className="px-4 py-2 text-sm">
+          <p className="font-medium">Taylor Morgan</p>
+          <p className="text-xs text-muted-foreground">Tutor</p>
+        </div>
+        <SidebarUtility
+          icon={User}
+          isActive={activeView === "profile"}
+          label="Profile"
+          onClick={() => onSelect("profile")}
+          tourId="nav-profile"
+        />
         <SidebarUtility icon={Settings} label="Settings" />
-        <SidebarUtility icon={HelpCircle} label="Tutor Portal Manual" />
         <SidebarUtility icon={LifeBuoy} label="Get Help" />
         <SidebarUtility icon={LogOut} label="Logout" />
       </div>
@@ -527,10 +553,30 @@ function PortalSidebar({
   );
 }
 
-function SidebarUtility({ icon: Icon, label }: { icon: typeof LifeBuoy; label: string }) {
+function SidebarUtility({
+  icon: Icon,
+  isActive = false,
+  label,
+  onClick,
+  tourId,
+}: {
+  icon: typeof LifeBuoy;
+  isActive?: boolean;
+  label: string;
+  onClick?: () => void;
+  tourId?: string;
+}) {
   return (
-    <Button className="w-full justify-start text-primary-dark" variant="ghost">
-      <Icon aria-hidden="true" className="h-5 w-5" />
+    <Button
+      className={cn(
+        "h-9 w-full justify-start",
+        isActive ? "bg-blue-400/10 text-blue-500" : "text-primary-dark",
+      )}
+      data-tour={tourId}
+      onClick={onClick}
+      variant="ghost"
+    >
+      <Icon aria-hidden="true" className="h-4 w-4" />
       <span className="ml-3">{label}</span>
     </Button>
   );
