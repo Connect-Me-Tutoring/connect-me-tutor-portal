@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SubjectsOfInterestField } from "./SubjectsOfInterestField";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -62,9 +63,7 @@ const EditTutorForm = ({
   handleTimeZoneForEdit,
 }: EditTutorFormProps) => {
   const [activeTab, setActiveTab] = useState("basic");
-  const [newSubject, setNewSubject] = useState<string[]>([]);
   const [newLanguage, setNewLanguage] = useState<string[]>([]);
-  const [subjectInput, setSubjectInput] = useState("");
   const [languageInput, setLanguageInput] = useState("");
 
   const addAvailabilitySlot = () => {
@@ -97,24 +96,6 @@ const EditTutorForm = ({
     const updated = selectedTutor.availability.filter((_, i) => i !== index);
 
     handleComplexFieldsForEdit("availability", updated);
-  };
-
-  const addSubject = () => {
-    if (!selectedTutor || !subjectInput.trim()) return;
-
-    const updated = [...(selectedTutor.subjects_of_interest ?? []), subjectInput.trim()];
-
-    handleComplexFieldsForEdit("subjects_of_interest", updated);
-
-    setSubjectInput("");
-  };
-
-  const removeSubject = (subject: string) => {
-    if (!selectedTutor || !selectedTutor.subjects_of_interest) return;
-
-    const updated = selectedTutor.subjects_of_interest.filter((s) => s !== subject);
-
-    handleComplexFieldsForEdit("subjects_of_interest", updated);
   };
 
   const addLanguage = () => {
@@ -348,43 +329,12 @@ const EditTutorForm = ({
                   </div>
 
                   {/* Subjects Section */}
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Subjects of Interest</h3>
-                    <div className="flex gap-2">
-                      <Input
-                        type="text"
-                        placeholder="e.g., Mathematics, Physics"
-                        value={subjectInput}
-                        onChange={(e) => setSubjectInput(e.target.value)}
-                        onKeyPress={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
-                      />
-                      <Button type="button" onClick={addSubject} size="sm">
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    {selectedTutor &&
-                      selectedTutor.subjects_of_interest &&
-                      selectedTutor.subjects_of_interest.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {selectedTutor.subjects_of_interest.map((subject) => (
-                            <Badge
-                              key={subject}
-                              variant="secondary"
-                              className="flex items-center gap-1"
-                            >
-                              {subject}
-                              <button
-                                type="button"
-                                onClick={() => removeSubject(subject)}
-                                className="ml-1 hover:bg-destructive/20 rounded-full p-0.5"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                  </div>
+                  <SubjectsOfInterestField
+                    subjects={selectedTutor?.subjects_of_interest ?? []}
+                    onChange={(nextSubjects) =>
+                      handleComplexFieldsForEdit("subjects_of_interest", nextSubjects)
+                    }
+                  />
 
                   {/* Languages Section */}
                   <div className="space-y-4">
