@@ -30,7 +30,11 @@ import {
   addEnrollment,
 } from "@/lib/actions/enrollment/server.actions";
 import { getEnrollments } from "@/lib/actions/enrollment/client.actions";
-import { getEnrollmentAvailability, getEnrollmentScheduleFields } from "@/lib/enrollment-schedule";
+import {
+  familyEmailedNote,
+  getEnrollmentAvailability,
+  getEnrollmentScheduleFields,
+} from "@/lib/enrollment-schedule";
 import { Enrollment, Profile, Event, Meeting, Availability } from "@/types";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "@/lib/utils/error";
@@ -341,7 +345,7 @@ const EnrollmentList = ({
         }
         setIsEditModalOpen(false);
         setSelectedEnrollment(null);
-        toast.success("Enrollment updated successfully");
+        toast.success(`Enrollment updated${familyEmailedNote(updatedEnrollment?.familyEmailed)}`);
         fetchEnrollments(); // reload Enrollments
       } catch (error) {
         console.error("Error updating enrollment:", error);

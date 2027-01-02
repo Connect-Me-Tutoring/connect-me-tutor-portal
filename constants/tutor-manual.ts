@@ -187,7 +187,7 @@ Submitting your overdue SEFs resets this. Taking an agreed break? Let a board me
 1. On the [Dashboard](/dashboard), click the **edit** (pencil) icon on the session, or **Actions → Edit** under Active Sessions.
 2. Pick the new date and time.
 3. Choose a **Meeting Link** that's free at that time. Booked links are marked unavailable.
-4. Save. The new time and Zoom link are emailed to the student's email on file. It's still a good idea to text the parent/guardian.
+4. Save. The new time and Zoom link are emailed to the student and parent/guardian emails on file. It's still a good idea to text the parent/guardian.
 
 To change the time **every week**, edit the enrollment in [My Enrollments](/dashboard/my-enrollments) instead.
 
@@ -225,7 +225,7 @@ Each student's start date, availability, subjects, email, and parent/guardian em
 
 An **enrollment** is a recurring session with a student: day, time, Zoom link, and how often you meet.
 
-- **Edit** to change the regular day/time or Zoom link. Upcoming sessions on the regular schedule move with it; sessions you rescheduled individually keep their new time.
+- **Edit** to change the regular day/time or Zoom link. Upcoming sessions on the regular schedule move with it; sessions you rescheduled individually keep their new time. You'll be asked to confirm a new day or time, and the family is emailed about it.
 - **Add** an enrollment for an extra weekly session: choose the student, frequency (**Weekly** or **Biweekly**; biweekly can only be set when creating), start date, and a time within the student's availability.
 - When picking a Zoom link, a **green dot** means it's free at that time and a **red dot** means it's taken.
 - **Copy link** copies the Zoom link to share; **Chat** opens that enrollment's chat; filters narrow the list by name, day, or time.

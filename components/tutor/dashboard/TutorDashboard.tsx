@@ -7,6 +7,7 @@ import CompletedSessionsTable from "../components/CompletedSessionsTable";
 import SessionExitForm from "../components/SessionExitForm";
 import { updateSession, editSession } from "@/lib/actions/session/server.actions";
 import { undoCancelSession } from "@/lib/actions/tutor/actions";
+import { familyEmailedNote } from "@/lib/enrollment-schedule";
 import { rescheduleSession, cancelSession } from "@/lib/actions/session/server.actions";
 import { getTutorEnrollmentsMissingSEF } from "@/lib/actions/enrollment/server.actions";
 import { getErrorMessage } from "@/lib/utils/error";
@@ -167,6 +168,7 @@ const TutorDashboard = () => {
 
     try {
       let saved: Session;
+      let familyEmailed: boolean | undefined;
       if (isCancel) {
         saved = await cancelSession(updatedSession, "tutor");
       } else if (isNoShow) {
@@ -183,6 +185,7 @@ const TutorDashboard = () => {
           return false;
         }
         saved = result.session;
+        familyEmailed = result.familyEmailed;
       }
 
       if (saved.status === "Cancelled" || saved.status === "Student Did Not Attend") {
@@ -203,7 +206,11 @@ const TutorDashboard = () => {
       }
 
       toast.success(
-        isCancel ? "Session cancelled" : isNoShow ? "Session marked as no-show" : "Session updated",
+        isCancel
+          ? "Session cancelled"
+          : isNoShow
+            ? "Session marked as no-show"
+            : `Session updated${familyEmailedNote(familyEmailed)}`,
       );
       return true;
     } catch (error) {

@@ -1,7 +1,13 @@
 "use client";
 import { useState } from "react";
 import { ChevronDown, Check, Circle, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  previewEnrollmentScheduleChange,
+  type EnrollmentScheduleChange,
+} from "@/lib/actions/enrollment/server.actions";
 import { cn } from "@/lib/utils";
+import ScheduleChangeConfirmation from "./ScheduleChangeConfirmation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -87,14 +93,37 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
   const [tutorSearch, setTutorSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async () => {
-    if (isSubmitting) return;
+  const [scheduleChange, setScheduleChange] = useState<EnrollmentScheduleChange | null>(null);
+
+  const save = async () => {
+    setScheduleChange(null);
     setIsSubmitting(true);
     try {
       await onSubmit();
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (mode === "edit" && enrollment && "id" in enrollment) {
+      setIsSubmitting(true);
+      try {
+        const change = await previewEnrollmentScheduleChange(enrollment);
+        if (change) {
+          setScheduleChange(change);
+          return;
+        }
+      } catch (error) {
+        console.error("Error checking the schedule change:", error);
+        toast.error("Couldn't check this change, so nothing was saved. Please try again.");
+        return;
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+    await save();
   };
 
   const title = mode === "add" ? "Add New Enrollment" : "Edit Enrollment";
@@ -314,6 +343,13 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {isSubmitting ? "Saving..." : submitLabel}
       </Button>
+
+      <ScheduleChangeConfirmation
+        change={scheduleChange}
+        context={context}
+        onCancel={() => setScheduleChange(null)}
+        onConfirm={save}
+      />
     </DialogContent>
   );
 };
