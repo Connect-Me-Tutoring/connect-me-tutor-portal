@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { config } from "@/config";
 import { logZoomMetadata, updateParticipantLeaveTime } from "@/lib/actions/zoom.server.actions";
@@ -10,6 +10,10 @@ import {
 import { logEvent, logError, serializeForPosthog } from "@/lib/posthog";
 import { getClientIp } from "@/lib/security/log-unauthorized-access";
 import { answerZoomUrlValidation, safeEqual } from "@/lib/security/zoom-webhook";
+import {
+  processPendingTranscripts,
+  recordZoomTranscripts,
+} from "@/lib/zoom/session-transcripts.server";
 
 // Use a single signing secret for all Zoom webhooks
 const validationSecret = config.zoom.ZOOM_WEBHOOK_SECRET;
@@ -62,8 +66,12 @@ export async function POST(req: NextRequest) {
   // Payload → Zoom meeting number → Meetings row → Sessions row
   let resolution: ZoomSessionResolution;
   try {
+    // Recording events arrive after the meeting, so "which session is on now" would name
+    // the wrong one. Transcripts are matched by their recording times instead.
     resolution = await resolveAppSessionFromZoomWebhookObject(
-      payload?.object as Record<string, unknown> | undefined,
+      event?.startsWith("recording.")
+        ? undefined
+        : (payload?.object as Record<string, unknown> | undefined),
     );
     await logEvent("zoom_webhook_meeting_session_resolution", {
       request_id: requestId,
@@ -530,6 +538,33 @@ export async function POST(req: NextRequest) {
           account_id: accountId,
           end_time: endTime,
         });
+      }
+      break;
+
+    case "recording.transcript_completed":
+      {
+        try {
+          const saved = await recordZoomTranscripts(body);
+          await logEvent("zoom_transcript_received", {
+            request_id: requestId,
+            saved_count: saved,
+          });
+          // Download after replying: Zoom wants an answer within seconds. The cron retries.
+          if (saved) {
+            after(async () => {
+              try {
+                await processPendingTranscripts();
+              } catch (error) {
+                await logError(error, { request_id: requestId }, "zoom_transcript_error");
+              }
+            });
+          }
+        } catch (error) {
+          console.error("Error saving Zoom transcript notification:", error);
+          await logError(error, { request_id: requestId, step: "transcript_record" });
+          // A failure status makes Zoom send the notification again.
+          return NextResponse.json({ error: "Unable to save transcript" }, { status: 500 });
+        }
       }
       break;
 
