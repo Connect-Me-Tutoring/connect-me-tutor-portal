@@ -50,7 +50,7 @@ async function MyEnrollmentsData() {
 export default async function MyEnrollmentsPage() {
   return (
     <main className="p-8">
-      <h1 className="text-3xl font-bold mb-6">Enrollments</h1>
+      <h1 className="text-3xl font-bold mb-6">Weekly Schedule</h1>
       <Suspense fallback={<SkeletonTable />}>
         <MyEnrollmentsData />
       </Suspense>

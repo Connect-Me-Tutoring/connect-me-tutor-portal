@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { User } from "@/components/chat/chat-room";
 import { cachedGetProfile } from "@/lib/actions/cache";
 import { cachedGetUser } from "@/lib/actions/user/actions";
 import { fullName, getPairingChatTitle } from "@/lib/chat/chat-title";
@@ -38,29 +39,42 @@ export async function getPairingChatHeader(pairingId: string) {
   };
 }
 
-/** Title and back link for a chat with the admin team. Admins see who they are talking to. */
+/** Title, back link and members of a chat with the admin team. Admins see who they talk to. */
 export async function getAdminChatHeader(conversationId: string) {
   const role = (await getActiveProfile())?.role;
   let title = "Admin Conversation";
+  let participants: User[] = [];
 
   if (role === "Admin") {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("conversation_participant")
-      .select("profile:Profiles(first_name, last_name)")
+      .select("profile:Profiles(id, role, first_name, last_name)")
       .eq("conversation_id", conversationId);
     if (error) {
       await logError(error, { function: "getAdminChatHeader", conversationId }, "chat_error");
     }
+    participants = (data ?? []).flatMap(({ profile }) =>
+      profile
+        ? [
+            {
+              id: profile.id,
+              name: fullName(profile),
+              role: profile.role?.toLowerCase() as User["role"],
+            },
+          ]
+        : [],
+    );
     title =
-      (data ?? [])
-        .map(({ profile }) => fullName(profile))
+      participants
+        .map(({ name }) => name)
         .filter(Boolean)
         .join(", ") || title;
   }
 
   return {
     title,
+    participants,
     back:
       role === "Admin"
         ? { href: "/dashboard/admin-conversations", label: "All conversations" }

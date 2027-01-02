@@ -1,4 +1,5 @@
 import React from "react";
+import { OTHER_SUBJECT, SUBJECT_OPTIONS } from "@/constants/subjects";
 import {
   EmailBadge,
   EmailCallout,
@@ -27,14 +28,7 @@ export default function TutorReassignmentEmail({
   studentName = "Sarah Johnson",
   parentName = "Jennifer Johnson",
   gender = "female",
-  subjects = [
-    "Math",
-    "Science",
-    "Social Studies",
-    "English/Reading/Writing",
-    "Time Management/Organization",
-    "Navigating Online Learning Platforms",
-  ],
+  subjects = SUBJECT_OPTIONS.filter((s) => s !== OTHER_SUBJECT),
   sessionDay = "Saturdays",
   sessionTime = "12-1 pm EST",
   firstSessionDate = "Saturday, April 4th",

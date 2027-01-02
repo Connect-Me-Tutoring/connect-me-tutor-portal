@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
+import { SubjectsOfInterestField } from "./SubjectsOfInterestField";
 import {
   Dialog,
   DialogContent,
@@ -59,7 +60,6 @@ const AddStudentForm = ({
   const [availability, setAvailability] = useState<
     { day: string; startTime: string; endTime: string }[]
   >([]);
-  const [newSubject, setNewSubject] = useState("");
   const [newLanguage, setNewLanguage] = useState("");
 
   // Mock handlers - replace with your actual handlers
@@ -80,16 +80,6 @@ const AddStudentForm = ({
 
   const removeAvailabilitySlot = (index: number) => {
     setAvailability(availability.filter((_, i) => i !== index));
-  };
-
-  const addSubject = () => {
-    if (newSubject.trim() && !subjectsOfInterest.includes(newSubject.trim())) {
-      setSubjectsOfInterest([...subjectsOfInterest, newSubject.trim()]);
-      setNewSubject("");
-    }
-  };
-  const removeSubject = (subject: string) => {
-    setSubjectsOfInterest(subjectsOfInterest.filter((s) => s !== subject));
   };
 
   const addLanguage = () => {
@@ -698,44 +688,10 @@ const AddStudentForm = ({
                 </div>
 
                 {/* Subjects Section */}
-                <div className="space-y-4">
-                  <h3 className="text-lg font-semibold text-gray-800">Subjects of Interest</h3>
-
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      placeholder="e.g., Mathematics, Physics, Chemistry"
-                      value={newSubject}
-                      onChange={(e) => setNewSubject(e.target.value)}
-                      onKeyPress={(e) => e.key === "Enter" && (e.preventDefault(), addSubject())}
-                      className="flex-1"
-                    />
-                    <Button type="button" onClick={addSubject} size="sm" className="px-4">
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  {subjectsOfInterest.length > 0 && (
-                    <div className="flex flex-wrap gap-2 p-3 bg-gray-50 rounded-lg min-h-[60px] border">
-                      {subjectsOfInterest.map((subject) => (
-                        <Badge
-                          key={subject}
-                          variant="secondary"
-                          className="flex items-center gap-2 px-3 py-1 bg-blue-100 text-blue-800 hover:bg-blue-200"
-                        >
-                          {subject}
-                          <button
-                            type="button"
-                            onClick={() => removeSubject(subject)}
-                            className="hover:bg-blue-300 rounded-full p-0.5 transition-colors"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SubjectsOfInterestField
+                  subjects={subjectsOfInterest}
+                  onChange={setSubjectsOfInterest}
+                />
 
                 {/* Languages Section */}
                 <div className="space-y-4">

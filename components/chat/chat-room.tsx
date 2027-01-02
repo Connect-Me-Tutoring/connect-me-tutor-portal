@@ -60,6 +60,7 @@ export type ChatRoomProps = {
   supabaseUrl?: string;
   supabaseKey?: string;
   initialMessages?: Message[];
+  /** People in the room besides the admins and the signed-in user, such as an admin chat's tutor. */
   initialUsers?: User[];
   onSendMessage?: (message: string) => void;
   onFileUpload?: (file: File) => void;
@@ -99,6 +100,11 @@ export function ChatRoom({
   const isLoading = isLoadingMessages || isLoadingUsers;
   const hasUsers = Object.keys(users).length > 0;
   const canShowMessages = !isLoading && hasUsers;
+  // Every admin can read and reply, so list only the tutor and student. Admins stay in `users`
+  // so that their messages still show who sent them.
+  const listedUsers = Object.values(users).filter(
+    (user) => type === "announcements" || user.role !== "admin",
+  );
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -169,6 +175,7 @@ export function ChatRoom({
           if (isMounted && profile) {
             setUsers({
               ...adminUsers,
+              ...Object.fromEntries(initialUsers.map((user) => [user.id, user])),
               [profile.id]: {
                 id: profile.id,
                 name: `${profile.firstName} ${profile.lastName}`,
@@ -193,7 +200,8 @@ export function ChatRoom({
     return () => {
       isMounted = false;
     };
-  }, [pairing, type, profile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialUsers is a new array each render
+  }, [pairing, type, profile, roomId]);
 
   useEffect(() => {
     if (!roomIdValid) {
@@ -475,7 +483,7 @@ export function ChatRoom({
               ))}
             </div>
           ) : (
-            Object.values(users).map((user) => (
+            listedUsers.map((user) => (
               <div key={user.id} className="flex items-center gap-3 mb-3">
                 <div className="relative">
                   <Avatar>
@@ -517,7 +525,7 @@ export function ChatRoom({
             <p className="text-sm text-gray-500">
               {type === "announcements"
                 ? "Read-only announcements channel"
-                : `${Object.keys(users).length} participants`}
+                : `${listedUsers.length} ${listedUsers.length === 1 ? "participant" : "participants"}`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 justify-end shrink-0">
@@ -745,7 +753,7 @@ export function ChatRoom({
             </form>
           </div>
           <div className="space-y-3">
-            {Object.values(users).map((user) => (
+            {listedUsers.map((user) => (
               <div key={user.id} className="flex items-center gap-3">
                 <div className="relative">
                   <Avatar>
