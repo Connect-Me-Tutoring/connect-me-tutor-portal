@@ -161,7 +161,8 @@ const EnrollmentForm: React.FC<EnrollmentFormDialogProps> = ({
       </DialogHeader>
       <ScrollArea className="max-h-[calc(80vh-120px)] pr-4">
         {enrollment && (
-          // Locked while saving, so what gets confirmed is what gets saved.
+          // Locked while saving, so what gets confirmed is what gets saved. The fieldset doesn't
+          // stop a Select from opening, so each one that edits the enrollment is disabled too.
           <fieldset disabled={isSubmitting} className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Student</Label>
@@ -286,7 +287,11 @@ const EnrollmentForm: React.FC<EnrollmentFormDialogProps> = ({
             <div className="grid grid-cols-[80px_1fr] items-center gap-4">
               <Label className="text-right">Frequency</Label>
               <div className="flex items-center gap-2">
-                <Select value={enrollment.frequency} onValueChange={onFrequencyChange}>
+                <Select
+                  value={enrollment.frequency}
+                  disabled={isSubmitting}
+                  onValueChange={onFrequencyChange}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="weekly" />
                   </SelectTrigger>
@@ -315,7 +320,7 @@ const EnrollmentForm: React.FC<EnrollmentFormDialogProps> = ({
               <Label>Meeting Link</Label>
               <Select
                 value={enrollment.meetingId}
-                disabled={isCheckingMeetingAvailability}
+                disabled={isSubmitting || isCheckingMeetingAvailability}
                 onOpenChange={(open) => {
                   if (open) onMeetingDropdownOpen();
                 }}
