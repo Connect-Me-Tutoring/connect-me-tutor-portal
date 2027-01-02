@@ -45,6 +45,7 @@ const submitter = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("TECH_EMAIL", "tech@example.com");
+  vi.stubEnv("DEV_EMAIL", "dev@example.com");
   insert.mockReturnValue({ select: () => ({ single }) });
   update.mockReturnValue({ eq: updateEq });
   updateEq.mockResolvedValue({ error: null });
@@ -71,9 +72,28 @@ describe("openSessionConcernTicket", () => {
     expect(sendMail).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         to: "tina@example.com",
-        cc: ["tech@example.com"],
+        cc: ["tech@example.com", "dev@example.com"],
         subject: "[Ticket][MEDIUM] Session Exit Form concern", // no student name
       }),
+    );
+  });
+
+  it.each([
+    ["is unset", ""],
+    ["matches the tech team's", "tech@example.com"],
+  ])("cc's only the tech team when DEV_EMAIL %s", async (_case, devEmail) => {
+    vi.stubEnv("DEV_EMAIL", devEmail);
+    await openSessionConcernTicket(session, "Zoom link is broken", submitter);
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ cc: ["tech@example.com"] }));
+  });
+
+  it("emails the tech team with DEV_EMAIL cc'd when the submitter has no email", async () => {
+    await openSessionConcernTicket(session, "Zoom link is broken", {
+      ...submitter,
+      profile: { ...submitter.profile, email: "" },
+    });
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "tech@example.com", cc: ["dev@example.com"] }),
     );
   });
 

@@ -18,8 +18,8 @@ import {
 const UNIQUE_VIOLATION = "23505";
 
 /**
- * Emails the submitter a receipt with the tech team cc'd. Never throws: the ticket is already
- * saved, so a failed email is only logged.
+ * Emails the submitter a receipt with the tech team and DEV_EMAIL cc'd. Never throws: the
+ * ticket is already saved, so a failed email is only logged.
  */
 export async function sendTicketEmail(
   ticketId: string,
@@ -31,16 +31,21 @@ export async function sendTicketEmail(
 ): Promise<void> {
   // Until TECH_EMAIL is set, tickets keep going to operations so none are missed.
   const teamEmail = process.env.TECH_EMAIL || process.env.OPERATIONS_EMAIL!;
+  const to = contactEmail || teamEmail;
+  // DEV_EMAIL is optional. Skip it when unset, and never cc the address the email is sent to.
+  const cc = [...new Set([teamEmail, process.env.DEV_EMAIL])].filter(
+    (email): email is string => Boolean(email) && email !== to,
+  );
 
   try {
     await withRetry(
       async () => {
         const result = await sendMail({
           from: "Connect Me Portal <notifications@connectmego.app>",
-          // The submitter gets a receipt with the tech team cc'd.
-          // Without a contact email, fall back to notifying the tech team alone.
-          to: contactEmail || teamEmail,
-          cc: contactEmail ? [teamEmail] : undefined,
+          // The submitter gets a receipt with the team cc'd.
+          // Without a contact email, it goes to the tech team instead.
+          to,
+          cc: cc.length > 0 ? cc : undefined,
           subject: `[Ticket][${values.urgency.toUpperCase()}] ${emailSubject}`,
           react: React.createElement(NewTicketNotificationEmail, {
             ticketId,
