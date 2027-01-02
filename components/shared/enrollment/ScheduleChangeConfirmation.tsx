@@ -31,9 +31,8 @@ export default function ScheduleChangeConfirmation({
   onCancel,
   onConfirm,
 }: ScheduleChangeConfirmationProps) {
-  // A paused enrollment, for one, can still have sessions on the calendar that move.
-  const movesWithoutEmail =
-    change !== null && !change.emailsFamily && (!change.sessions || change.sessions.length > 0);
+  // A paused enrollment, for one, can still have sessions on the calendar that change.
+  const changesWithoutEmail = change?.changesSessions && !change.emailsFamily;
 
   return (
     <AlertDialog open={change !== null} onOpenChange={(open) => !open && onCancel()}>
@@ -74,7 +73,7 @@ export default function ScheduleChangeConfirmation({
               </div>
             )}
 
-            {movesWithoutEmail && (
+            {changesWithoutEmail && (
               <p className="font-medium">
                 The family won&apos;t be emailed about this change, so let them know.
               </p>

@@ -15,6 +15,7 @@ import EnrollmentFormDialog from "./EnrollmentFormDialog";
 const onSubmit = vi.fn();
 const change = {
   emailsFamily: true,
+  changesSessions: true,
   from: "Every Sunday, 10:00 AM - 11:00 AM ET",
   to: "Every Thursday, 3:00 PM - 4:00 PM ET",
   sessions: [{ id: "s1", from: "2100-01-03T15:00:00.000Z", to: "2100-01-07T20:00:00.000Z" }],
@@ -154,10 +155,16 @@ it("locks the dropdowns while the change is being checked", async () => {
 
 it.each([
   ["sessions will move", change.sessions, true],
+  ["sessions only change length", [], true],
   ["the sessions couldn't be worked out", null, true],
-  ["no session moves", [], false],
+  ["no session changes", [], false],
 ])("says whether the family needs telling when %s without an email", async (_, sessions, shown) => {
-  preview.mockResolvedValue({ ...change, emailsFamily: false, sessions });
+  preview.mockResolvedValue({
+    ...change,
+    emailsFamily: false,
+    sessions,
+    changesSessions: shown,
+  });
   save();
 
   await screen.findByText("Change the time for every session?");

@@ -196,6 +196,18 @@ describe("updateEnrollment → emailing the family", () => {
   });
 });
 
+describe("updateEnrollment → checking the day", () => {
+  it.each(["Call 555-0100", "constructor"])("refuses %s as a day", async (day) => {
+    queue("Enrollments", [], stored(), stored());
+    queue("Sessions", []);
+    await expect(updateEnrollment({ ...enrollment, day })).rejects.toThrow(
+      "Please choose a day of the week",
+    );
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(emailFamilyScheduleChanged).not.toHaveBeenCalled();
+  });
+});
+
 describe("getEnrollments", () => {
   it("keeps a biweekly enrollment biweekly, so editing its link isn't a schedule change", async () => {
     const biweekly = stored({ frequency: "biweekly" });
@@ -226,6 +238,7 @@ describe("previewEnrollmentScheduleChange", () => {
       sessions: [
         { id: "regular", from: "2026-11-09T21:00:00.000Z", to: "2026-11-11T22:00:00.000Z" },
       ],
+      changesSessions: true,
       emailsFamily: true,
     });
     expect(mockRpc).not.toHaveBeenCalled();
@@ -236,6 +249,28 @@ describe("previewEnrollmentScheduleChange", () => {
     queue("Enrollments", stored({ paused: true }), stored({ paused: true }));
     await expect(previewEnrollmentScheduleChange(enrollment)).resolves.toMatchObject({
       emailsFamily: false,
+    });
+  });
+
+  it("says a session changes when only its length does", async () => {
+    const paused = stored({ paused: true });
+    queue("Enrollments", paused, paused);
+    queue("Sessions", [
+      { id: "regular", date: "2026-11-09T21:00:00.000Z", meeting_id: "room-1", duration: 1 },
+    ]);
+
+    const longer = { ...enrollment, day: "Monday", startTime: "16:00", endTime: "18:00" };
+    await expect(
+      previewEnrollmentScheduleChange({ ...longer, meetingId: "room-1" }),
+    ).resolves.toMatchObject({ sessions: [], changesSessions: true, emailsFamily: false });
+  });
+
+  it("says no session changes when there are none coming up", async () => {
+    queue("Enrollments", stored(), stored());
+    queue("Sessions", []);
+    await expect(previewEnrollmentScheduleChange(enrollment)).resolves.toMatchObject({
+      sessions: [],
+      changesSessions: false,
     });
   });
 

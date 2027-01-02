@@ -20,7 +20,7 @@ import { addDays, format, subDays, subWeeks } from "date-fns";
 import { addStandaloneSession } from "../session/server.actions";
 import { getMeeting } from "../meeting/server.actions";
 import { fromZonedTime } from "date-fns-tz";
-import { getEasternWeekBounds } from "../../utils/timezone";
+import { DAY_NAME_TO_INDEX, getEasternWeekBounds } from "../../utils/timezone";
 import { getEnrollmentSessionUpdates } from "../meeting/enrollment-sessions.server";
 import {
   ROOM_TAKEN_MESSAGE,
@@ -510,6 +510,8 @@ export type EnrollmentScheduleChange = {
   to: string;
   /** Upcoming sessions that will move, or null if they couldn't be worked out. */
   sessions: Array<{ id: string; from: string; to: string }> | null;
+  /** Whether upcoming sessions change at all, such as only in length. True if unknown. */
+  changesSessions: boolean;
   emailsFamily: boolean;
 };
 
@@ -558,11 +560,11 @@ export const previewEnrollmentScheduleChange = async (
       .filter((update) => +new Date(update.date) !== +new Date(update.previous_date))
       .map((update) => ({ id: update.id, from: update.previous_date, to: update.date }))
       .sort((a, b) => +new Date(a.from) - +new Date(b.from));
-    return { from, to, sessions, emailsFamily };
+    return { from, to, sessions, changesSessions: updates.length > 0, emailsFamily };
   } catch (error) {
     // Usually a taken Zoom link, which saving reports.
     console.error("Unable to preview sessions for a schedule change:", error);
-    return { from, to, sessions: null, emailsFamily };
+    return { from, to, sessions: null, changesSessions: true, emailsFamily };
   }
 };
 
@@ -579,6 +581,10 @@ export const updateEnrollment = async (enrollment: Enrollment): Promise<SavedEnr
 
     if (!schedule.day || !schedule.startTime || !schedule.endTime) {
       throw new Error("Please add an enrollment schedule");
+    }
+    // The day goes into the family's email, and the database accepts any text.
+    if (!Object.hasOwn(DAY_NAME_TO_INDEX, schedule.day.toLowerCase())) {
+      throw new Error("Please choose a day of the week");
     }
 
     if (enrollment.student?.id && enrollment.tutor?.id) {
