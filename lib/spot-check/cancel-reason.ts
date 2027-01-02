@@ -29,3 +29,16 @@ export function parseCancelReason(text: string | null | undefined): CancelReason
   // cancelling from their own dashboard.
   return "student_portal";
 }
+
+/**
+ * The reason as shown in the email to the student's family. The prior-notice options are
+ * written from the tutor's side ("I am cancelling..."), which reads as the student
+ * cancelling in an email addressed to them, so both get the same neutral wording.
+ */
+export function cancelReasonForFamilyEmail(text: string | null | undefined): string | undefined {
+  const reason = parseCancelReason(text);
+  if (reason === "tutor_notice" || reason === "student_notice") {
+    return "Session was cancelled with prior notice";
+  }
+  return text || undefined;
+}

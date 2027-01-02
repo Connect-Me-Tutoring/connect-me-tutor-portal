@@ -17,6 +17,7 @@ import {
   requireTutorProfileAccess,
 } from "../auth/authz.server";
 import { Profile } from "@/types";
+import { cancelReasonForFamilyEmail } from "@/lib/spot-check/cancel-reason";
 import { emailFamilySessionMoved } from "@/lib/email/schedule-change";
 import { getMeeting } from "../meeting/server.actions";
 import { createServerClient } from "../../supabase/server";
@@ -242,7 +243,13 @@ export async function cancelSession(session: Session, actor: "tutor" | "student"
 
     if (actor === "tutor" && session.student?.email) {
       await sendStudentSessionCancellationEmail(
-        { studentName, tutorName, sessionDate, sessionTime, reason },
+        {
+          studentName,
+          tutorName,
+          sessionDate,
+          sessionTime,
+          reason: cancelReasonForFamilyEmail(reason),
+        },
         session.student.email,
       );
     } else if (actor === "student" && session.tutor?.email) {

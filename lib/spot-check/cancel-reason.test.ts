@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCancelReason } from "./cancel-reason";
+import { cancelReasonForFamilyEmail, parseCancelReason } from "./cancel-reason";
 
 describe("parseCancelReason", () => {
   it.each([
@@ -13,5 +13,18 @@ describe("parseCancelReason", () => {
     [null, "student_portal"],
   ] as const)("reads %j as %s", (text, expected) => {
     expect(parseCancelReason(text)).toBe(expected);
+  });
+});
+
+describe("cancelReasonForFamilyEmail", () => {
+  it.each([
+    ["I am cancelling with prior notice", "Session was cancelled with prior notice"],
+    ["Student cancelled with prior notice", "Session was cancelled with prior notice"],
+    ["Last Minute Emergency", "Last Minute Emergency"],
+    ["Other Reason: my car broke down", "Other Reason: my car broke down"],
+    ["", undefined],
+    [null, undefined],
+  ])("shows %j as %j", (text, expected) => {
+    expect(cancelReasonForFamilyEmail(text)).toBe(expected);
   });
 });
