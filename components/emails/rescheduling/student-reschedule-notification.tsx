@@ -12,6 +12,8 @@ import {
 export interface SessionRescheduleEmailProps {
   studentName: string;
   tutorName: string;
+  /** The time the session moved from, when known. */
+  previousTime?: string;
   newDate: string;
   newTime: string;
   meetingLink?: string;
@@ -20,6 +22,7 @@ export interface SessionRescheduleEmailProps {
 export const StudentRescheduleNotificationEmail = ({
   studentName = "Student",
   tutorName = "Your Tutor",
+  previousTime,
   newDate,
   newTime,
   meetingLink,
@@ -37,6 +40,7 @@ export const StudentRescheduleNotificationEmail = ({
       <EmailDetails
         title="New session time"
         rows={[
+          ...(previousTime ? [{ label: "Old Time", value: previousTime }] : []),
           { label: "New Date", value: newDate },
           { label: "New Time", value: newTime },
           ...(meetingLink
@@ -65,6 +69,7 @@ export default StudentRescheduleNotificationEmail;
 StudentRescheduleNotificationEmail.PreviewProps = {
   studentName: "Alice",
   tutorName: "Bob",
+  previousTime: "May 18, 2026, 10:00 AM EDT",
   newDate: "May 20, 2026",
   newTime: "3:00 PM",
   meetingLink: "https://zoom.us/test",

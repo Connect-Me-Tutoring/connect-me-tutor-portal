@@ -20,7 +20,7 @@ import { addDays, format, subDays, subWeeks } from "date-fns";
 import { addStandaloneSession } from "../session/server.actions";
 import { getMeeting } from "../meeting/server.actions";
 import { fromZonedTime } from "date-fns-tz";
-import { getEasternWeekBounds } from "../../utils/timezone";
+import { DAY_NAME_TO_INDEX, getEasternWeekBounds } from "../../utils/timezone";
 import { getEnrollmentSessionUpdates } from "../meeting/enrollment-sessions.server";
 import {
   ROOM_TAKEN_MESSAGE,
@@ -28,11 +28,12 @@ import {
   assertRoomFreeForSession,
 } from "../meeting/room-conflicts.server";
 import { sendMail } from "@/lib/email/mailer";
+import { emailFamilyScheduleChanged } from "@/lib/email/schedule-change";
 import InactiveEnrollmentWarning from "@/components/emails/enrollments/inactve-enrollment-warning";
 import InactiveEnrollmentEarlyWarning from "@/components/emails/enrollments/inactive-enrollment-early-warning";
 import InactiveEnrollmentDeletion from "@/components/emails/enrollments/inactive-enrollment-deletion";
 import TutorProbationEmail from "@/components/emails/tutor-probation-email";
-import { getEnrollmentSchedule } from "../../enrollment-schedule";
+import { formatRecurringSchedule, getEnrollmentSchedule } from "../../enrollment-schedule";
 import {
   requireAdmin,
   isActiveAdmin,
@@ -305,6 +306,7 @@ export async function getEnrollments(tutorId: string): Promise<Enrollment[] | nu
         meetingId,
         paused,
         duration,
+        frequency,
         student:Profiles!student_id(*),
         tutor:Profiles!tutor_id(*)
       `,
@@ -503,7 +505,75 @@ async function assertNoDuplicateEnrollment(
 const duplicateSlotError = (error: { code?: string }) =>
   error.code === "23505" ? new Error(DUPLICATE_ENROLLMENT_MESSAGE) : error;
 
-export const updateEnrollment = async (enrollment: Enrollment) => {
+export type EnrollmentScheduleChange = {
+  from: string;
+  to: string;
+  /** Upcoming sessions that will move, or null if they couldn't be worked out. */
+  sessions: Array<{ id: string; from: string; to: string }> | null;
+  /** Whether upcoming sessions change at all, such as only in length. True if unknown. */
+  changesSessions: boolean;
+  emailsFamily: boolean;
+};
+
+/** Whether a new regular time is news to the family: they still meet, and had the old time. */
+const shouldEmailFamily = (
+  current: { paused: boolean; student_id: string | null },
+  next: Enrollment,
+) =>
+  !current.paused &&
+  !(next.endDate && new Date(next.endDate) < new Date()) &&
+  (!next.student?.id || next.student.id === current.student_id);
+
+/**
+ * What saving this enrollment would do to its regular time, so the form can ask first.
+ * Returns null when the regular time stays the same. Saves nothing.
+ */
+export const previewEnrollmentScheduleChange = async (
+  enrollment: Enrollment,
+): Promise<EnrollmentScheduleChange | null> => {
+  await requireEnrollmentAccess(enrollment.id);
+  const supabase = await createClient();
+  const { data: current } = await supabase
+    .from(Table.Enrollments)
+    .select("day, start_time, end_time, frequency, paused, student_id")
+    .eq("id", enrollment.id)
+    .single()
+    .throwOnError();
+
+  const from = formatRecurringSchedule({
+    day: current.day,
+    startTime: current.start_time,
+    endTime: current.end_time,
+    frequency: current.frequency,
+  });
+  const to = formatRecurringSchedule({
+    ...enrollment,
+    frequency: enrollment.frequency ?? current.frequency,
+  });
+  // An incomplete schedule is rejected with its own message on save.
+  if (!from || !to || from === to) return null;
+
+  const emailsFamily = shouldEmailFamily(current, enrollment);
+  try {
+    const updates = await getEnrollmentSessionUpdates(enrollment.id, enrollment);
+    const sessions = updates
+      .filter((update) => +new Date(update.date) !== +new Date(update.previous_date))
+      .map((update) => ({ id: update.id, from: update.previous_date, to: update.date }))
+      .sort((a, b) => +new Date(a.from) - +new Date(b.from));
+    return { from, to, sessions, changesSessions: updates.length > 0, emailsFamily };
+  } catch (error) {
+    // Usually a taken Zoom link, which saving reports.
+    console.error("Unable to preview sessions for a schedule change:", error);
+    return { from, to, sessions: null, changesSessions: true, emailsFamily };
+  }
+};
+
+type SavedEnrollment = Database["public"]["Tables"]["Enrollments"]["Row"] & {
+  /** Only set when the regular time changed: whether the email about it went out. */
+  familyEmailed?: boolean;
+};
+
+export const updateEnrollment = async (enrollment: Enrollment): Promise<SavedEnrollment> => {
   const { profile } = await requireEnrollmentAccess(enrollment.id);
   const supabase = await createClient();
   try {
@@ -511,6 +581,10 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
 
     if (!schedule.day || !schedule.startTime || !schedule.endTime) {
       throw new Error("Please add an enrollment schedule");
+    }
+    // The day goes into the family's email, and the database accepts any text.
+    if (!Object.hasOwn(DAY_NAME_TO_INDEX, schedule.day.toLowerCase())) {
+      throw new Error("Please choose a day of the week");
     }
 
     if (enrollment.student?.id && enrollment.tutor?.id) {
@@ -611,7 +685,28 @@ export const updateEnrollment = async (enrollment: Enrollment) => {
       throw duplicateSlotError(updateEnrollmentError);
     }
 
-    return updateEnrollmentData as Database["public"]["Tables"]["Enrollments"]["Row"];
+    const saved = updateEnrollmentData as SavedEnrollment;
+
+    const previousSchedule = formatRecurringSchedule({
+      ...currentSchedule,
+      frequency: current.frequency,
+    });
+    const newSchedule = formatRecurringSchedule({
+      ...schedule,
+      frequency: enrollment.frequency ?? current.frequency,
+    });
+    if (
+      !previousSchedule ||
+      previousSchedule === newSchedule ||
+      !shouldEmailFamily(current, enrollment)
+    ) {
+      return saved;
+    }
+
+    return {
+      ...saved,
+      familyEmailed: await emailFamilyScheduleChanged(enrollment.id, previousSchedule),
+    };
   } catch (error) {
     console.error("Unable to update Enrollment", error);
     await logError(

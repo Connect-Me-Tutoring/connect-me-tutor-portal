@@ -41,6 +41,29 @@ export function getEnrollmentScheduleFields(schedule?: Partial<Availability> | n
   };
 }
 
+const formatClock = (time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
+};
+
+/** An enrollment's recurring slot in words, e.g. "Every Sunday, 10:00 AM - 11:00 AM ET". */
+export function formatRecurringSchedule(
+  enrollment: EnrollmentScheduleSource & { frequency?: string | null },
+): string {
+  const { day, startTime, endTime } = getEnrollmentSchedule(enrollment);
+  if (!day || !startTime || !endTime) return "";
+  const every = enrollment.frequency === "biweekly" ? "Every other" : "Every";
+  return `${every} ${day}, ${formatClock(startTime)} - ${formatClock(endTime)} ET`;
+}
+
+/** Ends a save toast by telling the tutor whether the family was emailed a changed time. */
+export function familyEmailedNote(familyEmailed?: boolean): string {
+  if (familyEmailed === undefined) return "";
+  return familyEmailed
+    ? ". We emailed the family the new time."
+    : ", but we couldn't email the family. Please tell them the new time.";
+}
+
 type EnrollmentFrequencySource = {
   frequency?: string | null;
   startDate?: string | null;

@@ -17,6 +17,7 @@ import {
   requireTutorProfileAccess,
 } from "../auth/authz.server";
 import { Profile } from "@/types";
+import { emailFamilySessionMoved } from "@/lib/email/schedule-change";
 import { getMeeting } from "../meeting/server.actions";
 import { createServerClient } from "../../supabase/server";
 import { Table } from "../../supabase/tables";
@@ -1163,7 +1164,9 @@ export async function rescheduleSession(
     throw error;
   }
 }
-export type EditSessionResult = { ok: true; session: Session } | { ok: false; error: string };
+export type EditSessionResult =
+  /** `familyEmailed` is only set when the time changed: whether the email about it went out. */
+  { ok: true; session: Session; familyEmailed?: boolean } | { ok: false; error: string };
 
 const EDIT_SESSION_FALLBACK_ERROR = "Couldn't update the session. Please try again.";
 
@@ -1190,7 +1193,7 @@ export async function editSession(
     const supabase = await createClient();
     const { data: existing, error: existingError } = await supabase
       .from(Table.Sessions)
-      .select("id, tutor_id, enrollment_id, status, duration")
+      .select("id, tutor_id, enrollment_id, status, duration, date")
       .eq("id", sessionId)
       .maybeSingle();
 
@@ -1237,7 +1240,21 @@ export async function editSession(
       await logError(emailError, { session_id: sessionId }, "email_error").catch(console.error);
     }
 
-    return { ok: true, session };
+    // Correcting a session that has already happened is record-keeping, not news.
+    const previousDate = existing.date;
+    if (
+      !previousDate ||
+      +new Date(previousDate) === +requestedDate ||
+      requestedDate.getTime() <= Date.now()
+    ) {
+      return { ok: true, session };
+    }
+
+    return {
+      ok: true,
+      session,
+      familyEmailed: await emailFamilySessionMoved(session, previousDate),
+    };
   } catch (error) {
     console.error("Unable to edit session:", error);
     await logError(error, { session_id: sessionId, date, meetingId }, "session_error").catch(

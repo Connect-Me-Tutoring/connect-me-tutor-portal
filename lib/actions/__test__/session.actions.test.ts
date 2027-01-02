@@ -44,6 +44,11 @@ vi.mock("../email/server.actions", () => ({
     updateScheduledEmailBeforeSessions(...args),
 }));
 
+const emailFamilySessionMoved = vi.fn().mockResolvedValue(true);
+vi.mock("@/lib/email/schedule-change", () => ({
+  emailFamilySessionMoved: (...args: unknown[]) => emailFamilySessionMoved(...args),
+}));
+
 const assertRoomFreeForSession = vi.fn().mockResolvedValue(undefined);
 const loadRoomBookings = vi.fn();
 vi.mock("../meeting/room-conflicts.server", async (importOriginal) => ({
@@ -652,6 +657,7 @@ describe("editSession (tutor edit)", () => {
     enrollment_id: "enrollment-1",
     status: "Active",
     duration: 1.5,
+    date: "2100-02-28T15:00:00.000Z",
   };
   const savedRow = {
     ...existing,
@@ -703,6 +709,40 @@ describe("editSession (tutor edit)", () => {
       meeting_id: "meeting-2",
     });
     expect(updateScheduledEmailBeforeSessions).toHaveBeenCalledWith("session-1");
+  });
+
+  it.each([true, false])("reports whether the family was emailed (%s)", async (sent) => {
+    mockExisting({ data: existing, error: null });
+    mockSave({ data: savedRow, error: null });
+    emailFamilySessionMoved.mockResolvedValue(sent);
+
+    await expect(editSession("session-1", NEW_DATE, "meeting-2")).resolves.toMatchObject({
+      ok: true,
+      familyEmailed: sent,
+    });
+    expect(emailFamilySessionMoved).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "session-1", date: NEW_DATE }),
+      existing.date,
+    );
+  });
+
+  it("doesn't email the family when only the Zoom link changed", async () => {
+    mockExisting({ data: { ...existing, date: "2100-03-01T15:00:00+00:00" }, error: null });
+    mockSave({ data: savedRow, error: null });
+
+    const result = await editSession("session-1", NEW_DATE, "meeting-2");
+
+    expect(result).not.toHaveProperty("familyEmailed");
+    expect(emailFamilySessionMoved).not.toHaveBeenCalled();
+  });
+
+  it("doesn't email the family about a correction to a past time", async () => {
+    const past = "2020-03-01T15:00:00.000Z";
+    mockExisting({ data: existing, error: null });
+    mockSave({ data: { ...savedRow, date: past }, error: null });
+
+    await expect(editSession("session-1", past, "meeting-2")).resolves.toMatchObject({ ok: true });
+    expect(emailFamilySessionMoved).not.toHaveBeenCalled();
   });
 
   it("checks the room server-side with the stored duration, excluding the session itself", async () => {

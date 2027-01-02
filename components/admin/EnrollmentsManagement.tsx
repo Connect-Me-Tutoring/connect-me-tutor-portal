@@ -56,7 +56,11 @@ import { useRouter } from "next/navigation";
 import { getAvailableEnrollmentRooms } from "@/lib/actions/meeting/occupancy.server.actions";
 import { formatDateServer } from "@/lib/actions/utils.server.actions";
 import { QueryClient } from "@tanstack/react-query";
-import { getEnrollmentAvailability, getEnrollmentScheduleFields } from "@/lib/enrollment-schedule";
+import {
+  familyEmailedNote,
+  getEnrollmentAvailability,
+  getEnrollmentScheduleFields,
+} from "@/lib/enrollment-schedule";
 import EnrollmentFormDialog from "@/components/shared/enrollment/EnrollmentFormDialog";
 import DeleteEnrollmentDialog from "@/components/shared/enrollment/DeleteEnrollmentDialog";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
@@ -473,7 +477,7 @@ const EnrollmentList = ({
         }
         setIsEditModalOpen(false);
         setSelectedEnrollment(null);
-        toast.success("Enrollment updated successfully");
+        toast.success(`Enrollment updated${familyEmailedNote(updatedEnrollment?.familyEmailed)}`);
         fetchEnrollments(); // reload Enrollments
       } catch (error) {
         console.error("Error updating enrollment:", error);

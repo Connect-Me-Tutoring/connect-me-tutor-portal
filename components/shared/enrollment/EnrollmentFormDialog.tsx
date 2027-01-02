@@ -1,7 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Check, Circle, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  previewEnrollmentScheduleChange,
+  type EnrollmentScheduleChange,
+} from "@/lib/actions/enrollment/server.actions";
 import { cn } from "@/lib/utils";
+import ScheduleChangeConfirmation from "./ScheduleChangeConfirmation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -61,7 +67,17 @@ interface EnrollmentFormDialogProps {
   onSubmit: () => Promise<void> | void;
 }
 
-const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
+/**
+ * The form is its own component so that its state, including an unanswered confirmation, goes
+ * away when the dialog closes instead of carrying over to the next enrollment.
+ */
+const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = (props) => (
+  <DialogContent className="sm:max-w-[500px]">
+    <EnrollmentForm {...props} />
+  </DialogContent>
+);
+
+const EnrollmentForm: React.FC<EnrollmentFormDialogProps> = ({
   mode,
   context,
   enrollment,
@@ -87,8 +103,18 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
   const [tutorSearch, setTutorSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async () => {
-    if (isSubmitting) return;
+  const [scheduleChange, setScheduleChange] = useState<EnrollmentScheduleChange | null>(null);
+
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
+  const save = async () => {
+    setScheduleChange(null);
     setIsSubmitting(true);
     try {
       await onSubmit();
@@ -97,13 +123,36 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
     }
   };
 
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (mode === "edit" && enrollment && "id" in enrollment) {
+      setIsSubmitting(true);
+      try {
+        const change = await previewEnrollmentScheduleChange(enrollment);
+        // Closing the dialog while this was loading abandons the edit.
+        if (!isOpen.current) return;
+        if (change) {
+          setScheduleChange(change);
+          return;
+        }
+      } catch (error) {
+        console.error("Error checking the schedule change:", error);
+        toast.error("Couldn't check this change, so nothing was saved. Please try again.");
+        return;
+      } finally {
+        setIsSubmitting(false);
+      }
+    }
+    await save();
+  };
+
   const title = mode === "add" ? "Add New Enrollment" : "Edit Enrollment";
   const submitLabel = mode === "add" ? "Add Enrollment" : "Update Enrollment";
   const selectedStudent = students.find((student) => student.id === selectedStudentId);
   const selectedTutor = tutors.find((tutor) => tutor.id === selectedTutorId);
 
   return (
-    <DialogContent className="sm:max-w-[500px]">
+    <>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="sr-only">
@@ -112,7 +161,9 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
       </DialogHeader>
       <ScrollArea className="max-h-[calc(80vh-120px)] pr-4">
         {enrollment && (
-          <div className="grid gap-4 py-4">
+          // Locked while saving, so what gets confirmed is what gets saved. The fieldset doesn't
+          // stop a Select from opening, so each one that edits the enrollment is disabled too.
+          <fieldset disabled={isSubmitting} className="grid gap-4 py-4">
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Student</Label>
               <Popover open={openStudentOptions} onOpenChange={setOpenStudentOptions}>
@@ -236,7 +287,11 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
             <div className="grid grid-cols-[80px_1fr] items-center gap-4">
               <Label className="text-right">Frequency</Label>
               <div className="flex items-center gap-2">
-                <Select value={enrollment.frequency} onValueChange={onFrequencyChange}>
+                <Select
+                  value={enrollment.frequency}
+                  disabled={isSubmitting}
+                  onValueChange={onFrequencyChange}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="weekly" />
                   </SelectTrigger>
@@ -265,7 +320,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
               <Label>Meeting Link</Label>
               <Select
                 value={enrollment.meetingId}
-                disabled={isCheckingMeetingAvailability}
+                disabled={isSubmitting || isCheckingMeetingAvailability}
                 onOpenChange={(open) => {
                   if (open) onMeetingDropdownOpen();
                 }}
@@ -306,7 +361,7 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
                 </SelectContent>
               </Select>
             </div>
-          </div>
+          </fieldset>
         )}
       </ScrollArea>
 
@@ -314,7 +369,14 @@ const EnrollmentFormDialog: React.FC<EnrollmentFormDialogProps> = ({
         {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {isSubmitting ? "Saving..." : submitLabel}
       </Button>
-    </DialogContent>
+
+      <ScheduleChangeConfirmation
+        change={scheduleChange}
+        context={context}
+        onCancel={() => setScheduleChange(null)}
+        onConfirm={save}
+      />
+    </>
   );
 };
 
